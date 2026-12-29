@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { api } from '../api/client.ts';
 import type { LogEntry } from '../api/types.ts';
 import { lastPart, parse, pathOf } from '../navigation/address.ts';
@@ -39,8 +40,9 @@ export function FileList() {
       if (e.key !== '/' || e.ctrlKey || e.metaKey) return;
       if ((e.target as Element).closest?.('input, textarea, select')) return;
       e.preventDefault();
-      send(prefs.set({ hideFiles: false }));
-      requestAnimationFrame(() => field.current?.focus());
+      // at once: the next letters are typed already
+      flushSync(() => void send(prefs.set({ hideFiles: false })));
+      field.current?.focus();
     };
     document.addEventListener('keydown', slash);
     return () => document.removeEventListener('keydown', slash);

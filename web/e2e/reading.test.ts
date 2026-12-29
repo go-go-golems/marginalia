@@ -119,7 +119,12 @@ test('sections fold up to the next heading of their level', async () => {
 test('a name is found with the keyboard', async () => {
   const p = await w.open('/');
   await p.locator('.labs').waitFor();
-  await p.keyboard.press('/');
+  const now = await p.evaluate(() => {
+    const o = { key: '/', bubbles: true, cancelable: true };
+    document.body.dispatchEvent(new KeyboardEvent('keydown', o));
+    return document.activeElement?.id; // or the next letters would be lost
+  });
+  expect(now).toBe('filter');
   await p.keyboard.type('kernel_main');
   await p.locator('#tree a.fn', { hasText: 'kernel_main' }).waitFor();
   await p.keyboard.press('Enter');
