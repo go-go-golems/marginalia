@@ -1,0 +1,282 @@
+import { describe, expect, it } from 'vitest';
+import type { Brief, Config, Work } from '../api/types.ts';
+import { highlight } from './highlight.ts';
+import { blockHTML, blocks, oneLine, rich } from './markdown.ts';
+import { type Context, makeWorld } from './world.ts';
+
+const manual = (about: string, more = {}) => ({
+  url: 'https://manual.example/' + about,
+  about,
+  from: 'Manual',
+  ...more,
+});
+const config = {
+  title: 'T',
+  lead: '',
+  guide: '',
+  source: { first: [], apart: [] },
+  facets: [{ id: 'arm', label: 'Arm' }],
+  earlier: { name: 'devloop' },
+  milestone: 'lab-',
+  collections: [],
+  glossary: {
+    CR2: manual('cr2'),
+    CR3: manual('cr3'),
+    EFER: manual('efer'),
+    ESR_EL1: manual('esr', { also: ['esr_el1', 'ESR'] }),
+    TTBR1_EL1: manual('ttbr1', { also: ['ttbr1_el1', 'TTBR1'] }),
+    VBAR_EL1: manual('vbar', { also: ['vbar_el1', 'VBAR'] }),
+    cli: manual('cli', { instruction: true }),
+    hlt: manual('hlt', { instruction: true }),
+  },
+} satisfies Config;
+const text = (path: string, n: number) => ({
+  slug: path.split('/').pop()!.replace(/\.md$/, ''),
+  n,
+  path,
+  title: path,
+  about: '',
+  date: '',
+  tag: '',
+  words: 0,
+});
+const list = { files: '', about: '', facet: '', home: false };
+const work: Work = {
+  collections: [
+    {
+      ...list,
+      name: 'Labs',
+      one: 'Lab',
+      milestone: 'lab-',
+      texts: [text('handbook/01-one.md', 1)],
+    },
+    {
+      ...list,
+      name: 'Reports',
+      one: 'Report',
+      milestone: '',
+      texts: [text('reports/02-a-kernel-stops.md', 2)],
+    },
+  ],
+  tickets: [],
+  log: [],
+  ahead: [],
+  dirty: 0,
+};
+const world = makeWorld(
+  config,
+  [
+    'boot/image.c',
+    'boot/image.h',
+    'boot/uefi/main.c',
+    'nucleus/main.c',
+    'handbook/README.md',
+    'handbook/01-one.md',
+    'reports/02-a-kernel-stops.md',
+    'docs/a.png',
+    'tools/ask-qemu',
+    'README.md',
+  ],
+  ['devloop/loader.c', 'devloop/kernel/main.c', 'devloop/build.sh'],
+  work,
+);
+type More = Omit<Context, 'world'>;
+const one = (s: string, more: More = {}) =>
+  blocks(s, ['arm'])
+    .map(b => blockHTML(b, { world, ...more }))
+    .join('');
+const to = (s: string, more: More) =>
+  [...one(s, more).matchAll(/href="([^"]*)"[^>]*>([^<]*)/g)]
+    .map(m => m[2] + ' ' + m[1])
+    .join(' | ');
+const regs = (h: string) =>
+  [...h.matchAll(/data-reg="(\w+)"/g)].map(m => m[1]).join(' ');
+const regsIn = (s: string, lang: string) =>
+  regs(highlight(s, lang, { world, path: 'boot/image.c' }).join(''));
+
+describe('Markdown', () => {
+  it('has callouts and quotes', () => {
+    expect(one('> [!summary]\n> a')).toBe(
+      '<details class="callout" open><summary>Summary</summary><p>a</p></details>',
+    );
+    expect(one('> a')).toBe('<blockquote><p>a</p></blockquote>');
+  });
+  it('has bold, italics and code in a line', () => {
+    expect(one('a **b `c` d** and *it* 2*3*4')).toBe(
+      '<p>a <b>b <code>c</code> d</b> and <i>it</i> 2*3*4</p>',
+    );
+    expect(oneLine('1. A *b*', { world })).toBe('1. A <i>b</i>');
+  });
+  it('shows pictures and drawings', () => {
+    expect(one('![A page, `ec`](docs/a.png)', { path: 'README.md' })).toBe(
+      '<figure><img src="/picture/docs/a.png" alt="A page, `ec`" loading="lazy"><figcaption>A page, <code>ec</code></figcaption></figure>',
+    );
+    expect(one('```mermaid Who asks *whom*\nA->>B: <b>\n```')).toBe(
+      '<figure class="drawn"><mermaid-picture><pre>A-&gt;&gt;B: &lt;b&gt;</pre></mermaid-picture><figcaption>Who asks <i>whom</i></figcaption></figure>',
+    );
+    expect(one('```svg\n<svg onload="x"/>\n```')).toBe(
+      '<figure class="drawn"><img src="data:image/svg+xml,%3Csvg%20onload%3D%22x%22%2F%3E" alt="A drawing"></figure>',
+    );
+  });
+  it('has lists in lists, and tasks', () => {
+    expect(one('- a\n  - b\n  - c\n- [x] d <!-- t:1 -->\n\n3. z')).toBe(
+      '<ul><li>a<ul><li>b</li><li>c</li></ul></li><li class="task done">d</li></ul><ol start="3"><li>z</li></ol>',
+    );
+    expect(one('Together\n571. It fits.')).toBe('<p>Together 571. It fits.</p>');
+  });
+  it('has tables', () => {
+    expect(one('| a | b |\n|---|---:|\n| `x|y` | 2 |')).toBe(
+      '<div class="tw"><table><thead><tr><th>a</th><th class="num">b</th></tr></thead><tbody><tr><td><code>x|y</code></td><td class="num">2</td></tr></tbody></table></div>',
+    );
+  });
+  it('knows the lines of a block, and its facet', () => {
+    expect(blocks('---\nA: b\n---\n\n# T', [])[0]!.a).toBe(5);
+    expect(
+      blocks('a\n\n<!-- arm -->\n\nb\n\n```\nc\n```\n\n<!-- both -->\nd', [
+        'arm',
+      ])
+        .map(b => b.kind + (b.only ? ':' + b.only : ''))
+        .join(' '),
+    ).toBe('p p:arm code:arm p');
+  });
+  it('keeps the lines of a comment', () => {
+    expect(
+      rich('a\nb:\n| x | y |\n|---|---|\n| **1** | 2 |\nc\n1. d\n2. e', {
+        world,
+      }),
+    ).toBe(
+      '<p>a\nb:</p><div class="tw"><table><thead><tr><th>x</th><th>y</th></tr></thead><tbody><tr><td><b>1</b></td><td>2</td></tr></tbody></table></div><p>c</p><ol><li>d</li><li>e</li></ol>',
+    );
+  });
+});
+
+describe('nothing in a text becomes HTML or a script', () => {
+  it.each([
+    ['[x](javascript:alert)', '<p>x</p>'],
+    ['[x](JavaScript:alert)', '<p>x</p>'],
+    ['[x](data:text/html,a)', '<p>x</p>'],
+    ['[x](//a.b/c)', '<p>x</p>'],
+    ['[x](/\\a.b/c)', '<p>x</p>'],
+    [
+      '<img src=x onerror=alert(1)> [<b>](https://a.b/"onx="1)',
+      '<p>&lt;img src=x onerror=alert(1)&gt; <a href="https://a.b/&quot;onx=&quot;1" target="_blank" rel="noopener noreferrer">&lt;b&gt;</a></p>',
+    ],
+    [
+      '[x](/a"onmouseover="b)',
+      '<p><a href="/a&quot;onmouseover=&quot;b" data-in>x</a></p>',
+    ],
+    ['\u00010\u0002 `<i>`', '<p>0 <code>&lt;i&gt;</code></p>'],
+  ])('%s', (text, html) => expect(one(text)).toBe(html));
+  it('in a comment of a source file', () => {
+    expect(highlight('/* </span><script> */', 'c', { world })[0]).toBe(
+      '<span class="c">/* &lt;/span&gt;&lt;script&gt; */</span>',
+    );
+  });
+});
+
+const map: Brief = {
+    id: 'boot/image.c/map',
+    name: 'map',
+    path: 'boot/image.c',
+    line: 91,
+    kind: 'function',
+  },
+  info: Brief = {
+    id: 'boot/image.h/info',
+    name: 'info',
+    path: 'boot/image.h',
+    line: 5,
+    kind: 'type',
+  },
+  lab = { path: 'handbook/01-one.md', at: 'lab-01', meaning: { map, info } };
+describe('files, lines and names become links', () => {
+  it('lines', () => {
+    expect(to('in `boot/image.c:90–95,99`.', { path: 'x.md' })).toBe(
+      'boot/image.c:90–95 /src/boot/image.c#L90-95 | 99 /src/boot/image.c#L99',
+    );
+  });
+  it('names, as of the milestone', () => {
+    expect(to('`map()` or `map`, a map, map() and struct info', lab)).toBe(
+      [
+        'map /src/boot/image.c?at=lab-01#L91',
+        'map /src/boot/image.c?at=lab-01#L91',
+        'map /src/boot/image.c?at=lab-01#L91',
+        'struct info /src/boot/image.h?at=lab-01#L5',
+      ].join(' | '),
+    );
+  });
+  it('links that a text has itself', () => {
+    expect(
+      to('see [one](01-one.md#a-part), [two](../README.md) and `tools/ask-qemu`', {
+        path: 'handbook/README.md',
+      }),
+    ).toBe(
+      'one /lab/01-one#a-part | two /doc/README.md | tools/ask-qemu /src/tools/ask-qemu',
+    );
+    expect(one('at http://a.b/c. So')).toBe(
+      '<p>at <a href="http://a.b/c" target="_blank" rel="noopener noreferrer">http://a.b/c</a>. So</p>',
+    );
+    expect(to('http://127.0.0.1:8767/lab/01-one', {})).toContain(' /lab/01-one');
+    expect(to('http://localhost:3000/a', {})).toContain('http://localhost:3000/a');
+  });
+  it('notes of Obsidian', () => {
+    expect(
+      one(
+        '[[REPORT - X - A kernel stops]], [[A kernel stops|this *one*]], [[B|b]]',
+      ),
+    ).toBe(
+      '<p><a href="/doc/reports/02-a-kernel-stops.md" data-in>A kernel stops</a>, <a href="/doc/reports/02-a-kernel-stops.md" data-in>this *one*</a>, b</p>',
+    );
+  });
+  it('code in a text, with the place that it is from', () => {
+    expect(to('```c boot/image.h:5\nmap(1);\n```', lab)).toBe(
+      'boot/image.h:5 /src/boot/image.h?at=lab-01#L5 | map /src/boot/image.c?at=lab-01#L91',
+    );
+  });
+  it('the earlier project, if the text speaks of it', () => {
+    // two of our files are called main.c: then no guess, but devloop has only one
+    expect(to('`main.c:3`', { path: 'x.md' })).toBe('');
+    expect(
+      to("devloop's `main.c:3`, `loader.c:329–433`", { path: 'x.md' }),
+    ).toBe(
+      'main.c:3 /src/devloop/kernel/main.c#L3 | loader.c:329–433 /src/devloop/loader.c#L329-433',
+    );
+    expect(to('`book/kern/devloop/build.sh:70`', { path: 'x.md' })).toBe(
+      'book/kern/devloop/build.sh:70 /src/devloop/build.sh#L70',
+    );
+  });
+  it('in source, where the server says', () => {
+    const h = highlight(
+      '#include "image.h"\nint map(int a);',
+      'c',
+      { world, path: 'boot/a.c' },
+      { links: [[2, 5, 0, 1]], names: [map] },
+    );
+    expect(h[0]).toBe(
+      '<span class="p">#include</span> <span class="s"><a data-in href="/src/boot/image.h">&quot;image.h&quot;</a></span>',
+    );
+    expect(h[1]).toContain(
+      '<a class="nm function def" data-id="boot/image.c/map" href="/src/boot/image.c#L91">map</a>',
+    );
+  });
+});
+
+describe('words of the glossary lead to a manual', () => {
+  it('in a text', () => {
+    expect(regs(one('CR3, TTBR1, `cli; hlt`, hlt, `EFER`'))).toBe(
+      'CR3 TTBR1_EL1 cli hlt EFER',
+    );
+    expect(regs(one('[CR3](https://example.org) and XCR3, `at`'))).toBe('');
+  });
+  it('in source', () => {
+    expect(
+      regsIn('a:\tcli\n\tmov %rax, %cr3\n\tmsr vbar_el1, x0', 'asm'),
+    ).toBe('cli CR3 VBAR_EL1');
+    expect(
+      regsIn(
+        '__asm__ volatile("mov %0, %%cr2; hlt"); f("cli"); READ(esr_el1, x);',
+        'c',
+      ),
+    ).toBe('CR2 hlt ESR_EL1');
+  });
+});
