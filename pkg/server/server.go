@@ -269,8 +269,18 @@ func (s *Server) picture(w http.ResponseWriter, r *http.Request) {
 		send(w, http.StatusNotFound, map[string]string{"error": "There is no such picture."})
 		return
 	}
+	f, err := s.repo.Open(p, "")
+	if err != nil {
+		send(w, http.StatusNotFound, map[string]string{"error": "There is no such picture."})
+		return
+	}
+	defer func() { _ = f.Close() }()
+	changed := time.Time{}
+	if i, err := f.Stat(); err == nil {
+		changed = i.ModTime()
+	}
 	w.Header().Set("Content-Type", kind)
-	http.ServeFile(w, r, s.repo.Full(p, ""))
+	http.ServeContent(w, r, "", changed, f)
 }
 
 func (s *Server) asset(w http.ResponseWriter, r *http.Request) {

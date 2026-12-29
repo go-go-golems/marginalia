@@ -208,7 +208,7 @@ function listHTML(text: string, one: One): string {
         box = /^\[([ xX])\] /.exec(own);
       return (
         `<li${box ? ` class="task${box[1] === ' ' ? '' : ' done'}"` : ''}>` +
-        one(own.replace(/^\[[ xX]\] /, '').replace(/\s*<!--.*?-->/g, '')) +
+        one(own.replace(/^\[[ xX]\] /, '').replace(/\s*<!--.*?-->/gs, '')) +
         (k < 0 ? '' : listHTML(sub.map(x => x.slice(by)).join('\n'), one)) +
         '</li>'
       );

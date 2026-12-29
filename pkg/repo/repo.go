@@ -12,6 +12,7 @@ import (
 	"crypto/sha1" // #nosec G505 -- a stamp, not a protection
 	"encoding/hex"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -106,19 +107,33 @@ func tidy(b []byte) string {
 
 func (r *Repo) IsOld(path string) bool { return r.Old != "" && strings.HasPrefix(path, r.Old) }
 
-// Full gives the file's place on the disk. The path has to be a known one.
-func (r *Repo) Full(path, at string) string {
+func (r *Repo) place(path, at string) (string, string) {
 	switch {
 	case r.IsOld(path):
-		return filepath.Join(r.oldRoot, path[len(r.Old):])
+		return r.oldRoot, path[len(r.Old):]
 	case at != "":
-		return filepath.Join(r.snapshot(at), path)
+		return r.snapshot(at), path
 	}
-	return filepath.Join(r.Root, path)
+	return r.Root, path
+}
+
+// Full gives the file's place on the disk. The path has to be a known one.
+func (r *Repo) Full(path, at string) string { return filepath.Join(r.place(path, at)) }
+
+// Open opens a file. It cannot leave the repository's folder, whatever the path is.
+func (r *Repo) Open(path, at string) (*os.File, error) { return os.OpenInRoot(r.place(path, at)) }
+
+func (r *Repo) bytes(path, at string) ([]byte, error) {
+	f, err := r.Open(path, at)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	return io.ReadAll(f)
 }
 
 func (r *Repo) Read(path, at string) string {
-	b, err := os.ReadFile(r.Full(path, at))
+	b, err := r.bytes(path, at)
 	if err != nil {
 		return ""
 	}
@@ -347,7 +362,7 @@ func (r *Repo) Changed(base string) map[string][2]int {
 			if p == "" {
 				continue
 			}
-			if b, err := os.ReadFile(r.Full(p, "")); err == nil {
+			if b, err := r.bytes(p, ""); err == nil {
 				all[p] = [2]int{bytes.Count(b, []byte("\n")), 0}
 			}
 		}

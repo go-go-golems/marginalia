@@ -74,3 +74,16 @@ func TestChanged(t *testing.T) {
 	require.False(t, r.Known("link", ""), "it leads out of the repository")
 	require.False(t, r.Known("../a.c", ""))
 }
+
+func TestOpenStaysInside(t *testing.T) {
+	d := t.TempDir()
+	root := filepath.Join(d, "r")
+	require.NoError(t, os.Mkdir(root, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(d, "secret"), []byte("x"), 0o600))
+	require.NoError(t, os.Symlink("..", filepath.Join(root, "up")))
+	r := &Repo{Root: root}
+	for _, p := range []string{"../secret", "up/secret", "/etc/hostname"} {
+		_, err := r.Open(p, "")
+		require.Error(t, err, p)
+	}
+}
