@@ -82,9 +82,7 @@ function Head({ t, open }: { t: Thread; open: boolean }) {
           ),
         ].map(x => x.dataset.id!)
       : [t.id];
-    send(
-      prefs.foldThreads(Object.fromEntries(all.map(id => [id, !open]))),
-    );
+    send(prefs.foldThreads(Object.fromEntries(all.map(id => [id, !open]))));
   };
   return (
     <summary

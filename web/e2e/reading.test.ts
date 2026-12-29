@@ -7,7 +7,10 @@ const w = useWindow();
 test('a lab opens with its source beside it', async () => {
   const p = await w.open('/');
   await p.locator('.labs a').first().click();
-  await p.locator(SOURCE + ' .ln').first().waitFor();
+  await p
+    .locator(SOURCE + ' .ln')
+    .first()
+    .waitFor();
   const [l, r] = await Promise.all(
     ['.view.doc', SOURCE].map(s => p.locator(s).first().boundingBox()),
   );
@@ -68,14 +71,17 @@ test('the list of files: sections open and stay as they were left', async () => 
   await part('Reports').locator('a').first().waitFor();
   await part('Labs').locator('a').first().waitFor(); // it has the file in view
   await fold('Source');
-  expect(await part('Source').locator('summary').nth(1).innerText()).toBe('boot');
+  expect(await part('Source').locator('summary').nth(1).innerText()).toBe(
+    'boot',
+  );
 });
 
 test('a text for two facets', async () => {
   const p = await w.open('/lab/01-initial-boot'),
     x86 = p.locator('.callout.facet-0'),
     arm = p.locator('.callout.facet-1'),
-    show = (n: string) => p.locator('.bar .switch button', { hasText: n }).click(),
+    show = (n: string) =>
+      p.locator('.bar .switch button', { hasText: n }).click(),
     counts = async () => [await x86.count(), await arm.count()];
   await x86.waitFor();
   expect(await counts()).toEqual([1, 1]);
@@ -128,10 +134,18 @@ test('a file as of an earlier lab, and what changed since', async () => {
   await version.selectOption('');
   await p.waitForURL(w.url('/src/boot/image.c'));
   await p.goto(w.url('/src/nucleus/main.c'));
-  await p.locator(SOURCE + ' .ln').first().waitFor();
+  await p
+    .locator(SOURCE + ' .ln')
+    .first()
+    .waitFor();
   const changed = p.locator('#tree [data-part="Changed"]');
   await changed.locator('summary').click();
   await changed.locator('select').selectOption('lab-01');
-  await p.locator(SOURCE + ' .ln.new').first().waitFor();
-  expect(await changed.locator('a', { hasText: 'main.c' }).innerText()).toContain('+');
+  await p
+    .locator(SOURCE + ' .ln.new')
+    .first()
+    .waitFor();
+  expect(
+    await changed.locator('a', { hasText: 'main.c' }).innerText(),
+  ).toContain('+');
 });

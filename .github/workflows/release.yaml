@@ -24,6 +24,14 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
 
       - uses: goreleaser/goreleaser-action@v6
         with:
@@ -31,6 +39,7 @@ jobs:
           version: "~> v2"
           args: release --clean --split
         env:
+          BUILD_WEB_LOCAL: "1"
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GORELEASER_KEY: ${{ secrets.GORELEASER_KEY }}
           GGOOS: linux
@@ -51,6 +60,14 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
 
       - uses: goreleaser/goreleaser-action@v6
         with:
@@ -58,6 +75,7 @@ jobs:
           version: "~> v2"
           args: release --clean --split
         env:
+          BUILD_WEB_LOCAL: "1"
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GORELEASER_KEY: ${{ secrets.GORELEASER_KEY }}
           GGOOS: darwin

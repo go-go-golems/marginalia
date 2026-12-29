@@ -44,6 +44,8 @@ glossary: docs/glossary.yaml    # words with a link to a manual
 compile_commands: out/compile_commands.json
 ```
 
+A collection with `about` has a page of its own and an entry in the bar. The others are only in the list of files.
+
 In patterns, `*` stays within a folder and `**` does not. If a file fits several collections, the first one has it.
 
 A line `<!-- arm -->` in a text begins a part for the facet `arm`. It ends at the next such line, or at

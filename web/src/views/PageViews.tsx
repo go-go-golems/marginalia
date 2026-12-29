@@ -62,9 +62,7 @@ export function WorkView(props: ViewProps<Address>) {
     </Answer>
   );
 }
-export function CommitView(
-  props: ViewProps<Extract<Address, { id: string }>>,
-) {
+export function CommitView(props: ViewProps<Extract<Address, { id: string }>>) {
   const { address, active } = props;
   return (
     <Answer

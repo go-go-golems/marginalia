@@ -11,7 +11,7 @@ import type { World } from '../text/world.ts';
 import { type Address, labelOf, parse, pathOf } from './address.ts';
 import { reach } from './arrive.ts';
 
-export const PHONE = 800; // pixels: below, the list of files covers the text
+const PHONE = 800; // pixels: below, the list of files covers the text
 const here = () => location.pathname + location.search + location.hash;
 const push = (a: Address) => {
   if (here() !== a.key + a.hash) history.pushState(null, '', a.key + a.hash);

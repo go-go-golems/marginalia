@@ -83,7 +83,10 @@ test('names, and who may change what', async () => {
   // a link from another site leads to the same person
   const c = await b.context().newPage();
   await c.route('http://other.example/', r =>
-    r.fulfill({ contentType: 'text/html', body: `<a href="${w.url('/')}">go</a>` }),
+    r.fulfill({
+      contentType: 'text/html',
+      body: `<a href="${w.url('/')}">go</a>`,
+    }),
   );
   await c.goto('http://other.example/');
   await c.click('a');

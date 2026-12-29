@@ -115,7 +115,8 @@ const files: Record<string, string> = {
   'repo/labs/01-initial-boot.md': lab1,
   'repo/boot/image.h': imageH,
   'repo/boot/image.c': imageC,
-  'repo/docs/README.md': '# How to work\n\nRead the labs in order.\n\nThen build.\n',
+  'repo/docs/README.md':
+    '# How to work\n\nRead the labs in order.\n\nThen build.\n',
   'repo/arm/01-start.md': '# Start on Arm\n\nIt begins in EL2.\n',
   'repo/reports/01-first.md': '# The first report\n\nIt worked.\n',
   'before/loop.c': 'int old_loop(void) {\n    return 1;\n}\n',
@@ -136,7 +137,15 @@ const TICKET = 'repo/ttmp/2026/01/02/SAMPLE-ONE--a-first-ticket/',
 const git = (dir: string, ...words: string[]) =>
   execFileSync(
     'git',
-    ['-C', dir, '-c', 'user.name=T', '-c', 'user.email=t@example.com', ...words],
+    [
+      '-C',
+      dir,
+      '-c',
+      'user.name=T',
+      '-c',
+      'user.email=t@example.com',
+      ...words,
+    ],
     { env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null' } },
   );
 export function makeRepository() {

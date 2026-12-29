@@ -42,9 +42,7 @@ export function Frame({
           </h1>
           <span className="sp" />
           {tools}
-          {side && (
-            <Toggle name={side.name} on={s.shown} set={s.turn} />
-          )}
+          {side && <Toggle name={side.name} on={s.shown} set={s.turn} />}
         </div>
       )}
       <div className="vbody">

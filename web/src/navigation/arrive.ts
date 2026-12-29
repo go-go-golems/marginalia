@@ -46,7 +46,9 @@ function find(view: Element, hash: string): Goal | null {
   }
   const e = lines
     ? all<HTMLElement>('.blk').findLast(x => +x.dataset.a! <= +lines[1]!)
-    : all<HTMLElement>('.blk[data-slug]').find(x => '#' + x.dataset.slug === hash);
+    : all<HTMLElement>('.blk[data-slug]').find(
+        x => '#' + x.dataset.slug === hash,
+      );
   return e ? { scroll: e, room: 16, flash: [e] } : null;
 }
 

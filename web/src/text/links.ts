@@ -87,7 +87,8 @@ export function refs(
       n = meant(s, ctx, old);
     if (!n || (m[2] && n.kind !== 'type')) continue;
     if (m[3] && !code && text[m.index + s.length + 1] !== ')') continue;
-    if (m[4] && (!code || (n.kind === 'variable' && !s.includes('_')))) continue;
+    if (m[4] && (!code || (n.kind === 'variable' && !s.includes('_'))))
+      continue;
     add(
       m.index,
       m.index + m[0].length - (m[3] ? 1 : 0),
@@ -122,7 +123,12 @@ export const open = (r: Ref, ctx: Context, cls = '') =>
           ? ` data-id="${esc(r.name.id)}" data-at="${esc(ctx.at || '')}"`
           : ''
       }>`;
-export function linked(text: string, ctx: Context, code: boolean, old: boolean) {
+export function linked(
+  text: string,
+  ctx: Context,
+  code: boolean,
+  old: boolean,
+) {
   let h = '',
     at = 0;
   for (const r of refs(text, ctx, code, old)) {

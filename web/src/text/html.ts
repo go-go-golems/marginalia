@@ -7,7 +7,8 @@ const NAMED: Record<string, string> = {
   '"': '&quot;',
   "'": '&#39;',
 };
-export const esc = (s: unknown) => String(s).replace(/[&<>"']/g, c => NAMED[c]!);
+export const esc = (s: unknown) =>
+  String(s).replace(/[&<>"']/g, c => NAMED[c]!);
 
 type Inner = string | false | null | undefined | Inner[];
 // An element: tag('a.dim', { href }, inner, ...). Values of attributes are

@@ -77,7 +77,9 @@ export function Dock(props: DockProps) {
           onShift={(key, side) => {
             const next = neighbour(places, key, side);
             send(
-              dock.moved(next ? { key, to: next.id } : { key, to: r.tile.id, side }),
+              dock.moved(
+                next ? { key, to: next.id } : { key, to: r.tile.id, side },
+              ),
             );
           }}
         />
@@ -175,7 +177,11 @@ function Strip({
             on = key === tile.active,
             close = () => send(dock.closed(key));
           return (
-            <div key={key} className={'dtab' + (on ? ' on' : '')} data-key={key}>
+            <div
+              key={key}
+              className={'dtab' + (on ? ' on' : '')}
+              data-key={key}
+            >
               <button
                 type="button"
                 className="lbl"
@@ -252,7 +258,9 @@ function GutterView({ g }: { g: Gutter }) {
     it.addEventListener('pointercancel', end, on);
   };
   const keys = (e: KeyboardEvent) => {
-    const by = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+    const by = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[
+      e.key
+    ];
     if (!by) return;
     e.preventDefault();
     set(g.share + by * STEP);

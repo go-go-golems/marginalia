@@ -48,43 +48,45 @@ function spotsIn(all: HTMLElement[], range: Range, words?: string) {
   return some.length ? { first: some[0]!, last: some.at(-1)!, text } : null;
 }
 
-export const textMenu = (e: MouseEvent, p: TextPlace): Thunk => send => {
-  const target = e.target as Element;
-  if (e.shiftKey || target.closest('textarea, input, .thread, .end')) return;
-  const s = getSelection(),
-    range = s?.rangeCount && !s.isCollapsed ? s.getRangeAt(0) : null,
-    chosen =
-      range && p.root.contains(range.commonAncestorContainer)
-        ? spotsIn(
-            [...p.root.querySelectorAll<HTMLElement>(p.spots)],
-            range,
-            p.words,
-          )
-        : null,
-    under = target.closest<HTMLElement>(p.spots),
-    first = chosen?.first ?? under,
-    last = chosen?.last ?? under;
-  if (!first || !last) return;
-  const sel = chosen?.text,
-    on = p.on(first, last, sel),
-    name = p.name(first, last),
-    // a document has one address for each paragraph, a file for some lines
-    lines = p.words && on.end > on.line ? '-' + on.end : '',
-    write = (note: boolean) => () => send(beginOn(p.draft(on), on, note)),
-    items: Item[] = [
-      ...(sel ? [] : send(linkItems(target))),
-      {
-        text: sel ? `Comment on “${cut(sel)}”` : 'Comment on ' + name,
-        act: write(false),
-      },
-      { text: 'Note to myself', act: write(true) },
-      { text: 'Bookmark', act: () => send(bookmark({ ...on })) },
-    ];
-  if (sel) items.push({ text: 'Copy', act: () => void copy(sel) });
-  items.push({
-    text: 'Copy a link to ' + name,
-    act: () => void copy(`${location.origin}${p.url}#L${on.line}${lines}`),
-  });
-  e.preventDefault();
-  showMenu({ by: { x: e.clientX, y: e.clientY }, items });
-};
+export const textMenu =
+  (e: MouseEvent, p: TextPlace): Thunk =>
+  send => {
+    const target = e.target as Element;
+    if (e.shiftKey || target.closest('textarea, input, .thread, .end')) return;
+    const s = getSelection(),
+      range = s?.rangeCount && !s.isCollapsed ? s.getRangeAt(0) : null,
+      chosen =
+        range && p.root.contains(range.commonAncestorContainer)
+          ? spotsIn(
+              [...p.root.querySelectorAll<HTMLElement>(p.spots)],
+              range,
+              p.words,
+            )
+          : null,
+      under = target.closest<HTMLElement>(p.spots),
+      first = chosen?.first ?? under,
+      last = chosen?.last ?? under;
+    if (!first || !last) return;
+    const sel = chosen?.text,
+      on = p.on(first, last, sel),
+      name = p.name(first, last),
+      // a document has one address for each paragraph, a file for some lines
+      lines = p.words && on.end > on.line ? '-' + on.end : '',
+      write = (note: boolean) => () => send(beginOn(p.draft(on), on, note)),
+      items: Item[] = [
+        ...(sel ? [] : send(linkItems(target))),
+        {
+          text: sel ? `Comment on “${cut(sel)}”` : 'Comment on ' + name,
+          act: write(false),
+        },
+        { text: 'Note to myself', act: write(true) },
+        { text: 'Bookmark', act: () => send(bookmark({ ...on })) },
+      ];
+    if (sel) items.push({ text: 'Copy', act: () => void copy(sel) });
+    items.push({
+      text: 'Copy a link to ' + name,
+      act: () => void copy(`${location.origin}${p.url}#L${on.line}${lines}`),
+    });
+    e.preventDefault();
+    showMenu({ by: { x: e.clientX, y: e.clientY }, items });
+  };

@@ -5,11 +5,7 @@ import { srcURL, type World } from '../text/world.ts';
 export const isLLM = (m: Message) => m.author === 'claude';
 export const isNote = (t: Thread) => t.kind === 'note';
 export const authorOf = (m: Message) =>
-  isLLM(m)
-    ? 'LLM'
-    : m.mine
-      ? 'You'
-      : m.name || (m.person ? 'Guest' : 'Reader');
+  isLLM(m) ? 'LLM' : m.mine ? 'You' : m.name || (m.person ? 'Guest' : 'Reader');
 // the name of an answer in state/seen.ts
 export const answerId = (t: Thread, m: Message) => `${t.id}:${m.id}`;
 

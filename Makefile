@@ -1,6 +1,6 @@
-.PHONY: all lint lintmax golangci-lint-install glazed-lint-build glazed-lint test build build-bin docker-lint gosec govulncheck logcopter-generate logcopter-check goreleaser release
+.PHONY: all web dev test-web test-browser lint lintmax golangci-lint-install glazed-lint-build glazed-lint test build build-bin docker-lint gosec govulncheck logcopter-generate logcopter-check goreleaser release
 
-all: lint test build
+all: lint test test-web build
 
 BINARY ?= marginalia
 MODULE ?= github.com/go-go-golems/marginalia
@@ -16,7 +16,8 @@ GLAZED_LINT_PKG ?= github.com/go-go-golems/glazed/cmd/tools/glazed-lint
 GLAZED_LINT_TOOL_VERSION ?= $(shell GOWORK=off go list -m -f "{{.Version}}" github.com/go-go-golems/glazed)
 GLAZED_LINT_FLAGS ?=
 GO_PACKAGES ?= ./cmd/... ./internal/... ./pkg/...
-GLAZED_LINT_DIRS ?= $(GO_PACKAGES)
+# build-web is a tool for the build and no command of ours
+GLAZED_LINT_DIRS ?= ./cmd/marginalia/... ./internal/... ./pkg/...
 
 docker-lint:
 	docker run --rm -v $(shell pwd):/app -w /app golangci/golangci-lint:$(GOLANGCI_LINT_VERSION) golangci-lint run -v $(GO_PACKAGES)
@@ -52,16 +53,32 @@ govulncheck:
 test:
 	GOWORK=off go test $(GO_PACKAGES)
 
-build:
-	GOWORK=off go generate ./...
-	GOWORK=off go build $(GO_PACKAGES)
+# The page: built in a container, or with BUILD_WEB_LOCAL=1 by the pnpm of this computer
+web:
+	GOWORK=off go generate ./internal/web
 
+build: web build-bin
+
+# the program with the page inside
 build-bin:
 	mkdir -p ./dist
-	GOWORK=off go build -o ./dist/$(BINARY) $(CMD_DIR)
+	GOWORK=off go build -tags embed -o ./dist/$(BINARY) $(CMD_DIR)
+
+# The page while it is written: http://127.0.0.1:5174 asks the server on 8768
+dev:
+	pnpm -C web dev
+
+test-web:
+	pnpm -C web check
+	pnpm -C web test
+
+# In a browser without a window. Needs "make build", and once
+# "pnpm -C web exec playwright install chromium-headless-shell"
+test-browser:
+	MARGINALIA=$(CURDIR)/dist/$(BINARY) pnpm -C web test:browser
 
 logcopter-generate:
-	GOWORK=off go generate ./...
+	GOWORK=off go generate .
 
 logcopter-check:
 	GOWORK=off go tool logcopter-gen -area-prefix go-go-golems.marginalia -strip-prefix $(MODULE) -check $(GO_PACKAGES)

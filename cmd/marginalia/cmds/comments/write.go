@@ -34,9 +34,10 @@ func newReply() *onOne {
 with brackets, such as map(), become links.
 
 Example:
-  marginalia comments reply ffc2dd <<'END'
-  Because boot/image.c:90 has mapped it already.
-  END`),
+
+    marginalia comments reply ffc2dd <<'END'
+    Because boot/image.c:90 has mapped it already.
+    END`),
 		cmds.WithFlags(common.RepoFlag()), cmds.WithArguments(idArgument())),
 		func(ctx context.Context, e *common.Env, id string) error {
 			text, err := common.Input()

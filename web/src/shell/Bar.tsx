@@ -66,7 +66,12 @@ function Pages() {
     current = useCurrent(),
     home = collections.find(c => c.home),
     link = (to: string, name: React.ReactNode) => (
-      <a data-in="" key={to} href={to} aria-current={to === current || undefined}>
+      <a
+        data-in=""
+        key={to}
+        href={to}
+        aria-current={to === current || undefined}
+      >
         {name}
       </a>
     );
@@ -178,10 +183,8 @@ function Layouts() {
   );
 }
 
-export const isDark = (theme: string | null) =>
-  theme
-    ? theme === 'dark'
-    : matchMedia('(prefers-color-scheme: dark)').matches;
+const isDark = (theme: string | null) =>
+  theme ? theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
 function Theme() {
   const send = useSend(),
     dark = isDark(useApp(s => s.prefs.theme));

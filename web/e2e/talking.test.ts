@@ -31,7 +31,9 @@ test('a comment on three lines, its answer, and what becomes of it', async () =>
   await doing.locator('.now', { hasText: 'one' }).waitFor();
   expect(await doing.locator('p').count()).toBe(3);
   await p.locator('#doing.small').waitFor();
-  await expect.poll(async () => (await doing.boundingBox())!.width).toBeLessThan(40);
+  await expect
+    .poll(async () => (await doing.boundingBox())!.width)
+    .toBeLessThan(40);
   await doing.hover();
   expect(await doing.locator('.now').isVisible()).toBe(true);
   await p.mouse.move(300, 300);
@@ -49,7 +51,9 @@ test('a comment on three lines, its answer, and what becomes of it', async () =>
   w.cli(['comments', 'reply', String(t.id)], 'So that the loader can use it.');
   await p.getByText('So that the loader can use it.').waitFor();
   expect(await p.locator('.thread.waiting').count()).toBe(0);
-  expect(await p.locator('.msg a.nm, .msg a[data-id]').count()).toBeGreaterThan(0);
+  expect(await p.locator('.msg a.nm, .msg a[data-id]').count()).toBeGreaterThan(
+    0,
+  );
   await w.picture(p, 'answer');
 
   // folded, and still folded after a reload

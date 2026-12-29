@@ -48,7 +48,13 @@ function Manual({ word }: { word: string }) {
 }
 
 // below the word, or above it, or where there is room
-function Box({ card, children }: { card: CardState; children: React.ReactNode }) {
+function Box({
+  card,
+  children,
+}: {
+  card: CardState;
+  children: React.ReactNode;
+}) {
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const e = box.current!,

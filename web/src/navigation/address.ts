@@ -42,7 +42,8 @@ export function parse(url: string, w: World): Address | null {
   const u = new URL(url, 'http://here'),
     p = decode(u.pathname),
     said = u.searchParams.get('at') ?? '',
-    at = said.startsWith(w.config.milestone) && /^[\w.-]+$/.test(said) ? said : '',
+    at =
+      said.startsWith(w.config.milestone) && /^[\w.-]+$/.test(said) ? said : '',
     here = { key: u.pathname, hash: u.hash },
     versioned = { key: u.pathname + (at ? '?at=' + at : ''), hash: u.hash };
   if (u.origin !== 'http://here' && u.origin !== globalThis.location?.origin)

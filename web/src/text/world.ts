@@ -44,7 +44,7 @@ export const milestoneName = (w: World, tag: string) => {
 };
 
 // addresses that are not a text's
-export const PAGES = new Set(
+const PAGES = new Set(
   'src doc name ticket commit tickets diary commits comments notes api assets picture'.split(
     ' ',
   ),
@@ -126,10 +126,17 @@ const asOf = (w: World, at: string | undefined, path: string) =>
 export const rawURL = (w: World, p: string, a?: Line, b?: Line, at?: string) =>
   '/src/' + enc(p) + asOf(w, at, p) + lineHash(a, b);
 // the page for a file: a text of a collection, a document to read, or source
-export const srcURL = (w: World, p: string, a?: Line, b?: Line, at?: string) => {
+export const srcURL = (
+  w: World,
+  p: string,
+  a?: Line,
+  b?: Line,
+  at?: string,
+) => {
   const own = w.urls.get(p);
   if (own) return own + lineHash(a, b);
-  if (p.endsWith('.md') && !isOld(w, p)) return '/doc/' + enc(p) + lineHash(a, b);
+  if (p.endsWith('.md') && !isOld(w, p))
+    return '/doc/' + enc(p) + lineHash(a, b);
   return rawURL(w, p, a, b, at);
 };
 export const nameURL = (w: World, n: Brief, at?: string) =>

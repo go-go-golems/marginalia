@@ -51,7 +51,8 @@ function remember(now: RootState, was: RootState) {
   if (now.drafts !== was.drafts)
     for (const k of Object.keys({ ...was.drafts, ...now.drafts })) {
       const d = now.drafts[k];
-      if (d !== was.drafts[k]) storage.set(DRAFT + k, d?.text.trim() ? d : null);
+      if (d !== was.drafts[k])
+        storage.set(DRAFT + k, d?.text.trim() ? d : null);
     }
 }
 

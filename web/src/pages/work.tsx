@@ -129,10 +129,7 @@ export function Home({ d }: { d: Work }) {
             </ul>
           )}
         </Section>
-        <Section
-          title="Newest diary entries"
-          more={<Go to="/diary">all</Go>}
-        >
+        <Section title="Newest diary entries" more={<Go to="/diary">all</Go>}>
           {steps.slice(0, 6).map(({ t, s }) => (
             <StepRow key={s.path + s.line} s={s} ticket={t} />
           ))}

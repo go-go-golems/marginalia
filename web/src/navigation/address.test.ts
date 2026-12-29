@@ -62,7 +62,9 @@ test('a text has one address, so it cannot be open twice', () => {
 test('a version belongs to the address, a line does not', () => {
   const a = parse('/src/boot/main.c?at=lab-01#L3', world)!;
   expect([a.key, a.hash]).toEqual(['/src/boot/main.c?at=lab-01', '#L3']);
-  expect(parse('/src/boot/main.c?at=evil', world)!.key).toBe('/src/boot/main.c');
+  expect(parse('/src/boot/main.c?at=evil', world)!.key).toBe(
+    '/src/boot/main.c',
+  );
 });
 test('labels tell two files of the same name apart', () => {
   expect(label('/lab/01-start').label).toBe('Lab 1');

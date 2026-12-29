@@ -65,7 +65,10 @@ export function locate(lines: string[], on: On): [first: number, last: number] {
   let best = 0;
   if (q.length)
     for (let i = 1; i <= lines.length; i++)
-      if (fits(i) && (!best || Math.abs(i - on.line) < Math.abs(best - on.line)))
+      if (
+        fits(i) &&
+        (!best || Math.abs(i - on.line) < Math.abs(best - on.line))
+      )
         best = i;
   if (best) return [best, best + q.length - 1];
   const last = Math.min(on.end, lines.length);

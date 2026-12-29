@@ -5,13 +5,15 @@ before:
   hooks:
     # You may remove this if you don't use go modules.
     - go mod tidy
-    # you may remove this if you don't need go generate
+    # builds the page, see cmd/build-web
     - go generate ./...
 builds:
   - id: marginalia-linux
     env:
       - CGO_ENABLED=0
     main: ./cmd/marginalia
+    flags: [-trimpath, -tags=embed]
+    ldflags: ['-s -w -X main.version={{.Version}}']
     binary: marginalia
     goos:
       - linux
@@ -24,6 +26,8 @@ builds:
     env:
       - CGO_ENABLED=0
     main: ./cmd/marginalia
+    flags: [-trimpath, -tags=embed]
+    ldflags: ['-s -w -X main.version={{.Version}}']
     binary: marginalia
     goos:
       - darwin
@@ -64,7 +68,7 @@ nfpms:
     maintainer: Manuel Odendahl <wesen@ruinwesen.com>
 
     description: |-
-      marginalia is a tool
+      Read a repository's texts and source together, with comments that people and an LLM answer
 
     license: MIT
 

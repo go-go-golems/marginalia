@@ -10,7 +10,15 @@ import { nameURL, srcURL } from '../text/world.ts';
 import { Page, plural, Section } from './parts.tsx';
 
 const Times = ({ n }: { n: number }) => (n > 1 ? <small> ×{n}</small> : null);
-const NameLink = ({ n, at, times = 1 }: { n: Brief; at: string; times?: number }) => (
+const NameLink = ({
+  n,
+  at,
+  times = 1,
+}: {
+  n: Brief;
+  at: string;
+  times?: number;
+}) => (
   <span>
     <a
       className="nm"

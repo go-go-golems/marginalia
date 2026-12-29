@@ -256,7 +256,8 @@ export function highlight(
   const token = (cls: string, s: string) => {
     const o = `<span class="${cls}">`,
       file = cls === 's' && lang === 'c' && included(s),
-      r = lang === 'asm' && cls === 'k' && word(world, s.slice(1).toUpperCase());
+      r =
+        lang === 'asm' && cls === 'k' && word(world, s.slice(1).toUpperCase());
     if (cls === 'c') comment(s, o, '</span>');
     else if (file) {
       const url = esc(srcURL(world, file, 0, 0, ctx.at));

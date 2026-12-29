@@ -1375,14 +1375,30 @@ label.ask {
   margin: 6px 9px;
 }
 /* ---- people: each has one of eight colours ---- */
-.person-0 { --person: light-dark(#3b6fc4, #7fa9ec); }
-.person-1 { --person: light-dark(#8a4fb5, #c39ae3); }
-.person-2 { --person: light-dark(#2f8a4c, #78c592); }
-.person-3 { --person: light-dark(#c2407f, #ea92b9); }
-.person-4 { --person: light-dark(#7d7a1e, #c9c56a); }
-.person-5 { --person: light-dark(#7a5236, #c49b7d); }
-.person-6 { --person: light-dark(#3f4a8c, #a0a9e6); }
-.person-7 { --person: light-dark(#5c6670, #a9b3bd); }
+.person-0 {
+  --person: light-dark(#3b6fc4, #7fa9ec);
+}
+.person-1 {
+  --person: light-dark(#8a4fb5, #c39ae3);
+}
+.person-2 {
+  --person: light-dark(#2f8a4c, #78c592);
+}
+.person-3 {
+  --person: light-dark(#c2407f, #ea92b9);
+}
+.person-4 {
+  --person: light-dark(#7d7a1e, #c9c56a);
+}
+.person-5 {
+  --person: light-dark(#7a5236, #c49b7d);
+}
+.person-6 {
+  --person: light-dark(#3f4a8c, #a0a9e6);
+}
+.person-7 {
+  --person: light-dark(#5c6670, #a9b3bd);
+}
 #people {
   flex: none;
   display: flex;

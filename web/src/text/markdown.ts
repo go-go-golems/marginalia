@@ -7,8 +7,7 @@ import { type Context, speaksOfOld, srcURL } from './world.ts';
 // ---- links
 type Target = { in: string } | { out: string } | null;
 // A page of ours, whatever computer it was copied from. 8767 is our usual port
-const OWN =
-  /^(?:http:\/\/(?:127\.0\.0\.1|localhost):8767)?(\/(?![\/\\]).*)$/;
+const OWN = /^(?:http:\/\/(?:127\.0\.0\.1|localhost):8767)?(\/(?![\/\\]).*)$/;
 // Where a link in a document leads: a relative one to a file of the repository
 function target(url: string, ctx: Context): Target {
   const w = ctx.world,
@@ -89,7 +88,18 @@ export const rich = (text: string, ctx: Context) =>
 
 // ---- blocks
 export interface Block {
-  kind: 'code' | 'h1' | 'h2' | 'h3' | 'h4' | 'hr' | 'table' | 'quote' | 'ul' | 'ol' | 'p';
+  kind:
+    | 'code'
+    | 'h1'
+    | 'h2'
+    | 'h3'
+    | 'h4'
+    | 'hr'
+    | 'table'
+    | 'quote'
+    | 'ul'
+    | 'ol'
+    | 'p';
   a: number; // its first and last line
   b: number;
   text: string;
@@ -97,7 +107,7 @@ export interface Block {
   only?: string; // the facet that it is for
 }
 // the lines between two --- at the top of a document: how many there are
-export const frontLines = (ls: string[]) =>
+const frontLines = (ls: string[]) =>
   ls[0] === '---' ? ls.indexOf('---', 1) + 1 : 0;
 // what is said there: key: value
 export const front = (text: string): Record<string, string> => {
@@ -208,9 +218,9 @@ function listHTML(text: string, one: One): string {
 function tableHTML(text: string, one: One) {
   // a | inside `code` or after a backslash belongs to the cell
   const cells = (l: string) =>
-      (
-        l.replace(/^\||\|\s*$/g, '').match(/(?:\\\||`[^`]*`|[^|])+/g) || []
-      ).map(c => one(c.trim().replaceAll('\\|', '|'))),
+      (l.replace(/^\||\|\s*$/g, '').match(/(?:\\\||`[^`]*`|[^|])+/g) || []).map(
+        c => one(c.trim().replaceAll('\\|', '|')),
+      ),
     [head = '', line = '', ...body] = text.split('\n'),
     num = line
       .replace(/^\||\|\s*$/g, '')
@@ -227,7 +237,11 @@ function tableHTML(text: string, one: One) {
       'table',
       {},
       tag('thead', {}, row(head, 'th')),
-      tag('tbody', {}, body.map(l => row(l, 'td'))),
+      tag(
+        'tbody',
+        {},
+        body.map(l => row(l, 'td')),
+      ),
     ),
   );
 }
@@ -292,7 +306,12 @@ function partHTML(b: Block, ctx: Context, join: boolean): string {
   // a picture alone is a figure, and the text in the brackets its caption
   const alone = /^!\[([^\]]+)\]\([^()\s]+\)$/.exec(b.text.trim());
   if (alone && one(b.text).startsWith('<img'))
-    return tag('figure', {}, one(b.text), tag('figcaption', {}, one(alone[1]!)));
+    return tag(
+      'figure',
+      {},
+      one(b.text),
+      tag('figcaption', {}, one(alone[1]!)),
+    );
   return `<${b.kind}>${one(b.text)}</${b.kind}>`;
 }
 export const blockHTML = (b: Block, ctx: Context) => partHTML(b, ctx, true);

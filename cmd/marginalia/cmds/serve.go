@@ -30,8 +30,9 @@ under the names given there, WITHOUT A PASSWORD: whoever is in this network can 
 the repository, and read and write comments.
 
 Examples:
-  marginalia serve
-  marginalia serve --port 8768 --network f.local,192.168.0.39`),
+
+    marginalia serve
+    marginalia serve --port 8768 --network f.local,192.168.0.39`),
 		cmds.WithFlags(common.RepoFlag(),
 			fields.New("port", fields.TypeInteger, fields.WithDefault(8767), fields.WithHelp("The port of the page")),
 			fields.New("network", fields.TypeStringList, fields.WithDefault([]string{}),

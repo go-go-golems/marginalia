@@ -4,7 +4,12 @@ import { api, type NewThread, why } from '../api/client.ts';
 import type { Message, Thread } from '../api/types.ts';
 import { open } from '../navigation/open.ts';
 import { toast } from '../shell/overlay.ts';
-import { type Beginning, type Draft, drafts, type On } from '../state/drafts.ts';
+import {
+  type Beginning,
+  type Draft,
+  drafts,
+  type On,
+} from '../state/drafts.ts';
 import { prefs } from '../state/prefs.ts';
 import type { Thunk } from '../state/store.ts';
 import { asksNext, isNote } from './thread.ts';
@@ -63,7 +68,13 @@ export const save =
         break;
       case 'edit':
         await send(
-          act.initiate({ thread: d.thread, act: 'edit', id: d.message, text, ask }),
+          act.initiate({
+            thread: d.thread,
+            act: 'edit',
+            id: d.message,
+            text,
+            ask,
+          }),
         ).unwrap();
     }
     send(drafts.ended(d.key));

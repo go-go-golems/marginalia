@@ -30,7 +30,8 @@ const showCard =
   (word: HTMLElement): Thunk =>
   (send, get) => {
     const w = selectWorld(get()),
-      view = viewAround(word)?.dataset.key ?? inCard(word)?.dataset.view ?? null,
+      view =
+        viewAround(word)?.dataset.key ?? inCard(word)?.dataset.view ?? null,
       from = w && view ? parse(view, w) : null,
       { id, reg } = word.dataset,
       { top, bottom, left } = word.getBoundingClientRect(),
@@ -61,7 +62,9 @@ const sourceBeside =
           !(a as HTMLElement).dataset.id &&
           parse(a.getAttribute('href')!, w)?.kind === 'file',
       ),
-      a = some.find(a => /\.(c|h|S|go|ts|tsx|js|py|rs)\b/.test(a.textContent)) ?? some[0];
+      a =
+        some.find(a => /\.(c|h|S|go|ts|tsx|js|py|rs)\b/.test(a.textContent)) ??
+        some[0];
     if (!a) return;
     send(open(a.getAttribute('href')!, { from: key, silent: true }));
     send(dock.used(key));

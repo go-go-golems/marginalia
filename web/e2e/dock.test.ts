@@ -4,11 +4,17 @@ import { expect, test } from 'vitest';
 import { SHOWN, SOURCE, useWindow } from './window.ts';
 
 const w = useWindow();
-const tab = (p: Page, name: string) => p.locator('.dtab', { has: p.locator('.lbl', { hasText: new RegExp('^' + name) }) });
+const tab = (p: Page, name: string) =>
+  p.locator('.dtab', {
+    has: p.locator('.lbl', { hasText: new RegExp('^' + name) }),
+  });
 async function two() {
   const p = await w.open('/lab/01-initial-boot');
   await p.locator('.prose a[href*="image.c"]').first().click();
-  await p.locator(SOURCE + ' .ln').first().waitFor();
+  await p
+    .locator(SOURCE + ' .ln')
+    .first()
+    .waitFor();
   return p;
 }
 async function drag(p: Page, from: string, x: number, y: number) {
@@ -51,7 +57,10 @@ test('a covered view keeps its place, and so does one that moves', async () => {
   );
   expect(file!.x).toBeLessThan(doc!.x);
   await p.reload();
-  await p.locator(SOURCE + ' .ln').first().waitFor();
+  await p
+    .locator(SOURCE + ' .ln')
+    .first()
+    .waitFor();
   expect(await p.locator('.dstrip').count()).toBe(2);
 });
 
@@ -98,7 +107,10 @@ test('the + of a tile and the menu of a link open beside', async () => {
   await p.locator(SOURCE + ' h1', { hasText: 'main.c' }).waitFor();
   expect(await p.locator('.dstrip').count()).toBe(1);
   await tab(p, 'Lab 1').locator('.lbl').click();
-  await p.locator('.prose a[href*="image.c"]').first().click({ button: 'right' });
+  await p
+    .locator('.prose a[href*="image.c"]')
+    .first()
+    .click({ button: 'right' });
   await p.locator('.menu button', { hasText: 'Open below' }).click();
   await p.locator(SOURCE + ' h1', { hasText: 'image.c' }).waitFor();
   const [doc, file] = await Promise.all(

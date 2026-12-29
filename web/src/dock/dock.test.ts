@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { dock, dockReducer, drawn, restored, saved, visible } from './slice.ts';
-import { clean, layout, neighbour, resize, split, tile, tiles } from './tree.ts';
+import {
+  clean,
+  layout,
+  neighbour,
+  resize,
+  split,
+  tile,
+  tiles,
+} from './tree.ts';
 
 const start = restored(null);
 type Action = Parameters<typeof dockReducer>[1];
@@ -10,7 +18,9 @@ const say = (n: ReturnType<typeof drawn>): string =>
   !n
     ? '-'
     : n.t === 'tile'
-      ? n.views.map(v => v + (v === n.active && n.views.length > 1 ? '*' : '')).join(' ')
+      ? n.views
+          .map(v => v + (v === n.active && n.views.length > 1 ? '*' : ''))
+          .join(' ')
       : `${n.dir}(${n.kids.map(say).join('|')})`;
 
 describe('tree', () => {
@@ -26,24 +36,34 @@ describe('tree', () => {
     expect(t?.t === 'split' && t.sizes.reduce((a, b) => a + b)).toBeCloseTo(1);
   });
   it('gives each tile its place', () => {
-    const t = split('row', [tile('t1', ['a']), split('col', [tile('t2', ['b']), tile('t3', ['c'])])]),
+    const t = split('row', [
+        tile('t1', ['a']),
+        split('col', [tile('t2', ['b']), tile('t3', ['c'])]),
+      ]),
       l = layout(t, { x: 0, y: 0, w: 101, h: 81 });
     expect(l.tiles.map(r => [r.x, r.y, r.w, r.h])).toEqual([
       [0, 0, 50, 81],
       [51, 0, 50, 40],
       [51, 41, 50, 40],
     ]);
-    expect(l.gutters.map(g => [g.at, g.i, g.dir])).toEqual([
-      [[1], 0, 'col'],
-      [[], 0, 'row'],
-    ].sort((a, b) => (a[0] as number[]).length - (b[0] as number[]).length));
+    expect(l.gutters.map(g => [g.at, g.i, g.dir])).toEqual(
+      [
+        [[1], 0, 'col'],
+        [[], 0, 'row'],
+      ].sort((a, b) => (a[0] as number[]).length - (b[0] as number[]).length),
+    );
     expect(neighbour(l, 'a', 'right')?.id).toBe('t2');
     expect(neighbour(l, 'c', 'top')?.id).toBe('t2');
     expect(neighbour(l, 'c', 'left')?.id).toBe('t1');
     expect(neighbour(l, 'a', 'left')).toBeNull();
   });
   it('leaves both tiles at a gutter some room', () => {
-    const t = resize(split('row', [tile('t1', ['a']), tile('t2', ['b'])]), [], 0, 0.01);
+    const t = resize(
+      split('row', [tile('t1', ['a']), tile('t2', ['b'])]),
+      [],
+      0,
+      0.01,
+    );
     expect(t.t === 'split' && t.sizes).toEqual([0.08, 0.92]);
   });
 });
@@ -98,7 +118,9 @@ describe('dock', () => {
     );
     expect(say(drawn(s))).toBe('/a /src/b*');
     expect(visible(s)).toEqual(['/src/b']);
-    expect(say(dockReducer(s, dock.narrowed(false)).tree)).toBe('row(/a|/src/b)');
+    expect(say(dockReducer(s, dock.narrowed(false)).tree)).toBe(
+      'row(/a|/src/b)',
+    );
   });
   it('arranges texts beside source', () => {
     const s = run(
@@ -106,11 +128,17 @@ describe('dock', () => {
       dock.arranged({ how: 'row', read: '/', src: '/src/x' }),
     );
     expect(say(s.tree)).toBe('row(/a|/src/x)');
-    expect(say(dockReducer(s, dock.arranged({ how: 'one', read: '/', src: '' })).tree)).toBe('/a* /src/x');
+    expect(
+      say(
+        dockReducer(s, dock.arranged({ how: 'one', read: '/', src: '' })).tree,
+      ),
+    ).toBe('/a* /src/x');
   });
   it('is saved and read back, whatever is in the storage', () => {
     const s = run(dock.opened({ key: '/a' }), dock.opened({ key: '/src/b' }));
-    expect(tiles(restored(JSON.parse(JSON.stringify(saved(s)))).tree)).toEqual(tiles(s.tree));
+    expect(tiles(restored(JSON.parse(JSON.stringify(saved(s)))).tree)).toEqual(
+      tiles(s.tree),
+    );
     expect(restored({ tree: { t: 'split', kids: 3 } }).tree).toBeNull();
     expect(restored('x').tree).toBeNull();
   });

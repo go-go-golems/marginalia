@@ -90,8 +90,7 @@ export interface Open {
 // used one with views of its kind, else into a new one.
 function open(s: DockState, { key, into, beside }: Open): DockState {
   if (tileOf(s.tree, key)) return use(s, key);
-  if (!s.tree)
-    return use({ ...s, tree: tile(newId(null), [key]) }, key);
+  if (!s.tree) return use({ ...s, tree: tile(newId(null), [key]) }, key);
   const kind = kindOf(key),
     turn = (id: string) => s.used.indexOf(id),
     all = tiles(s.tree).sort((a, b) => turn(b.id) - turn(a.id)),
@@ -196,7 +195,8 @@ const slice = createSlice({
       a: PayloadAction<{ at: number[]; i: number; share: number }>,
     ) => ({
       ...s,
-      tree: s.tree && resize(s.tree, a.payload.at, a.payload.i, a.payload.share),
+      tree:
+        s.tree && resize(s.tree, a.payload.at, a.payload.i, a.payload.share),
     }),
     narrowed: (s, a: PayloadAction<boolean>) =>
       settle({ ...s, narrow: a.payload }),

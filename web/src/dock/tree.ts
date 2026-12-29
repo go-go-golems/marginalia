@@ -149,9 +149,7 @@ export function layout(
       dir: n.dir,
       both: room * (n.sizes[i]! + n.sizes[i + 1]!),
       share: n.sizes[i]! / (n.sizes[i]! + n.sizes[i + 1]!),
-      ...(row
-        ? { x: x + from, y, w: 1, h }
-        : { x, y: y + from, w, h: 1 }),
+      ...(row ? { x: x + from, y, w: 1, h } : { x, y: y + from, w, h: 1 }),
     });
     from += 1;
   });

@@ -10,8 +10,7 @@ let last: State | undefined;
 export const selectState = (s: RootState) =>
   (last = api.endpoints.state.select(s.prefs.base)(s).data ?? last);
 
-export const selectWork = (s: RootState) =>
-  api.endpoints.work.select()(s).data;
+export const selectWork = (s: RootState) => api.endpoints.work.select()(s).data;
 
 // everything that links are made from, or null as long as it is not here
 export const selectWorld = createSelector(

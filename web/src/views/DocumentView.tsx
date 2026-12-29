@@ -134,7 +134,11 @@ function Text({
                 <>
                   <h3>In this text</h3>
                   {heads.map((p, i) => (
-                    <Go key={i} to={`${url}#${p.slug}`} className={p.block.kind}>
+                    <Go
+                      key={i}
+                      to={`${url}#${p.slug}`}
+                      className={p.block.kind}
+                    >
                       <Html html={noLinks(oneLine(p.block.text, { world }))} />
                     </Go>
                   ))}
@@ -294,11 +298,7 @@ const PartView = memo(function PartView({
         >
           +
         </button>
-        {p.fold ? (
-          <Heading p={p} html={html} />
-        ) : (
-          <Html as="div" html={html} />
-        )}
+        {p.fold ? <Heading p={p} html={html} /> : <Html as="div" html={html} />}
       </div>
       <div className={away ? 'away' : undefined}>
         {threads?.map(t => (
@@ -334,7 +334,8 @@ function Heading({ p, html }: { p: Part; html: string }) {
 }
 
 const onDoc = (d: Draft, path: string): d is Draft & { on: On } =>
-  (d.kind === 'comment' || d.kind === 'note') && d.on?.path === path &&
+  (d.kind === 'comment' || d.kind === 'note') &&
+  d.on?.path === path &&
   d.key.startsWith('doc:');
 // The unsent comments on this block. The text may have changed since they were
 // begun, so their place is looked up each time.

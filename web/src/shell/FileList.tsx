@@ -1,6 +1,12 @@
 // The list at the left: texts, source, tickets, the earlier project and what
 // changed, and the field that finds a file or a name.
-import { type ReactNode, useDeferredValue, useEffect, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  useDeferredValue,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { api } from '../api/client.ts';
 import type { LogEntry } from '../api/types.ts';
 import { lastPart, parse, pathOf } from '../navigation/address.ts';
@@ -197,8 +203,7 @@ const textName = (p: string) =>
     .replaceAll('-', ' ')
     .replace(/^README$/, 'overview');
 // a ticket's path without its date and title
-const short = (p: string) =>
-  p.replace(/^ttmp\/[\d/]+\/([^/]+?)--[^/]*/, '$1');
+const short = (p: string) => p.replace(/^ttmp\/[\d/]+\/([^/]+?)--[^/]*/, '$1');
 const within = (files: readonly string[], d: string) =>
   files.filter(p => p.startsWith(d));
 
@@ -234,7 +239,9 @@ function Everything() {
                 <File key={t.path} path={t.path} text={textName(t.path)} />
               ))
             ) : (
-              <p className="dim">Nothing yet. Files like {c.files} appear here.</p>
+              <p className="dim">
+                Nothing yet. Files like {c.files} appear here.
+              </p>
             )
           }
         </Part>
@@ -278,11 +285,19 @@ function Source() {
     tops = new Set(
       rest.filter(p => p.includes('/')).map(p => p.slice(0, p.indexOf('/'))),
     ),
-    order = [...first.filter(d => tops.has(d)), ...[...tops].filter(d => !first.includes(d))];
+    order = [
+      ...first.filter(d => tops.has(d)),
+      ...[...tops].filter(d => !first.includes(d)),
+    ];
   return (
     <>
       {order.map(d => (
-        <Folder key={d} prefix={d + '/'} paths={within(rest, d + '/')} name={d} />
+        <Folder
+          key={d}
+          prefix={d + '/'}
+          paths={within(rest, d + '/')}
+          name={d}
+        />
       ))}
       {rest
         .filter(p => !p.includes('/'))

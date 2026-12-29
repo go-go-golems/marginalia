@@ -1,5 +1,13 @@
 # Agent Guidelines for go-go-golems go projects
 
+## This project
+
+- `pkg/` has the server's parts, `cmd/marginalia/cmds/` the commands, `web/` the page (TypeScript, React, Redux Toolkit).
+- The page uses pnpm and its own CSS in `web/src/style/`, not bun or bootstrap. `web/src/text/` and `web/src/dock/tree.ts` know neither React nor the server; keep it so.
+- `make web` builds the page, `make dev` serves it while it is written, `make lint test test-web` checks everything but the browser, `make build test-browser` that, too.
+- Tests make a repository and a database of their own. Never point one at a `comments.db` that is in use: it is the only copy of what people wrote.
+- How Marginalia is used by an agent: `marginalia help guidebook`.
+
 ## Build Commands
 
 - Run a binary in XXX/YYY/FOOO: `go run ./XXX/YYY/FOOO` . Use this instead of build + ./XXX.

@@ -33,7 +33,10 @@ export function FileView({ address, active }: ViewProps<File>) {
 }
 
 type Range = [first: number, last: number];
-const upwards = (a: number, b: number): Range => [Math.min(a, b), Math.max(a, b)];
+const upwards = (a: number, b: number): Range => [
+  Math.min(a, b),
+  Math.max(a, b),
+];
 const within = (n: number, r: Range | null) => !!r && n >= r[0] && n <= r[1];
 
 function Source({
@@ -119,7 +122,11 @@ function Source({
         <Lines html={html} f={f} picked={pick.range} removed={removed}>
           {n =>
             on?.end === n && (
-              <NewThread draftKey={key} on={on} name={nameOf(on, draft!.kind)} />
+              <NewThread
+                draftKey={key}
+                on={on}
+                name={nameOf(on, draft!.kind)}
+              />
             )
           }
         </Lines>
@@ -279,8 +286,7 @@ function Tools({ f, last }: { f: FileAnswer; last: number }) {
     const view = viewAround(e.currentTarget)!,
       edge = view.querySelector('.vscroll')!.getBoundingClientRect().top + 44,
       all = f.hunks.flatMap(
-        h =>
-          view.querySelector(`.ln[data-n="${Math.min(h.at, last)}"]`) ?? [],
+        h => view.querySelector(`.ln[data-n="${Math.min(h.at, last)}"]`) ?? [],
       ),
       to = all.find(x => x.getBoundingClientRect().top > edge) ?? all[0];
     if (to) scrollTo(view, to, 40);
@@ -316,11 +322,7 @@ function Tools({ f, last }: { f: FileAnswer; last: number }) {
           </button>
         </>
       )}
-      <Toggle
-        name="Wrap"
-        on={wrap}
-        set={on => send(prefs.set({ wrap: on }))}
-      />
+      <Toggle name="Wrap" on={wrap} set={on => send(prefs.set({ wrap: on }))} />
       {ours && f.path.endsWith('.md') && (
         <button
           type="button"

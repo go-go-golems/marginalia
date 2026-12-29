@@ -29,9 +29,12 @@ function find(s: DockState, root: Element, x: number, y: number, key: string) {
   const tree = drawn(s);
   if (!tree || s.narrow) return null;
   const o = root.getBoundingClientRect(),
-    r = layout(tree, { x: o.left, y: o.top, w: o.width, h: o.height }).tiles.find(
-      r => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h,
-    );
+    r = layout(tree, {
+      x: o.left,
+      y: o.top,
+      w: o.width,
+      h: o.height,
+    }).tiles.find(r => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
   return r && (y < r.y + STRIP ? amongTabs : onView)(root, r, x, y, key);
 }
 type Tiled = ReturnType<typeof layout>['tiles'][number];
@@ -44,7 +47,12 @@ function amongTabs(root: Element, r: Tiled, x: number): Found {
   return {
     goal: { to: r.tile.id, index: n < 0 ? tabs.length : n },
     say: 'move here',
-    box: { x: Math.min(left, r.x + r.w - 3) - 1, y: r.y + 5, w: 2, h: STRIP - 10 },
+    box: {
+      x: Math.min(left, r.x + r.w - 3) - 1,
+      y: r.y + 5,
+      w: 2,
+      h: STRIP - 10,
+    },
     line: true,
   };
 }

@@ -32,10 +32,7 @@ export function spotAt(node: Node, offset: number): Spot | null {
   return [line, n];
 }
 // the same way back: a text and a character in it, or the element if it is empty
-export function placeOf(
-  view: Element,
-  [line, n]: Spot,
-): [Node, number] | null {
+export function placeOf(view: Element, [line, n]: Spot): [Node, number] | null {
   const e =
     view.querySelector(`.ln[data-n="${line}"]`) ??
     view.querySelector(`.blk[data-a="${line}"]`);

@@ -116,7 +116,9 @@ describe('Markdown', () => {
     expect(one('- a\n  - b\n  - c\n- [x] d <!-- t:1 -->\n\n3. z')).toBe(
       '<ul><li>a<ul><li>b</li><li>c</li></ul></li><li class="task done">d</li></ul><ol start="3"><li>z</li></ol>',
     );
-    expect(one('Together\n571. It fits.')).toBe('<p>Together 571. It fits.</p>');
+    expect(one('Together\n571. It fits.')).toBe(
+      '<p>Together 571. It fits.</p>',
+    );
   });
   it('has tables', () => {
     expect(one('| a | b |\n|---|---:|\n| `x|y` | 2 |')).toBe(
@@ -201,17 +203,24 @@ describe('files, lines and names become links', () => {
   });
   it('links that a text has itself', () => {
     expect(
-      to('see [one](01-one.md#a-part), [two](../README.md) and `tools/ask-qemu`', {
-        path: 'handbook/README.md',
-      }),
+      to(
+        'see [one](01-one.md#a-part), [two](../README.md) and `tools/ask-qemu`',
+        {
+          path: 'handbook/README.md',
+        },
+      ),
     ).toBe(
       'one /lab/01-one#a-part | two /doc/README.md | tools/ask-qemu /src/tools/ask-qemu',
     );
     expect(one('at http://a.b/c. So')).toBe(
       '<p>at <a href="http://a.b/c" target="_blank" rel="noopener noreferrer">http://a.b/c</a>. So</p>',
     );
-    expect(to('http://127.0.0.1:8767/lab/01-one', {})).toContain(' /lab/01-one');
-    expect(to('http://localhost:3000/a', {})).toContain('http://localhost:3000/a');
+    expect(to('http://127.0.0.1:8767/lab/01-one', {})).toContain(
+      ' /lab/01-one',
+    );
+    expect(to('http://localhost:3000/a', {})).toContain(
+      'http://localhost:3000/a',
+    );
   });
   it('notes of Obsidian', () => {
     expect(
@@ -263,9 +272,9 @@ describe('words of the glossary lead to a manual', () => {
     expect(regs(one('[CR3](https://example.org) and XCR3, `at`'))).toBe('');
   });
   it('in source', () => {
-    expect(
-      regsIn('a:\tcli\n\tmov %rax, %cr3\n\tmsr vbar_el1, x0', 'asm'),
-    ).toBe('cli CR3 VBAR_EL1');
+    expect(regsIn('a:\tcli\n\tmov %rax, %cr3\n\tmsr vbar_el1, x0', 'asm')).toBe(
+      'cli CR3 VBAR_EL1',
+    );
     expect(
       regsIn(
         '__asm__ volatile("mov %0, %%cr2; hlt"); f("cli"); READ(esr_el1, x);',
