@@ -146,3 +146,72 @@ same. What still differs is wanted.
 ### Technical details
 
 - Accepted differences are written at the top of the script.
+
+## Step 3: The page in React, one program, README and guidebook
+
+The page is rewritten in TypeScript with React and Redux Toolkit, and it is inside the program. What the old page could do is
+there: reading, comments, notes, several people, tabs and tiles. It runs on Glimmung OS with its real comments, on port 8768,
+beside the old reader.
+
+During this step two wishes came in: documents for a coding agent, and a clean structure on a side branch. The code is on
+`task/port-reader`, so that `main` gets it as one first pull request.
+
+### Prompt Context
+
+**User prompt (verbatim):** "also add a great README.md and a great guidebook (as a glazed help document) explaining how to use it (for a coding agent like you)."
+**User prompt (verbatim):** "also refactor things into a clean composable elegant design (in the frontend for example, and use typescript), so that we have a really solid and nice codebase. Work on a sidebranch so we can do an initial PR into main (in case you haven't already pushed) when we're done"
+**Assistant interpretation:** No line by line translation. Parts with one task each, and a dependency in one direction only.
+**Inferred user intent:** A program that others can use and change, and that a coding agent can use without help.
+**Commit (code):** 348a9a2 — "The page in React: reading, writing, people and the dock, with browser tests", and the commit after it for the program, README and guidebook.
+
+### What I did
+
+- `web/src`: `text` and `dock/tree.ts` are plain functions, `state` is the store, `views` and `pages` are what a tile shows, `shell` is what is around them.
+- `web/e2e`: 20 browser tests in five files. Each file makes a small repository, a server and a database of its own, so they run at the same time.
+- `cmd/build-web`, `marginalia names find|show`, workflows, `README.md`, `pkg/doc/guidebook.md`.
+
+### Why
+
+- The places of other people move many times a second. They are drawn past React (`people/flags.ts`), because otherwise each movement would draw a whole text again.
+- Texts are HTML from strings, as before. So their links have no handlers of their own, and `shell/pointer.ts` handles them in one place for the whole page.
+
+### What worked
+
+- 17 of the 20 browser tests passed when they ran for the first time.
+- Drawing takes as long as before. Middle of five runs, old and new page: `js/grammar.js` 167 and 194 ms, lab 1 250 and 249 ms. `libregexp.c` with 3,511 lines, from an empty window: 742 and 793 ms, one run each.
+- All pages of Glimmung OS open in a dark window of 420 pixels without an error and without something that sticks out.
+
+### What didn't work
+
+- Each address showed the first page. When the first data arrived, the saved focus wrote its own address over the one that was asked for. Now `followFocus` in `navigation/open.ts` opens the address first and follows afterwards.
+- A comment that somebody had unfolded by hand stayed open after "Resolve": `Timeout 8000ms exceeded … waiting for locator('.thread.done:not([open])')`.
+- `make lint` rejected `os.Getenv` in `cmd/build-web`: "use Glazed config/env middleware or an explicit command field". It is a tool for the build, so glazed-lint no longer looks at it.
+- `goreleaser check`: "yaml: line 15: did not find expected ',' or ']'", since `{{.Version}}` stood in a list without quotes.
+
+### What I learned
+
+- The old page remembered the position of a covered tab in pixels. In a wider tile the lines wrap differently, and another paragraph was at the top (11 before, 13 after). Now the paragraph is remembered.
+- A browser context that is closed does not run `pagehide`, a closed page does. In a test, a person who left was still there.
+
+### What was tricky to build
+
+- Views must not be moved in the page when they change their tile, or they lose their scroll position. So all views, tabs and gutters are children of one element, in the order in which they were opened, and are placed by numbers.
+
+### What warrants a second pair of eyes
+
+- `shell/pointer.ts` (200 lines) knows the most about other parts.
+- `Scroller` in `views/Frame.tsx`: a class, because only that can look at the page just before React changes it.
+
+### What should be done in the future
+
+- `quickjs.c` with 66,211 lines is not shown by either page.
+- The release workflow has never run. `goreleaser check` says the file is valid, and that `brews` and `snapshot.name_template` are deprecated. Both are from the template.
+
+### Code review instructions
+
+- `web/src/App.tsx`, `state/store.ts`, `views/FileView.tsx`, then `web/e2e/reading.test.ts`.
+- `make build lint test test-web test-browser`.
+
+### Technical details
+
+- The program with the page has 49 MB. Without debugging data (`-s -w`, as in a release) it is smaller; not measured.
