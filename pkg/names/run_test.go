@@ -9,7 +9,9 @@ import (
 	"time"
 
 	"github.com/go-go-golems/marginalia/pkg/config"
+	"github.com/go-go-golems/marginalia/pkg/names/source"
 	"github.com/go-go-golems/marginalia/pkg/repo"
+	"github.com/pkg/errors"
 	"github.com/stretchr/testify/require"
 )
 
@@ -124,4 +126,55 @@ func TestFailure(t *testing.T) {
 	f.write("teller", "#!/bin/sh\ncat facts\n") // the program itself was repaired
 	f.write("facts", `{"def": "add", "name": "add", "kind": "function", "path": "a.moo", "line": 1}`)
 	require.Eventually(t, func() bool { return len(f.complete().order) == 1 }, 5*time.Second, 20*time.Millisecond)
+}
+
+// An open page asks only for the version. It must change with the permission.
+func TestPermissionWhileOpen(t *testing.T) {
+	f := start(t)
+	v := f.n.Version()
+	require.Equal(t, v, f.n.Version())
+	require.NoError(t, f.c.Allow(true))
+	allowed := f.n.Version()
+	require.Greater(t, allowed, v)
+	require.Equal(t, allowed, f.n.Version())
+	require.NoError(t, f.c.Allow(false))
+	require.Greater(t, f.n.Version(), allowed)
+}
+
+// half reads one of two files until the library is there.
+type half struct{ runs, library int }
+
+func (h *half) Read(context.Context, source.Input) (*source.Facts, error) {
+	h.runs++
+	f := &source.Facts{Read: map[string]bool{"a.moo": true},
+		Defs: []source.Def{{Key: "add", Name: "add", Kind: "function", Path: "a.moo", Line: 1, Col: 4, First: 1, Last: 1}}}
+	if h.library == 0 {
+		return f, errors.New("a library is missing")
+	}
+	f.Read["b.moo"] = true
+	f.Uses = []source.Use{{Key: "add", Path: "b.moo", Line: 1, Col: 1}}
+	return f, nil
+}
+
+func TestHalfRead(t *testing.T) {
+	f, h := start(t), &half{}
+	require.NoError(t, f.c.Allow(true))
+	f.n.sources[0].source = h
+	later := func() {
+		f.n.mu.Lock()
+		defer f.n.mu.Unlock()
+		f.n.was[slot{"", 0}].ended = time.Now().Add(-2 * time.Minute)
+	}
+	require.Len(t, f.complete().order, 1)
+	f.complete()
+	require.Equal(t, 1, h.runs)
+	v := f.n.Version()
+	later()
+	f.complete()
+	require.Equal(t, 2, h.runs, "again after a while")
+	require.Equal(t, v, f.n.Version(), "nothing new, so no page has to ask")
+	h.library = 1
+	later()
+	require.NotEmpty(t, f.complete().File("b.moo").Links)
+	require.Greater(t, f.n.Version(), v)
 }

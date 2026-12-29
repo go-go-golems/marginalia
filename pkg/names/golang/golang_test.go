@@ -19,6 +19,8 @@ var files = map[string]string{
 	"m_test.go":  "package main\n\nimport \"testing\"\n\nfunc TestMain_(t *testing.T) { main() }\n",
 	"old/go.mod": "module example.com/old\n\ngo 1.24\n",
 	"old/o.go":   "package old\n\nimport \"example.com/gone\"\n\nfunc Use() { gone.Do(); help() }\n\nfunc help() {}\n",
+	"app/go.mod": "module example.com/app\n\ngo 1.24\n\nrequire example.com/shop v0.0.0\n\nreplace example.com/shop => ../\n",
+	"app/a.go":   "package app\n\nimport \"example.com/shop/cart\"\n\nfunc Run() { cart.Bag{}.Add(4) }\n",
 	"alone.go":   "//go:build never\n\npackage main\n",
 }
 
@@ -36,7 +38,7 @@ func TestGo(t *testing.T) {
 	slices.Sort(in.Files)
 	f, err := Go{}.Read(context.Background(), in)
 	require.ErrorContains(t, err, "example.com/gone", "a library is missing, and the rest is read")
-	require.Equal(t, map[string]bool{"cart/c.go": true, "main.go": true, "m_test.go": true, "old/o.go": true}, f.Read)
+	require.Equal(t, map[string]bool{"cart/c.go": true, "main.go": true, "m_test.go": true, "old/o.go": true, "app/a.go": true}, f.Read)
 	defs := map[string]source.Def{}
 	for _, d := range f.Defs {
 		require.NotContains(t, defs, d.Key, "a file in two packages is told once")
@@ -52,6 +54,8 @@ func TestGo(t *testing.T) {
 	require.Equal(t, [3]any{"function", "Cart", true}, got["/* ü */ c.Add(1) Add"])
 	require.Equal(t, [3]any{"function", "Cart", false}, got["f := c.Add Add"])
 	require.Equal(t, [3]any{"function", "Bag", true}, got["cart.Bag{}.Add(3) Add"])
+	require.Equal(t, [3]any{"function", "Bag", true}, got["func Run() { cart.Bag{}.Add(4) } Add"],
+		"its module is read before the one that it uses")
 	require.Equal(t, [3]any{"local", "", true}, got["f(2) f"])
 	require.Equal(t, [3]any{"function", "", true}, got["func TestMain_(t *testing.T) { main() } main"])
 	require.Equal(t, [3]any{"function", "", true}, got["func Use() { gone.Do(); help() } help"])

@@ -28,6 +28,7 @@ type Names struct {
 	running sync.WaitGroup
 	turns   chan struct{} // so many sources run at once
 	version atomic.Uint64
+	allowed atomic.Bool // when somebody last asked for the version
 
 	mu   sync.Mutex
 	was  map[slot]*reading
@@ -43,9 +44,11 @@ type index struct {
 
 func New(c *config.Config, r *repo.Repo) *Names {
 	ctx, stop := context.WithCancel(context.Background())
-	return &Names{config: c, repo: r, sources: configure(c), ctx: ctx, stop: stop,
+	n := &Names{config: c, repo: r, sources: configure(c), ctx: ctx, stop: stop,
 		turns: make(chan struct{}, 2), was: map[slot]*reading{}, kept: map[string]index{},
 		news: make(chan struct{}), old: old{repo: r, defs: map[string]defs{}}}
+	n.allowed.Store(c.Allowed())
+	return n
 }
 
 // Close stops the sources that are running, and waits for their end.
@@ -54,8 +57,14 @@ func (n *Names) Close() {
 	n.running.Wait()
 }
 
-// Version changes when a source has finished: then Of may know more.
-func (n *Names) Version() uint64 { return n.version.Load() }
+// Version changes when a source has finished, and when the user has given permission or
+// taken it away: then Of may know more, or has something to start.
+func (n *Names) Version() uint64 {
+	if now := n.config.Allowed(); n.allowed.Swap(now) != now {
+		n.version.Add(1)
+	}
+	return n.version.Load()
+}
 
 // Of gives the names of our files, now or at a tag, as far as they are known. It
 // never waits for a source, but starts those that have something new to read.

@@ -46,7 +46,8 @@ type compiled struct {
 
 type job struct {
 	slot
-	args []string
+	folder string // where the command runs
+	args   []string
 }
 
 type command struct {
@@ -77,12 +78,12 @@ func (c *Clang) Read(ctx context.Context, in source.Input) (*source.Facts, error
 	g, ctx := errgroup.WithContext(ctx)
 	g.SetLimit(3) // the computer is used for other things
 	for i, j := range work {
-		key := fmt.Sprint(j.args, in.Stamp(j.path), heads.String())
+		key := fmt.Sprint(j.folder, j.args, in.Stamp(j.path), heads.String())
 		if out[i] = c.units[j.slot]; out[i].key == key {
 			continue
 		}
 		g.Go(func() error {
-			out[i] = compiled{key, compile(ctx, root, j.args)}
+			out[i] = compiled{key, compile(ctx, root, j.folder, j.args)}
 			return ctx.Err()
 		})
 	}
@@ -113,9 +114,12 @@ func (c *Clang) jobs(in source.Input, root string) ([]job, error) {
 	}
 	work, named := []job{}, map[string]bool{}
 	for _, k := range commands {
-		full := k.File
+		folder, full := k.Directory, k.File
+		if !filepath.IsAbs(folder) {
+			folder = filepath.Join(c.repo, folder)
+		}
 		if !filepath.IsAbs(full) {
-			full = filepath.Join(k.Directory, full)
+			full = filepath.Join(folder, full)
 		}
 		p, err := filepath.Rel(c.repo, full)
 		if err != nil {
@@ -131,11 +135,11 @@ func (c *Clang) jobs(in source.Input, root string) ([]job, error) {
 			}
 		}
 		named[p] = true
-		work = append(work, job{slot{root, p, target}, k.Arguments})
+		work = append(work, job{slot{root, p, target}, c.folder(root, folder), k.Arguments})
 	}
 	for _, p := range in.Files {
 		if !named[p] {
-			work = append(work, job{slot{root, p, ""}, []string{"clang", "-std=gnu11", p}})
+			work = append(work, job{slot{root, p, ""}, root, []string{"clang", "-std=gnu11", p}})
 		}
 	}
 	seen := map[slot]bool{}
@@ -147,6 +151,18 @@ func (c *Clang) jobs(in source.Input, root string) ([]job, error) {
 		seen[j.slot] = true
 		return false
 	}), nil
+}
+
+// folder gives the place where a command runs. In a copy of an earlier state it is the
+// same folder of the copy.
+func (c *Clang) folder(root, folder string) string {
+	if p, err := filepath.Rel(c.repo, folder); err == nil && filepath.IsLocal(p) {
+		folder = filepath.Join(root, p)
+	}
+	if p, err := filepath.EvalSymlinks(folder); err == nil {
+		return p
+	}
+	return root // it was deleted: what the command names absolutely can still be read
 }
 
 // facts puts the trees together. Several files see the same header, and a later one

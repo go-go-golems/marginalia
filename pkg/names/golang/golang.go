@@ -35,33 +35,34 @@ func (Go) Read(ctx context.Context, in source.Input) (*source.Facts, error) {
 		env = append(env, "GOWORK=off")
 	}
 	r := &reader{in: in, root: root, facts: &source.Facts{Read: map[string]bool{}}, lines: map[string][]string{},
-		defs: map[token.Position]bool{}, uses: map[token.Position]bool{}, wanted: map[string]bool{}}
+		defs: map[token.Position]string{}, named: map[line][]token.Position{}, uses: map[token.Position]bool{}, wanted: map[string]bool{}}
 	for _, p := range in.Files {
 		r.wanted[p] = true
 	}
-	found, wrong := false, []string{}
+	r.fset = token.NewFileSet() // of all modules together
+	found, wrong, read := false, []string{}, []*packages.Package{}
 	for _, p := range in.All {
 		if path.Base(p) != "go.mod" {
 			continue
 		}
 		found = true
 		c := &packages.Config{Context: ctx, Mode: mode, Dir: filepath.Join(root, path.Dir(p)), Env: env,
-			Fset: token.NewFileSet(), Tests: true}
+			Fset: r.fset, Tests: true}
 		all, err := packages.Load(c, "./...")
 		if err != nil {
 			wrong = append(wrong, fmt.Sprintf("%s: %s", p, err))
 			continue
 		}
-		r.fset = c.Fset
 		for _, k := range all {
 			r.pack(k)
 			for _, e := range k.Errors {
 				wrong = append(wrong, e.Error())
 			}
 		}
-		for _, k := range all { // a use can be in a package before its definition
-			r.usesOf(k)
-		}
+		read = append(read, all...)
+	}
+	for _, k := range read { // a use can be in a package or module before its definition
+		r.usesOf(k)
 	}
 	switch {
 	case !found:
@@ -75,13 +76,34 @@ func (Go) Read(ctx context.Context, in source.Input) (*source.Facts, error) {
 }
 
 type reader struct {
-	in         source.Input
-	root       string
-	fset       *token.FileSet
-	facts      *source.Facts
-	lines      map[string][]string
-	defs, uses map[token.Position]bool // a file with tests is in several packages
-	wanted     map[string]bool
+	in     source.Input
+	root   string
+	fset   *token.FileSet
+	facts  *source.Facts
+	lines  map[string][]string
+	defs   map[token.Position]string // the names; a file with tests is in several packages
+	named  map[line][]token.Position // the same, without parameters and local names
+	uses   map[token.Position]bool
+	wanted map[string]bool
+}
+
+type line struct {
+	path string
+	line int
+	name string
+}
+
+// defined gives the place of a definition. What comes from another module was read
+// from compiled data, which has lines but no columns.
+func (r *reader) defined(o types.Object) (token.Position, bool) {
+	s, ours := r.at(o.Pos())
+	if !ours || r.defs[s] == o.Name() {
+		return s, ours
+	}
+	if all := r.named[line{s.Filename, s.Line, o.Name()}]; len(all) == 1 {
+		return all[0], true
+	}
+	return s, false
 }
 
 // at gives a place in one of our files.
@@ -124,14 +146,18 @@ func (r *reader) definitions(info *types.Info, f *ast.File) {
 		}
 		o := info.Defs[id]
 		s, ok := r.at(id.Pos())
-		if !ok || r.defs[s] {
+		if !ok || r.defs[s] != "" {
 			return true
 		}
 		kind, of := kindOf(o)
 		if kind == "" {
 			return true
 		}
-		r.defs[s] = true
+		r.defs[s] = id.Name
+		if kind != "local" && kind != "parameter" {
+			l := line{s.Filename, s.Line, id.Name}
+			r.named[l] = append(r.named[l], s)
+		}
 		d := source.Def{Key: key(s), Name: id.Name, Kind: kind, Of: of, Path: s.Filename,
 			Line: s.Line, Col: r.column(s), First: s.Line, Last: s.Line}
 		if n := declaration(above, id); n != nil {
@@ -223,8 +249,8 @@ func (r *reader) usesOf(k *packages.Package) {
 				return true
 			}
 			s, ok := r.at(id.Pos())
-			to, ours := r.at(origin(k.TypesInfo.Uses[id]).Pos())
-			if !ok || !ours || r.uses[s] || !r.defs[to] {
+			to, ours := r.defined(origin(k.TypesInfo.Uses[id]))
+			if !ok || !ours || r.uses[s] {
 				return true
 			}
 			r.uses[s] = true

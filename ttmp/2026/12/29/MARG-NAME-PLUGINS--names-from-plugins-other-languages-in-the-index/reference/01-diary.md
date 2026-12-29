@@ -181,3 +181,61 @@ The report is in the vault, and DeepSeek has read it once. It found that the num
 ### Remaining requirements and next action
 
 - `marginalia names allow` for Glimmung OS, by Manuel.
+
+## Step 4: Codex's review of both pull requests
+
+Codex had left two comments on pull request 1 and three on pull request 2. Pull request 1 was merged before I had read them. All five were right. They are repaired here, on the branch of pull request 2, each with a test that failed before.
+
+### Prompt Context
+
+**User prompt (verbatim):** "did we address code review comment in #1 (merged) and #2 ?"
+**User prompt (verbatim):** "just the real one, but the codex one"
+**Assistant interpretation:** Check each comment by Codex, and repair those that are right. Leave the other findings alone.
+**Inferred user intent:** No known mistakes in what is merged.
+
+### What I did
+
+- Undo after taking back the only message of a comment: `postOnThread` looked for the comment among the visible ones, and it was not there any more (`pkg/server/write.go`).
+- `directory` in `compile_commands.json` was ignored, so files compiled in `build/` were searched as text (`pkg/names/clang`).
+- Links from one Go module to another were missing (`pkg/names/golang`).
+- A source that had read only some files was not tried again (`pkg/names/run.go`).
+- An open page did not notice `names allow` (`Names.Version`).
+- Two browser tests failed on busy machines, one here and one on GitHub. The cause was in the page: `/` and the keys that move a tab set the focus a frame later, so what was typed in between was lost. The focus is set at once now (`FileList.tsx`, `Dock.tsx`).
+- `go-jose` 4.1.6 and `mongo-driver` 1.17.7. The dependency check on GitHub could run for the first time, and named the first one. Both come with Glazed; `govulncheck` says that we do not call the faulty code.
+- The browser test "where the other points" had failed on GitHub: the person of the test before was still there. The test waits now.
+
+### Why
+
+- A second try after a minute must not make each open page ask again. So the version changes only if the result is another one.
+
+### What worked
+
+- `names check` on Marginalia and Glimmung OS gives the same numbers before and after.
+
+### What didn't work
+
+- For Go, Codex proposed to collect the definitions of all modules first. With that alone the test still failed. Go's compiled data has the line of a definition but not its column: `c.go:7:1` for a name in column 6. Such uses are now found by line and name, and left out if two definitions fit.
+
+### What I learned
+
+- A pull request can have comments although all its checks are looked at. I had read the checks only.
+
+### What was tricky to build
+
+- The folder of a command in the copy of an earlier state: it is the same folder inside the copy. If it does not exist, clang runs at the top.
+
+### What warrants a second pair of eyes
+
+- `defined` in `pkg/names/golang/golang.go`.
+
+### What should be done in the future
+
+- The secret scan fails on `main` after each merge: "BASE and HEAD commits are the same". Its settings fit only pull requests.
+
+### Code review instructions
+
+- `go test ./pkg/server ./pkg/names/...`: `TestTalk`, `TestDirectory`, `TestGo`, `TestHalfRead`, `TestPermissionWhileOpen`.
+
+### Technical details
+
+- N/A

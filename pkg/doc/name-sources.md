@@ -122,7 +122,10 @@ the better links when the source has finished. While a changed file has not been
 
 `marginalia names show`, `find` and `check` do wait.
 
-If a command fails, the server's log has the reason, and so has `names check`. It is started again when a file changes, or after a minute.
+If a command fails, the server's log has the reason, and so has `names check`. It is started again when a file changes, or after a minute. The same holds for a source that
+could read only some files, for example because a library is missing.
+
+A page that is open notices `marginalia names allow` by itself.
 
 ## Permission
 

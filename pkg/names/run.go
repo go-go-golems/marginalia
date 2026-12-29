@@ -98,7 +98,7 @@ func (n *Names) facts(at string, all []string, stamp func(string) string) ([]tol
 			r = &reading{}
 			n.was[slot{at, i}] = r
 		}
-		again := r.err != nil && r.facts == nil && time.Since(r.ended) > time.Minute // a library may be there now
+		again := r.err != nil && time.Since(r.ended) > time.Minute // a library may be there now
 		if !r.busy && (r.key != k.String() || again) {
 			r.busy, r.key, r.files = true, k.String(), len(files)
 			stamps := map[string]string{}
@@ -146,10 +146,25 @@ func (n *Names) run(s configured, r *reading, in source.Input, stamps map[string
 	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
+	if !r.same(f, err, stamps) {
+		r.number = n.version.Add(1)
+	}
 	r.busy, r.facts, r.err, r.stamps, r.took = false, f, err, stamps, time.Since(begun)
-	r.ended, r.number = time.Now(), n.version.Add(1)
+	r.ended = time.Now()
 	close(n.news)
 	n.news = make(chan struct{})
+}
+
+// same says whether a source that was tried again has failed as before. Then no page has
+// to ask for its names again.
+func (r *reading) same(f *source.Facts, err error, stamps map[string]string) bool {
+	if r.err == nil || err == nil || r.err.Error() != err.Error() || !maps.Equal(r.stamps, stamps) {
+		return false
+	}
+	if r.facts == nil || f == nil {
+		return r.facts == nil && f == nil
+	}
+	return maps.Equal(r.facts.Read, f.Read) && len(r.facts.Defs) == len(f.Defs) && len(r.facts.Uses) == len(f.Uses)
 }
 
 // A Report is how a source has done.
