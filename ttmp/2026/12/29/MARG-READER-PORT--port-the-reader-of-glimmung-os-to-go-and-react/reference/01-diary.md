@@ -86,3 +86,63 @@ prints the same as the Python program.
 ### Technical details
 
 - `.marginalia.yaml` of Glimmung OS finds 9 labs, 2 additional documents, 12 labs on Arm and 13 reports.
+
+## Step 2: The server, and its comparison with the one in Python
+
+The second part answers the page: files with their comments, names, the project's lists, people, and a stream of
+changes. A script asked both servers 1,811 questions about Glimmung OS and compared the answers.
+
+All of C, the assembly files, the documents, tickets, commits, comments and three earlier states of the source came out the
+same. What still differs is wanted.
+
+### Prompt Context
+
+**User prompt (verbatim):** (see Step 1)
+**Assistant interpretation:** Port the server, and prove that nothing is lost.
+**Inferred user intent:** To validate the new program on this repository while it grows.
+
+### What I did
+
+- `pkg/names` (from `names.py`), `pkg/project` (from `project.py`), `pkg/presence` (from `here.py`), `pkg/server` (from `server.py`), `marginalia serve`.
+- `scripts/02-compare-servers.py`. Its last output is in `sources/compare-servers.txt`.
+- `glossary.yaml` for Glimmung OS, made from `manuals.js`: 57 registers and instructions.
+
+### Why
+
+- The API stays the same, because then a script can compare the servers. No test that I could write by hand would ask 1,811 questions.
+
+### What worked
+
+- Reading all names of Glimmung OS takes 5.3 s, and 14.8 s in Python: clang 4.7 and 11.9 s, the index 0.2 and 1.7 s, the earlier project 0.4 and 1.2 s. Both ask clang for three files at a time. It happens at the start, and when a header changes.
+- After that both are quick: a lab takes 10 and 15 ms, `image.c` 3 and 9 ms.
+
+### What didn't work
+
+- The comparison found three mistakes of mine. An empty list of files was left out for lab 6. Names inside `${}` in JavaScript were lost, because I skipped the whole string. And a regular expression with a backquote in it, such as ``/[`]/``, began a string that never ended: of 449 links in `text.js`, 300 were left. Skipping a string, a template and a regular expression each needs its own function.
+
+### What I learned
+
+- What still differs: words inside JavaScript's strings are no links any more (53 answers), and Go and TypeScript files have names now (5 answers).
+- `compile_commands.json` belongs to the repository, and the Python program ran whatever command stands in it. For any repository, that would let a stranger's file start a program. Now only a clang outside the repository is run, and without plugins (`safe` in `pkg/names/clang.go`).
+
+### What was tricky to build
+
+- Clang prints a file or line only if it differs from the place before. So places have to be read in the order in which they were printed, also those that nobody needs.
+
+### What warrants a second pair of eyes
+
+- `safe` in `pkg/names/clang.go`: whether another option of clang can run something.
+- `welcome`, `local` and `asksOld` in `pkg/server/server.go`.
+
+### What should be done in the future
+
+- A header change makes the next file wait up to 5 s. The Python version has the same delay, and longer.
+
+### Code review instructions
+
+- `pkg/server/server.go`, then `server_test.go`, whose first test is a table of who may ask what.
+- `python3 scripts/02-compare-servers.py` while both servers run.
+
+### Technical details
+
+- Accepted differences are written at the top of the script.

@@ -1,9 +1,9 @@
 # Tasks
 
 ## TODO
-- [ ] Project: scaffold, config, repo, marginalia config <!-- t:vbc4 -->
-- [ ] Comments on the command line <!-- t:1k58 -->
-- [ ] Server: names, project, presence, HTTP; comparison with the Python server <!-- t:jv0g -->
+- [x] Project: scaffold, config, repo, marginalia config <!-- t:vbc4 -->
+- [x] Comments on the command line <!-- t:1k58 -->
+- [x] Server: names, project, presence, HTTP; comparison with the Python server <!-- t:jv0g -->
 - [ ] Page: reading <!-- t:pvlr -->
 - [ ] Page: writing, people, live changes; browser tests <!-- t:2a3n -->
 - [ ] One binary: page inside, help pages, lint, GitHub Actions <!-- t:j28v -->

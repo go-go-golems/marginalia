@@ -1,0 +1,4 @@
+The last run of scripts/02-compare-servers.py on Glimmung OS, 29 December 2026. The single differences are left
+out: they name files of a repository that is not public.
+
+1811 questions, 58 answered differently {'find': 1, 'JavaScript': 53, 'file': 4}, 32 s

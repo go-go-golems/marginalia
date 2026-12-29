@@ -1,0 +1,318 @@
+package server
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/go-go-golems/marginalia/pkg/comments"
+	"github.com/go-go-golems/marginalia/pkg/config"
+	"github.com/go-go-golems/marginalia/pkg/repo"
+	"github.com/stretchr/testify/require"
+)
+
+const settings = `
+collections:
+  - {name: Labs, one: Lab, files: "labs/[0-9]*.md", milestone: lab-, home: true}
+earlier: {name: before, path: ../before}
+glossary: glossary.yaml
+`
+
+var (
+	ann = "reader=" + strings.Repeat("a", 32)
+	bob = "reader=" + strings.Repeat("b", 32)
+)
+
+type fixture struct {
+	t     *testing.T
+	root  string
+	h     http.Handler
+	store *comments.Store
+}
+
+func git(t *testing.T, dir string, words ...string) {
+	t.Helper()
+	c := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=T", "-c", "user.email=t@example.com"}, words...)...)
+	out, err := c.CombinedOutput()
+	require.NoError(t, err, string(out))
+}
+
+func start(t *testing.T, network ...string) fixture {
+	t.Helper()
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	top := t.TempDir()
+	root := filepath.Join(top, "repo")
+	for p, text := range map[string]string{
+		"repo/.marginalia.yaml": settings,
+		"repo/glossary.yaml":    "CR3: {url: 'https://example.com/#3', from: Manual, about: Tables.}\n",
+		"repo/labs/01-start.md": "# Lab 1: Start\n\nIt calls `start()` in a.py and <b>old_thing()</b>.\n",
+		"repo/a.py":             "def start():\n    pass\n",
+		"before/old.c":          "int old_thing(void) {\n    return 1;\n}\n",
+	} {
+		full := filepath.Join(top, p)
+		require.NoError(t, os.MkdirAll(filepath.Dir(full), 0o755))
+		require.NoError(t, os.WriteFile(full, []byte(text), 0o600))
+	}
+	for _, d := range []string{"repo", "before"} {
+		git(t, filepath.Join(top, d), "init", "-q")
+		git(t, filepath.Join(top, d), "add", ".")
+		git(t, filepath.Join(top, d), "commit", "-qm", "first")
+	}
+	git(t, root, "tag", "lab-01")
+	c, err := config.Load(root)
+	require.NoError(t, err)
+	r, err := repo.New(c)
+	require.NoError(t, err)
+	s, err := comments.Open(context.Background(), c.Path(c.Data))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = s.Close() })
+	page := fstest.MapFS{"index.html": {Data: []byte("<title>page</title>")}, "assets/a.js": {Data: []byte("1")}}
+	v, err := New(context.Background(), c, r, s, page, network)
+	require.NoError(t, err)
+	return fixture{t, root, v.Handler(), s}
+}
+
+type request struct {
+	method, path, body, cookie, host, origin, from, kind string
+}
+
+func (f fixture) do(q request) *httptest.ResponseRecorder {
+	f.t.Helper()
+	if q.method == "" {
+		q.method = "GET"
+		if q.body != "" {
+			q.method = "POST"
+		}
+	}
+	r := httptest.NewRequest(q.method, q.path, strings.NewReader(q.body))
+	r.Host, r.RemoteAddr = "127.0.0.1:8767", "127.0.0.1:5000"
+	if q.host != "" {
+		r.Host = q.host
+	}
+	if q.from != "" {
+		r.RemoteAddr = q.from
+	}
+	if q.origin != "" {
+		r.Header.Set("Origin", q.origin)
+	}
+	if q.cookie != "" {
+		r.Header.Set("Cookie", q.cookie)
+	}
+	if q.kind == "" {
+		q.kind = "application/json"
+	}
+	r.Header.Set("Content-Type", q.kind)
+	w := httptest.NewRecorder()
+	f.h.ServeHTTP(w, r)
+	return w
+}
+
+func (f fixture) ok(q request, into any) {
+	f.t.Helper()
+	w := f.do(q)
+	require.Equal(f.t, 200, w.Code, w.Body.String())
+	if into != nil {
+		require.NoError(f.t, json.Unmarshal(w.Body.Bytes(), into))
+	}
+}
+
+func TestWhoMayAsk(t *testing.T) {
+	f := start(t, "F.local")
+	lan := "192.168.0.5:4000"
+	for _, x := range []struct {
+		q    request
+		code int
+	}{
+		{request{path: "/api/state"}, 200},
+		{request{path: "/api/state", host: "localhost:8767"}, 200},
+		{request{path: "/api/state", host: "evil.example"}, 403},
+		{request{path: "/api/state", origin: "http://evil.example"}, 403},
+		{request{path: "/api/state", origin: "null"}, 403},
+		{request{path: "/api/state", origin: "http://127.0.0.1:9999"}, 403},
+		{request{path: "/api/state", origin: "http://127.0.0.1:8767"}, 200},
+		{request{path: "/api/state", host: "f.local:8767", from: lan}, 200},
+		{request{path: "/api/state", host: "127.0.0.1:8767", from: lan}, 403},
+		{request{path: "/api/me", body: `{"name":"x"}`, kind: "text/plain", cookie: ann}, 403},
+		{request{path: "/api/me", body: `{"name":"x"}`, cookie: ann}, 200},
+		{request{path: "/api/me", body: `{"name":"x"}`}, 400},
+		{request{path: "/api/me", body: `{"name":" LLM "}`, cookie: ann}, 400},
+		{request{path: "/api/me", body: `[1]`, cookie: ann}, 400},
+		{request{path: "/api/me", body: `{"name":"` + strings.Repeat("x", longest) + `"}`, cookie: ann}, 413},
+		{request{path: "/api/file?path=before/old.c"}, 200},
+		{request{path: "/api/file?path=before/old.c", host: "f.local:8767", from: lan}, 403},
+		{request{path: "/api/file?path=before/old.c", host: "f.local:8767"}, 403},
+		{request{path: "/api/name?id=before/old.c/old_thing", host: "f.local:8767", from: lan}, 403},
+		{request{path: "/api/file?path=../before/old.c"}, 404},
+		{request{path: "/api/file?path=/etc/passwd"}, 404},
+		{request{path: "/api/file?path=a.py&at=--output=x"}, 404},
+		{request{path: "/api/file?path=.marginalia/comments.db"}, 404},
+		{request{path: "/api/nothing"}, 404},
+		{request{path: "/picture/a.py"}, 404},
+		{request{path: "/assets/a.js"}, 200},
+		{request{path: "/lab/01-start"}, 200},
+	} {
+		w := f.do(x.q)
+		require.Equal(t, x.code, w.Code, "%+v: %s", x.q, w.Body)
+		require.Contains(t, w.Header().Get("Content-Security-Policy"), "default-src 'self'")
+	}
+	for path, hidden := range map[string]string{"/api/old": "before/old.c", "/api/config": "before",
+		"/api/find?q=old_th": "old_thing", "/api/file?path=labs/01-start.md": "before/old.c"} {
+		require.Contains(t, f.do(request{path: path}).Body.String(), hidden)
+		require.NotContains(t, f.do(request{path: path, host: "f.local:8767", from: lan}).Body.String(), hidden, path)
+	}
+}
+
+func TestCookie(t *testing.T) {
+	f := start(t)
+	w := f.do(request{path: "/"})
+	c := w.Result().Cookies()[0]
+	require.Regexp(t, `^[0-9a-f]{32}$`, c.Value)
+	require.True(t, c.HttpOnly)
+	require.Equal(t, http.SameSiteLaxMode, c.SameSite)
+	require.Equal(t, strings.Repeat("a", 32), f.do(request{path: "/doc/x", cookie: ann}).Result().Cookies()[0].Value)
+	require.Empty(t, f.do(request{path: "/api/state"}).Result().Cookies())
+}
+
+func TestDocument(t *testing.T) {
+	f := start(t)
+	var d struct {
+		Tag     string
+		Meaning map[string]struct{ ID string }
+		Old     map[string]struct{ ID string }
+		Files   [][3]any
+	}
+	f.ok(request{path: "/api/file?path=labs/01-start.md"}, &d)
+	require.Equal(t, "lab-01", d.Tag)
+	require.Equal(t, "a.py/start", d.Meaning["start"].ID)
+	require.Equal(t, "before/old.c/old_thing", d.Old["old_thing"].ID)
+	require.Contains(t, d.Files, [3]any{"a.py", 2.0, 0.0})
+	require.Contains(t, f.do(request{path: "/api/file?path=labs/01-start.md"}).Body.String(), "<b>", "not \\u003c")
+	var w struct {
+		Collections []struct {
+			Texts []struct{ Title, Slug string }
+		}
+	}
+	f.ok(request{path: "/api/work"}, &w)
+	require.Equal(t, "Start", w.Collections[0].Texts[0].Title)
+	var n struct{ Mentions [][3]any }
+	f.ok(request{path: "/api/name?id=a.py/start"}, &n)
+	require.Equal(t, "labs/01-start.md", n.Mentions[0][0])
+}
+
+func TestTalk(t *testing.T) {
+	f := start(t)
+	var made struct{ ID string }
+	line := `{"path":"a.py","line":1,"end":1,"quote":["def start():"],"text":"why?"}`
+	f.ok(request{path: "/api/threads", body: line, cookie: ann}, &made)
+	require.Equal(t, 409, f.do(request{path: "/api/threads", body: strings.Replace(line, "start", "stop", 1)}).Code)
+	require.Equal(t, 400, f.do(request{path: "/api/threads", body: strings.Replace(line, `"end":1`, `"end":9`, 1)}).Code)
+	require.Equal(t, 400, f.do(request{path: "/api/threads", body: `{"text":" "}`}).Code)
+	type threads []struct {
+		ID       string
+		Waiting  bool
+		At       *int
+		Messages []struct {
+			ID   int64
+			Mine bool
+		}
+	}
+	var all threads
+	f.ok(request{path: "/api/threads", cookie: ann}, &all)
+	require.True(t, all[0].Messages[0].Mine && all[0].Waiting)
+	f.ok(request{path: "/api/threads", cookie: bob}, &all)
+	require.False(t, all[0].Messages[0].Mine)
+	on := "/api/threads/" + made.ID + "/"
+	require.Equal(t, 409, f.do(request{path: on + "edit", body: `{"id":1,"text":"x"}`, cookie: bob}).Code)
+	f.ok(request{path: on + "edit", body: `{"id":1,"text":"x","ask":false}`, cookie: ann}, nil)
+	f.ok(request{path: "/api/threads", cookie: bob}, &all)
+	require.False(t, all[0].Waiting)
+	require.Equal(t, 400, f.do(request{path: on + "delete", body: `{}`, cookie: ann}).Code, "only notes")
+	// the lines have moved
+	require.NoError(t, os.WriteFile(filepath.Join(f.root, "a.py"), []byte("# new\n\ndef start():\n    pass\n"), 0o600))
+	var d struct{ Threads threads }
+	f.ok(request{path: "/api/file?path=a.py"}, &d)
+	require.Equal(t, 3, *d.Threads[0].At)
+
+	f.ok(request{path: "/api/threads", body: `{"kind":"note","text":"mine","url":"/lab/01-start","title":"Lab"}`, cookie: ann}, &made)
+	require.Equal(t, 400, f.do(request{path: "/api/threads", body: `{"kind":"note","url":"//evil.example"}`, cookie: ann}).Code)
+	require.Equal(t, 400, f.do(request{path: "/api/threads", body: `{"kind":"note","url":"/\\evil.example"}`, cookie: ann}).Code)
+	require.Contains(t, f.do(request{path: "/api/threads", cookie: ann}).Body.String(), "mine\"")
+	require.NotContains(t, f.do(request{path: "/api/threads", cookie: bob}).Body.String(), made.ID)
+	require.Equal(t, 404, f.do(request{path: "/api/threads/" + made.ID + "/delete", body: `{}`, cookie: bob}).Code)
+	f.ok(request{path: "/api/threads/" + made.ID + "/delete", body: `{}`, cookie: ann}, nil)
+}
+
+func TestEvents(t *testing.T) {
+	f := start(t)
+	v := httptest.NewServer(f.h)
+	defer v.Close()
+	listen := func(cookie string) (<-chan string, func()) {
+		ctx, stop := context.WithCancel(context.Background())
+		r, err := http.NewRequestWithContext(ctx, "GET", v.URL+"/api/events", nil)
+		require.NoError(t, err)
+		r.Header.Set("Cookie", cookie)
+		a, err := http.DefaultClient.Do(r)
+		require.NoError(t, err)
+		out := make(chan string, 100)
+		go func() {
+			defer close(out)
+			defer func() { _ = a.Body.Close() }()
+			for s := bufio.NewScanner(a.Body); s.Scan(); {
+				if s.Text() != "" {
+					out <- s.Text()
+				}
+			}
+		}()
+		return out, stop
+	}
+	next := func(c <-chan string) string {
+		t.Helper()
+		select {
+		case s := <-c:
+			return s
+		case <-time.After(3 * time.Second):
+			require.Fail(t, "no event")
+			return ""
+		}
+	}
+	post := func(path, body string) {
+		t.Helper()
+		r, _ := http.NewRequest("POST", v.URL+path, strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Cookie", bob)
+		a, err := http.DefaultClient.Do(r)
+		require.NoError(t, err)
+		b, _ := io.ReadAll(a.Body)
+		_ = a.Body.Close()
+		require.Equal(t, 200, a.StatusCode, string(b))
+	}
+	c, stop := listen(ann)
+	require.Equal(t, "event: people", next(c))
+	require.Equal(t, "data: []", next(c))
+	first := next(c)
+	require.Contains(t, first, `"tree"`)
+	post("/api/here", `{"window":"01234567","path":"a.py","point":[1,2],"id":"somebody else","name":"LLM"}`)
+	require.Equal(t, "event: people", next(c))
+	who := next(c)
+	require.Contains(t, who, `"point":[1,2]`)
+	require.Contains(t, who, comments.Public(strings.Repeat("b", 32)))
+	require.NotContains(t, who, "somebody else")
+	_, err := f.store.NewThread(context.Background(), comments.Comment, comments.Place{},
+		comments.Draft{Text: "x", Author: comments.Reader, Ask: true})
+	require.NoError(t, err)
+	require.NotEqual(t, first, next(c), "a comment, also from the command line, is news")
+	require.NoError(t, os.WriteFile(filepath.Join(f.root, "a.py"), []byte("changed\n"), 0o600))
+	require.Contains(t, next(c), `"tree"`)
+	stop()
+}

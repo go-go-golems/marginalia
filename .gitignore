@@ -22,3 +22,4 @@ dist/
 node_modules/
 /web/dist/
 /.marginalia/
+/internal/web/embed/public/

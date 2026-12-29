@@ -36,7 +36,7 @@ func NewRootCommand(version string) (*cobra.Command, error) {
 		return nil, err
 	}
 	root.AddCommand(talk)
-	if err := common.Add(root, NewConfigCommand(), NewDoingCommand()); err != nil {
+	if err := common.Add(root, NewServeCommand(), NewConfigCommand(), NewDoingCommand()); err != nil {
 		return nil, err
 	}
 	return root, nil

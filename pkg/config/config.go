@@ -53,6 +53,9 @@ type Earlier struct {
 
 type Source struct {
 	First []string `yaml:"first" json:"first"`
+	// Folders that are not what the texts are about, such as tools. A text means a
+	// name from there only if it mentions the folder.
+	Apart []string `yaml:"apart" json:"apart"`
 }
 
 type Config struct {
@@ -120,6 +123,9 @@ func Load(root string) (*Config, error) {
 	}
 	if c.Source.First == nil {
 		c.Source.First = []string{}
+	}
+	if c.Source.Apart == nil {
+		c.Source.Apart = []string{}
 	}
 	return c, c.check()
 }

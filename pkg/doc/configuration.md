@@ -33,6 +33,7 @@ collections:                    # texts for a reader, in this order
     facet: arm                  # hidden when the switch shows only x86
 source:
   first: [boot, nucleus]        # folders that come first in the list
+  apart: [reader]               # a text means their names only if it mentions the folder
 facets:
   - {id: x86, label: x86}
   - {id: arm, label: Arm}

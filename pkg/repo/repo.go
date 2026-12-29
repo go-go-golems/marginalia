@@ -34,6 +34,9 @@ const (
 
 var binary = regexp.MustCompile(`\.(png|jpe?g|gif|webp|pdf|fd|img|elf|wasm|woff2|zip)$`)
 
+// Binary says whether a file is no text.
+func Binary(path string) bool { return binary.MatchString(path) }
+
 type Repo struct {
 	Root      string
 	Old       string // "devloop/", or empty without an earlier project
