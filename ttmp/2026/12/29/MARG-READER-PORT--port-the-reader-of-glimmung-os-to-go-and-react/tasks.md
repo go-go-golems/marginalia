@@ -1,0 +1,11 @@
+# Tasks
+
+## TODO
+- [ ] Project: scaffold, config, repo, marginalia config <!-- t:vbc4 -->
+- [ ] Comments on the command line <!-- t:1k58 -->
+- [ ] Server: names, project, presence, HTTP; comparison with the Python server <!-- t:jv0g -->
+- [ ] Page: reading <!-- t:pvlr -->
+- [ ] Page: writing, people, live changes; browser tests <!-- t:2a3n -->
+- [ ] One binary: page inside, help pages, lint, GitHub Actions <!-- t:j28v -->
+- [ ] Change over in Glimmung OS (waits for Manuel's yes) <!-- t:s1rt -->
+- [ ] Report for the vault, read by DeepSeek <!-- t:1mjd -->
