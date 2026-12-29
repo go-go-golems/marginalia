@@ -92,8 +92,9 @@ export interface LogEntry {
   subject: string;
   ts: string;
 }
+export type TextList = Collection & { texts: Text[] };
 export interface Work {
-  collections: (Collection & { texts: Text[] })[];
+  collections: TextList[];
   tickets: Ticket[];
   log: LogEntry[];
   ahead: string[];

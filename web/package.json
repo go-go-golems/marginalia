@@ -7,6 +7,7 @@
     "dev": "vite",
     "check": "tsc -b",
     "test": "vitest run",
+    "test:browser": "vitest run --config vitest.e2e.config.ts",
     "build": "tsc -b && vite build"
   },
   "dependencies": {

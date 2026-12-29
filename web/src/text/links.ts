@@ -18,7 +18,7 @@ const FILE =
 // the text around it speaks of that, or if only that has it.
 export function pick(p: string, ctx: Context, old: boolean): string {
   const w = ctx.world,
-    ours = (ctx.at && w.tagged[ctx.at]) || w.files;
+    ours = ctx.files ?? w.files;
   if (!ours.has(p)) {
     const i = p.indexOf('/' + w.prefix);
     if (i >= 0) p = p.slice(i + 1);

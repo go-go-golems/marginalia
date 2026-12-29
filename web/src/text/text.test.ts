@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Brief, Config, Work } from '../api/types.ts';
+import type { Brief, Config, TextList } from '../api/types.ts';
 import { highlight } from './highlight.ts';
 import { blockHTML, blocks, oneLine, rich } from './markdown.ts';
 import { type Context, makeWorld } from './world.ts';
@@ -41,28 +41,22 @@ const text = (path: string, n: number) => ({
   words: 0,
 });
 const list = { files: '', about: '', facet: '', home: false };
-const work: Work = {
-  collections: [
-    {
-      ...list,
-      name: 'Labs',
-      one: 'Lab',
-      milestone: 'lab-',
-      texts: [text('handbook/01-one.md', 1)],
-    },
-    {
-      ...list,
-      name: 'Reports',
-      one: 'Report',
-      milestone: '',
-      texts: [text('reports/02-a-kernel-stops.md', 2)],
-    },
-  ],
-  tickets: [],
-  log: [],
-  ahead: [],
-  dirty: 0,
-};
+const lists: TextList[] = [
+  {
+    ...list,
+    name: 'Labs',
+    one: 'Lab',
+    milestone: 'lab-',
+    texts: [text('handbook/01-one.md', 1)],
+  },
+  {
+    ...list,
+    name: 'Reports',
+    one: 'Report',
+    milestone: '',
+    texts: [text('reports/02-a-kernel-stops.md', 2)],
+  },
+];
 const world = makeWorld(
   config,
   [
@@ -78,7 +72,7 @@ const world = makeWorld(
     'README.md',
   ],
   ['devloop/loader.c', 'devloop/kernel/main.c', 'devloop/build.sh'],
-  work,
+  lists,
 );
 type More = Omit<Context, 'world'>;
 const one = (s: string, more: More = {}) =>

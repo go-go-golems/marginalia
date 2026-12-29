@@ -1,0 +1,107 @@
+// The server's answers, in RTK Query's cache. live/live.ts says when they are out
+// of date.
+import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
+import type {
+  Brief,
+  Commit,
+  Config,
+  Detail,
+  FileAnswer,
+  State,
+  Thread,
+  Work,
+} from './types.ts';
+
+export interface FileQuestion {
+  path: string;
+  at: string; // a milestone; empty: as it is now
+  base: string; // changes since this commit are marked
+}
+export interface NewThread {
+  kind?: 'note';
+  text?: string;
+  ask?: boolean;
+  path?: string;
+  at?: string;
+  line?: number;
+  end?: number;
+  quote?: string[];
+  sel?: string;
+  url?: string; // a bookmark of a page that is not a file
+  title?: string;
+}
+export interface OnThread {
+  thread: string;
+  act: 'message' | 'edit' | 'withdraw' | 'resolve' | 'delete';
+  id?: number; // of a message
+  text?: string;
+  ask?: boolean;
+  value?: boolean;
+}
+
+export const api = createApi({
+  reducerPath: 'api',
+  baseQuery: fetchBaseQuery({ baseUrl: '/api/' }),
+  // Tree: changes with the files. Talk: changes with the comments
+  tagTypes: ['State', 'Tree', 'Talk'],
+  endpoints: b => ({
+    config: b.query<Config, void>({ query: () => 'config' }),
+    state: b.query<State, string>({
+      query: base => ({ url: 'state', params: { base } }),
+      providesTags: ['State'],
+    }),
+    work: b.query<Work, void>({ query: () => 'work', providesTags: ['Tree'] }),
+    old: b.query<string[], void>({ query: () => 'old' }),
+    files: b.query<string[], string>({
+      query: at => ({ url: 'files', params: { at } }),
+    }),
+    file: b.query<FileAnswer, FileQuestion>({
+      query: params => ({ url: 'file', params }),
+      // the past does not change, but there can be new comments on it
+      providesTags: (_, _error, q) => (q.at ? ['Talk'] : ['Talk', 'Tree']),
+    }),
+    name: b.query<Detail, { id: string; at: string }>({
+      query: params => ({ url: 'name', params }),
+      providesTags: (_, _error, q) => (q.at ? [] : ['Tree']),
+    }),
+    find: b.query<Brief[], string>({
+      query: q => ({ url: 'find', params: { q } }),
+      providesTags: ['Tree'],
+    }),
+    commit: b.query<Commit, string>({
+      query: id => ({ url: 'commit', params: { id } }),
+    }),
+    threads: b.query<Thread[], void>({
+      query: () => 'threads',
+      providesTags: ['Talk'],
+    }),
+
+    start: b.mutation<{ id: string }, NewThread>({
+      query: body => ({ url: 'threads', method: 'POST', body }),
+      invalidatesTags: ['State', 'Talk'],
+    }),
+    act: b.mutation<unknown, OnThread>({
+      query: ({ thread, act, ...body }) => ({
+        url: `threads/${thread}/${act}`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['State', 'Talk'],
+    }),
+    me: b.mutation<unknown, { name: string; colour?: number }>({
+      query: body => ({ url: 'me', method: 'POST', body }),
+      invalidatesTags: ['State', 'Talk'],
+    }),
+  }),
+});
+
+// what went wrong, in a sentence for the reader
+export function why(error: unknown): string {
+  const e = error as {
+    status?: number | string;
+    data?: { error?: string };
+    message?: string;
+  };
+  if (e.status === 'FETCH_ERROR') return 'The server is not running.';
+  return e.data?.error ?? e.message ?? 'Something went wrong.';
+}

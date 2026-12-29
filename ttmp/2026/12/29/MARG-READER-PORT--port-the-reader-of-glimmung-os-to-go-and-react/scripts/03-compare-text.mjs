@@ -24,7 +24,7 @@ for (const t of state.tags) {
 }
 old.known.files = state.files;
 old.known.old = earlier;
-const world = makeWorld(config, state.files, earlier, work, tagged),
+const world = makeWorld(config, state.files, earlier, work.collections),
   facets = config.facets.map(f => f.id);
 let same = 0,
   tOld = 0,
@@ -41,7 +41,7 @@ const some = [
 for (const path of some) {
   const f = await get('/api/file?path=' + encodeURIComponent(path)),
     isDoc = path.endsWith('.md') && !path.startsWith(old.OLD);
-  const a = { path, at: isDoc ? f.tag : f.at, meaning: f.meaning, old: f.old },
+  const a = { path, at: isDoc ? f.tag : f.at, meaning: f.meaning, old: f.old, files: isDoc ? tagged[f.tag] : undefined },
     [was, t1] = timed(() =>
       isDoc
         ? old.blocks(f.text).map(b => old.blockHTML(b, a))

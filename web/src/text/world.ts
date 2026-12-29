@@ -7,7 +7,7 @@ import type {
   Entry,
   Meaning,
   Text,
-  Work,
+  TextList,
 } from '../api/types.ts';
 import { slug } from './html.ts';
 
@@ -36,6 +36,13 @@ export class Files {
   }
 }
 
+// "lab" for the milestones lab-01, lab-02 and so on
+const milestoneWord = (prefix: string) => prefix.replace(/\W+$/, '');
+export const milestoneName = (w: World, tag: string) => {
+  const n = tag.slice(w.config.milestone.length);
+  return /^\d+$/.test(n) ? `${milestoneWord(w.config.milestone)} ${+n}` : tag;
+};
+
 // addresses that are not a text's
 export const PAGES = new Set(
   'src doc name ticket commit tickets diary commits comments notes api assets picture'.split(
@@ -47,9 +54,7 @@ export interface World {
   config: Config;
   files: Files;
   old: Files;
-  tagged: Record<string, Files>; // the files of a milestone
   prefix: string; // of the earlier project's paths: "devloop/"
-  work: Work;
   urls: Map<string, string>; // path -> address, for texts with their own
   paths: Map<string, string>; // and back
   texts: Map<string, { of: Collection; text: Text }>;
@@ -66,23 +71,20 @@ export function makeWorld(
   config: Config,
   files: string[],
   old: string[],
-  work: Work,
-  tagged: Record<string, Files> = {},
+  lists: TextList[],
 ): World {
   const w: World = {
     config,
     files: new Files(files),
     old: new Files(old),
-    tagged,
     prefix: config.earlier ? config.earlier.name + '/' : '\0',
-    work,
     urls: new Map(),
     paths: new Map(),
     texts: new Map(),
     words: new Map(),
   };
-  for (const c of work.collections) {
-    const first = c.milestone.replace(/\W+$/, '');
+  for (const c of lists) {
+    const first = milestoneWord(c.milestone);
     for (const t of c.texts) {
       w.texts.set(t.path, { of: c, text: t });
       if (!first || PAGES.has(first)) continue;
@@ -138,6 +140,7 @@ export interface Context {
   world: World;
   path?: string; // the file it is in
   at?: string; // the milestone whose source it talks about
+  files?: Files; // the files of that milestone
   meaning?: Meaning; // names of our source
   old?: Meaning; // names that only the earlier project has
 }
