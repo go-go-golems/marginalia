@@ -30,7 +30,12 @@ export function useWindow() {
   const own = process.env.REPO ? null : makeRepository(),
     repo = process.env.REPO ?? own!.repo,
     env = own
-      ? { ...process.env, XDG_CACHE_HOME: join(own.top, 'cache') }
+      ? {
+          ...process.env,
+          XDG_CACHE_HOME: join(own.top, 'cache'),
+          XDG_CONFIG_HOME: join(own.top, 'config'),
+          HOME: own.top,
+        }
       : process.env,
     complaints: string[] = [];
   let at = '',
@@ -38,6 +43,7 @@ export function useWindow() {
     server: ReturnType<typeof spawn>;
 
   beforeAll(async () => {
+    if (own) execFileSync(BIN, ['names', 'allow'], { cwd: repo, env });
     const port = await freePort();
     at = 'http://127.0.0.1:' + port;
     server = spawn(BIN, ['serve', '--port', String(port)], {
@@ -51,8 +57,12 @@ export function useWindow() {
       if (i > 100) throw new Error('the server does not start');
       await new Promise(go => setTimeout(go, 100));
     }
-    // the first question for names makes clang read all files
-    await fetch(at + '/api/find?q=map');
+    // until clang has read all files, names are guessed
+    for (let i = 0; own && i < 100; i++) {
+      const n = await fetch(at + '/api/name?id=boot/image.c/map');
+      if (((await n.json()) as { how: string }).how === 'clang') break;
+      await new Promise(go => setTimeout(go, 50));
+    }
     browser = await chromium.launch();
   }, 60_000);
   afterAll(async () => {

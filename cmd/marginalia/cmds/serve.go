@@ -60,5 +60,8 @@ func (c *ServeCommand) Run(ctx context.Context, v *values.Values) error {
 	for _, n := range append([]string{"127.0.0.1"}, s.Network...) {
 		fmt.Printf("marginalia: http://%s:%d/\n", n, s.Port)
 	}
+	if len(e.Config.Names) > 0 && !e.Config.Allowed() {
+		fmt.Println("Names are found by searching the text. For exact ones: marginalia names allow")
+	}
 	return h.Run(ctx, s.Port)
 }

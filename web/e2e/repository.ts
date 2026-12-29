@@ -1,7 +1,7 @@
 // Makes a small repository that has one of everything: texts with a milestone, two
 // facets, C that clang can read, a ticket with a diary, and an earlier project.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -18,6 +18,23 @@ source: {first: [boot]}
 earlier: {name: before, path: ../before}
 glossary: glossary.yaml
 compile_commands: compile_commands.json
+names:
+  - {files: "**/*.c", use: clang}
+  - {files: "**/*.moo", command: [tools/moo-names]}
+`;
+// "to add" defines, any other "add" uses. It waits for a file, so that a test can see
+// the page before and after.
+const mooNames = `#!/usr/bin/env python3
+import json, os, re, sys, time
+paths = sys.stdin.read().split()
+while not os.path.exists(".git/moo-may-go"):
+    time.sleep(0.02)
+for path in paths:
+    for n, line in enumerate(open(path), 1):
+        for m in re.finditer(r"(to )?\\b(add)\\b", line):
+            place = {"path": path, "line": n, "col": m.start(2) + 1}
+            what = {"def": "add", "name": "add", "kind": "function"} if m[1] else {"use": "add"}
+            print(json.dumps(what | place))
 `;
 const imageH = `/* image.h: puts a program's file into memory. */
 #pragma once
@@ -115,6 +132,9 @@ const files: Record<string, string> = {
   'repo/labs/01-initial-boot.md': lab1,
   'repo/boot/image.h': imageH,
   'repo/boot/image.c': imageC,
+  'repo/tools/moo-names': mooNames,
+  'repo/farm/sum.moo': 'to add x y\n',
+  'repo/farm/main.moo': 'say add 1 2\n',
   'repo/docs/README.md':
     '# How to work\n\nRead the labs in order.\n\nThen build.\n',
   'repo/arm/01-start.md': '# Start on Arm\n\nIt begins in EL2.\n',
@@ -162,6 +182,7 @@ export function makeRepository() {
       git(dir, 'commit', '-qm', say);
     };
   write(files);
+  chmodSync(join(repo, 'tools/moo-names'), 0o755);
   for (const d of ['before', 'repo']) {
     git(join(top, d), 'init', '-q', '-b', 'main');
     commit(join(top, d), 'Lab 1');

@@ -7,16 +7,15 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"unicode/utf8"
+
+	"github.com/go-go-golems/marginalia/pkg/names/source"
 )
 
 // ---- all names of one state of the files
 
-// global kinds, the more important ones first. Their ids have no line in them.
-var global = []string{"function", "type", "macro", "constant", "variable", "label"}
-
-// Global says whether names of this kind can be meant by a document.
-func Global(kind string) bool { return slices.Contains(global, kind) }
+// Global says whether names of this kind can be meant by a document. Their ids have no
+// line in them.
+func Global(kind string) bool { return slices.Contains(source.Global, kind) }
 
 // A Brief is what a link shows.
 type Brief struct {
@@ -33,12 +32,20 @@ type span struct {
 }
 
 type name struct {
-	decl
-	id, how string // how: "clang", or "text" if it was found by a pattern
+	name, kind, of string
+	span
+	whole   bool   // a definition, and not only a declaration
+	id, how string // how: the source that found it, or "text" for a pattern
 	also    []span // where else it is declared
 }
 
 func (n *name) brief() Brief { return Brief{n.id, n.name, n.kind, n.path, n.line} }
+
+// told is what one source has said.
+type told struct {
+	by    string
+	facts *source.Facts
+}
 
 // A link is a place of a name: a column, counted in characters.
 type link struct {
@@ -63,34 +70,39 @@ type Index struct {
 	uses   map[*name][]place
 	bodies map[string][]*name // functions, in order
 	lines  map[string][]string
-	clang  map[string]bool // the files that clang has read
+	read   map[string]int // the files that a source has read, and which one
+	// what a source has said and cannot be true, and how many uses have no definition
+	wrong   map[int][]string
+	unknown map[int]int
+
+	sources []string
 }
 
-func newIndex(paths, apart []string, read func(string) []string, units []*unit) *Index {
+func newIndex(paths, apart []string, read func(string) []string, all []told) *Index {
 	x := &Index{apart: apart, names: map[string]*name{}, by: map[string][]*name{},
 		links: map[string]map[int][]link{}, uses: map[*name][]place{}, bodies: map[string][]*name{},
-		lines: map[string][]string{}, clang: map[string]bool{}}
+		lines: map[string][]string{}, read: map[string]int{}, wrong: map[int][]string{}, unknown: map[int]int{}}
 	for _, p := range paths {
 		x.lines[p] = read(p)
 		x.links[p] = map[int][]link{}
 	}
-	for _, u := range units {
-		for p := range u.files {
-			if _, ok := x.lines[p]; ok {
-				x.clang[p] = true
+	for i, t := range all { // the first one that has read a file is believed
+		x.sources = append(x.sources, t.by)
+		for p := range t.facts.Read {
+			if _, taken := x.read[p]; !taken && x.lines[p] != nil {
+				x.read[p] = i
 			}
 		}
 	}
-	ids := x.fromClang(units)
+	ids := make([]map[string][]*name, len(all))
+	for i, t := range all {
+		ids[i] = x.define(i, t)
+	}
 	for _, p := range paths {
 		x.fromPatterns(p)
 	}
-	for _, u := range units {
-		for at, to := range u.uses {
-			if ns := ids[to.key]; ns != nil && x.links[at.path] != nil {
-				x.link(at.path, at.line, x.column(at.path, at.line, at.col), near(ns, at.path), to.how)
-			}
-		}
+	for i, t := range all {
+		x.use(i, t, ids[i])
 	}
 	members := map[string][]*name{}
 	for _, n := range x.order {
@@ -134,16 +146,24 @@ func cmpOr(all ...int) int {
 	return 0
 }
 
-// column: clang counts bytes, the page counts characters.
-func (x *Index) column(p string, line, col int) int {
-	if ls := x.lines[p]; line <= len(ls) && col-1 <= len(ls[line-1]) && col > 0 {
-		return utf8.RuneCountInString(ls[line-1][:col-1]) + 1
-	}
-	return col
+// believed says whether a source has read this file, and before the others.
+func (x *Index) believed(i int, p string) bool {
+	by, ok := x.read[p]
+	return ok && by == i
 }
 
-func (x *Index) add(d decl, how string) *name {
-	simple := slices.Contains(global, d.kind)
+// stands checks a place. What a source says is not simply believed: it may count
+// columns in another way, or use another name for a thing than the text does.
+func (x *Index) stands(i int, p string, line, col int, name string) bool {
+	if source.Stands(x.lines[p], line, col, name) {
+		return true
+	}
+	x.wrong[i] = append(x.wrong[i], fmt.Sprintf("%s:%d:%d is not %s", p, line, col, name))
+	return false
+}
+
+func (x *Index) add(n *name) *name {
+	d, simple := n, Global(n.kind)
 	id := d.path + "/" + d.name
 	if !simple {
 		id = fmt.Sprintf("%s:%d", id, d.line)
@@ -154,7 +174,7 @@ func (x *Index) add(d decl, how string) *name {
 		}
 		id = fmt.Sprintf("%s:%d", id, d.line)
 	}
-	n := &name{decl: d, id: id, how: how}
+	n.id = id
 	x.names[id] = n
 	x.order = append(x.order, n)
 	if simple {
@@ -176,58 +196,79 @@ func (x *Index) link(p string, line, col int, n *name, how string) {
 	x.links[p][line] = append(row, link{col, n, how})
 }
 
-// fromClang gives more than one name for a key if two programs have the same one.
-func (x *Index) fromClang(units []*unit) map[key][]*name {
-	all, order, ids := map[key][]decl{}, []key{}, map[key][]*name{}
-	at := map[key]map[spot]int{}
-	for _, u := range units {
-		for _, k := range u.order {
-			for _, d := range u.decls[k] {
-				if _, ok := x.lines[d.path]; !ok {
-					continue
-				}
-				s := spot{d.path, d.line, d.col}
-				if at[k] == nil {
-					at[k] = map[spot]int{}
-					order = append(order, k)
-				}
-				if i, ok := at[k][s]; ok {
-					all[k][i] = d // a later file may know more about it
-				} else {
-					at[k][s] = len(all[k])
-					all[k] = append(all[k], d)
-				}
-			}
+// define takes the definitions of one source. It gives more than one name for a key if
+// a thing is defined twice: two programs can have a function with the same name.
+func (x *Index) define(i int, t told) map[string][]*name {
+	all, order, ids := map[string][]source.Def{}, []string{}, map[string][]*name{}
+	for _, d := range t.facts.Defs {
+		if !x.believed(i, d.Path) || !x.stands(i, d.Path, d.Line, d.Col, d.Name) {
+			continue
 		}
+		if all[d.Key] == nil {
+			order = append(order, d.Key)
+		}
+		all[d.Key] = append(all[d.Key], d)
+	}
+	add := func(d source.Def) *name {
+		n := &name{name: d.Name, kind: d.Kind, of: d.Of, whole: !d.Declared, how: t.by,
+			span: span{d.Path, d.Line, d.First, d.Last}}
+		if n.first < 1 || n.first > n.line {
+			n.first = n.line
+		}
+		n.last = max(n.line, min(n.last, len(x.lines[n.path])))
+		return x.add(n)
 	}
 	for _, k := range order {
 		ds := all[k]
 		for _, d := range ds {
-			if d.whole {
-				ids[k] = append(ids[k], x.add(d, "clang"))
+			if !d.Declared {
+				ids[k] = append(ids[k], add(d))
 			}
 		}
 		if ids[k] == nil {
-			ids[k] = []*name{x.add(ds[0], "clang")}
+			ids[k] = []*name{add(ds[0])}
 		}
 		for _, d := range ds {
-			n := near(ids[k], d.path)
-			x.link(d.path, d.line, x.column(d.path, d.line, d.col), n, "here")
-			if n.path != d.path || n.line != d.line {
-				n.also = append(n.also, span{d.path, d.line, d.first, d.last})
+			n := near(ids[k], d.Path)
+			x.link(d.Path, d.Line, d.Col, n, "here")
+			if n.path != d.Path || n.line != d.Line {
+				n.also = append(n.also, span{d.Path, d.Line, d.First, d.Last})
 			}
 		}
 	}
 	return ids
 }
 
+// use takes the uses of one source. One without a definition is left out: the
+// definition can be in a file that has changed since.
+func (x *Index) use(i int, t told, ids map[string][]*name) {
+	for _, u := range t.facts.Uses {
+		ns := ids[u.Key]
+		switch {
+		case !x.believed(i, u.Path):
+			continue
+		case ns == nil:
+			x.unknown[i]++
+			continue
+		}
+		n, how := near(ns, u.Path), "use"
+		if u.Call {
+			how = "call"
+		}
+		if x.stands(i, u.Path, u.Line, u.Col, n.name) {
+			x.link(u.Path, u.Line, u.Col, n, how)
+		}
+	}
+}
+
 func (x *Index) fromPatterns(p string) {
 	all, how := byPattern(p, x.lines[p]), "text"
-	if x.clang[p] {
-		how = "clang"
+	by, read := x.read[p]
+	if read {
+		how = x.sources[by]
 	}
 	for i, f := range all {
-		if x.clang[p] && f.kind != "macro" {
+		if read && f.kind != "macro" { // a source for C does not tell the macros
 			continue
 		}
 		last := f.line
@@ -244,14 +285,13 @@ func (x *Index) fromPatterns(p string) {
 			// C declares it, and here it is
 			for _, n := range x.by[f.name] {
 				if !n.whole {
-					n.also = append(n.also, span{n.path, n.line, n.first, n.last})
+					n.also = append(n.also, n.span)
 					n.path, n.line, n.first, n.last = p, f.line, f.line, f.line
 				}
 			}
 			continue
 		}
-		x.add(decl{name: f.name, kind: f.kind, path: p, line: f.line, first: f.line, last: last,
-			whole: true}, how)
+		x.add(&name{name: f.name, kind: f.kind, span: span{p, f.line, f.line, last}, whole: true, how: how})
 	}
 }
 
@@ -291,9 +331,13 @@ func ofKind(ns []*name, kinds ...string) []*name {
 	return only(ns, func(n *name) bool { return slices.Contains(kinds, n.kind) })
 }
 
-// fromWords finds the places that clang does not tell.
+// fromWords finds the places that no source has told.
 func (x *Index) fromWords(p string, members map[string][]*name) {
-	c, rows, told := is(p, inC), x.links[p], x.clang[p]
+	c, rows := is(p, inC), x.links[p]
+	_, told := x.read[p]
+	if (told && !c) || !Code(p) { // of an unknown language not even the comments are known
+		return
+	}
 	golang := path.Ext(p) == ".go"
 	for _, w := range words(p, strings.Join(x.lines[p], "\n")) {
 		if x.by[w.text] == nil && members[w.text] == nil {
@@ -321,7 +365,7 @@ func (x *Index) fromWords(p string, members map[string][]*name) {
 			if strings.Contains("{,(", w.b2) && len(members[w.text]) == 1 {
 				ns = members[w.text]
 			}
-		case told: // clang has told the rest
+		case told: // only the names of macros and types are missing
 			if !strings.HasPrefix(strings.TrimSpace(x.lines[p][w.line-1]), "#") {
 				ns = ofKind(ns, "macro", "type")
 			}
@@ -406,7 +450,7 @@ func (x *Index) Meaning(text string) map[string]Brief {
 			if slices.ContainsFunc(hidden, func(a string) bool { return strings.HasPrefix(n.id, a) }) {
 				continue
 			}
-			if best == nil || slices.Index(global, n.kind) < slices.Index(global, best.kind) {
+			if best == nil || slices.Index(source.Global, n.kind) < slices.Index(source.Global, best.kind) {
 				best = n
 			}
 		}
@@ -473,7 +517,7 @@ func (x *Index) Detail(id string) *Detail {
 			spans = append(spans, a)
 		}
 	}
-	spans = append(append(spans, span{n.path, n.line, n.first, n.last}), n.also...)
+	spans = append(append(spans, n.span), n.also...)
 	seen := map[string]bool{"": true}
 	for _, a := range spans {
 		t := comment(x.lines[a.path], a.first, a.last)

@@ -8,11 +8,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/go-go-golems/marginalia/pkg/names/clang"
+	"github.com/go-go-golems/marginalia/pkg/names/source"
 	"github.com/stretchr/testify/require"
 )
 
 // a name can mean several things
-const source = `#define TWICE(x) ((x) * 2)
+const sample = `#define TWICE(x) ((x) * 2)
 struct box { int size; };
 /* Adds one. */
 static int add(int size) { return size + 1; }
@@ -23,26 +25,18 @@ int main(void) {
 }
 `
 
-func TestClang(t *testing.T) {
+func TestIndex(t *testing.T) {
 	if _, err := exec.LookPath("clang"); err != nil {
 		t.Skip("there is no clang")
 	}
-	d, err := filepath.EvalSymlinks(t.TempDir())
+	d := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(d, "a.c"), []byte(sample), 0o600))
+	in := source.Input{Root: d, Files: []string{"a.c"}, All: []string{"a.c"},
+		Lines: func(string) []string { return strings.Split(sample, "\n") }, Stamp: func(string) string { return "" }}
+	f, err := clang.New(d, "").Read(context.Background(), in)
 	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(filepath.Join(d, "a.c"), []byte(source), 0o600))
-	u := compile(context.Background(), d, []string{"clang", "-std=c11", "a.c"})
-	require.NotNil(t, u)
-	for at, want := range map[spot][3]any{
-		{"a.c", 6, 29}: {"function", 4, "call"},
-		{"a.c", 7, 17}: {"member", 2, "use"},
-		{"a.c", 8, 18}: {"local", 7, "use"},
-		{"a.c", 4, 35}: {"parameter", 4, "use"},
-	} {
-		to := u.uses[at]
-		require.NotEmpty(t, u.decls[to.key], at)
-		require.Equal(t, want, [3]any{u.decls[to.key][0].kind, u.decls[to.key][0].line, to.how}, at)
-	}
-	x := newIndex([]string{"a.c"}, nil, func(string) []string { return strings.Split(source, "\n") }, []*unit{u})
+	x := newIndex(in.All, nil, in.Lines, []told{{"clang", f}})
+	require.Empty(t, x.wrong)
 	a := x.Detail("a.c/add")
 	require.Equal(t, "clang", a.How)
 	require.Equal(t, [][3]any{{"Adds one.", "a.c", 4}}, a.Comments)
@@ -65,19 +59,8 @@ func places(t *testing.T, x *Index) {
 	}
 }
 
-func TestForeignCommands(t *testing.T) {
-	require.Equal(t, []string{"/usr/bin/clang-18", "a.c"}, safe("/r", []string{"/usr/bin/clang-18", "a.c"}))
-	for _, bad := range []string{"/r/clang", "./clang", "../r/clang", "/bin/sh", "gcc", "/usr/bin/../../r/clang"} {
-		require.Equal(t, []string{"clang", "a.c"}, safe("/r", []string{bad, "a.c"}), bad)
-	}
-	for _, bad := range []string{"-fplugin=x.so", "-load", "@more", "-B.", "--config=x"} {
-		require.Nil(t, safe("/r", []string{"clang", bad, "a.c"}), bad)
-	}
-	require.Equal(t, []string{"clang", "-DX=a b", "c.c"}, split(`clang "-DX=a b"  c.c`))
-}
-
 func TestComment(t *testing.T) {
-	ls := strings.Split(source, "\n")
+	ls := strings.Split(sample, "\n")
 	require.Equal(t, "Adds one.", comment(ls, 4, 4))
 	require.Equal(t, "", comment(ls, 5, 5))
 	require.Equal(t, "one\ntwo", comment([]string{"int a; /* one", "        * two */"}, 1, 1))
@@ -86,7 +69,7 @@ func TestComment(t *testing.T) {
 }
 
 func TestPatterns(t *testing.T) {
-	ls := strings.Split(source, "\n")
+	ls := strings.Split(sample, "\n")
 	c := byPattern("x.c", ls)
 	require.Contains(t, c, found{"add", 4, "function"})
 	require.Contains(t, c, found{"box", 2, "type"})

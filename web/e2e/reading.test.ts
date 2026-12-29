@@ -1,4 +1,6 @@
 // The way of a reader: a lab, its source, a name, the list of files, folding.
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { SHOWN, SOURCE, useWindow } from './window.ts';
 
@@ -148,4 +150,13 @@ test('a file as of an earlier lab, and what changed since', async () => {
   expect(
     await changed.locator('a', { hasText: 'main.c' }).innerText(),
   ).toContain('+');
+});
+
+test('better links arrive while the page is open', async () => {
+  const p = await w.open('/src/farm/main.moo');
+  await p.locator(SOURCE + ' .ln', { hasText: 'say add 1 2' }).waitFor();
+  expect(await p.locator('.nm').count()).toBe(0); // the source is still running
+  writeFileSync(join(w.repo, '.git/moo-may-go'), '');
+  await p.locator('.nm', { hasText: 'add' }).click();
+  await p.locator('#card', { hasText: 'sum.moo' }).waitFor();
 });

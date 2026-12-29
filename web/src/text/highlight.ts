@@ -272,7 +272,7 @@ export function highlight(
     else put(o, s, '</span>');
   };
 
-  if (lang === 'text') {
+  if (lang === 'text' && !spots.size) {
     comment(text, '', '');
     return lines;
   }

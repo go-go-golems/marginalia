@@ -22,7 +22,7 @@ import (
 
 func NewGroup() (*cobra.Command, error) {
 	g := &cobra.Command{Use: "names", Short: "Look up functions, types and other names of the source"}
-	return g, common.Add(g, newFind(), newShow())
+	return g, common.Add(g, newFind(), newShow(), newCheck(), newAllow())
 }
 
 func index(v *values.Values) (*names.Names, error) {
@@ -62,7 +62,11 @@ func (c *find) RunIntoGlazeProcessor(ctx context.Context, v *values.Values, gp m
 	if err != nil {
 		return err
 	}
-	for _, b := range n.Find(ctx, s.Word) {
+	defer n.Close()
+	if _, err := n.Complete(ctx, ""); err != nil {
+		return err
+	}
+	for _, b := range n.Find(s.Word) {
 		if err := gp.AddRow(ctx, types.NewRow(types.MRP("name", b.Name), types.MRP("kind", b.Kind),
 			types.MRP("path", b.Path), types.MRP("line", b.Line), types.MRP("id", b.ID))); err != nil {
 			return err
@@ -95,10 +99,15 @@ func (c *show) RunIntoWriter(ctx context.Context, v *values.Values, w io.Writer)
 	if err != nil {
 		return err
 	}
+	defer n.Close()
+	x, err := n.Complete(ctx, "")
+	if err != nil {
+		return err
+	}
 	others := []names.Brief{}
-	d := n.Of(ctx, "").Detail(s.Name)
+	d := x.Detail(s.Name)
 	if d == nil {
-		for _, b := range n.Find(ctx, s.Name) {
+		for _, b := range n.Find(s.Name) {
 			if b.Name == s.Name {
 				others = append(others, b)
 			}
@@ -106,7 +115,7 @@ func (c *show) RunIntoWriter(ctx context.Context, v *values.Values, w io.Writer)
 		if len(others) == 0 {
 			return errors.Errorf("there is no name %s; `marginalia names find` searches for a part of one", s.Name)
 		}
-		if d = n.Of(ctx, "").Detail(others[0].ID); d == nil {
+		if d = x.Detail(others[0].ID); d == nil {
 			d = n.OldDetail(others[0].ID)
 		}
 	}

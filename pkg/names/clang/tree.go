@@ -1,13 +1,13 @@
-package names
+package clang
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/go-go-golems/marginalia/pkg/names/source"
 )
 
 // ---- one C file and what it includes, as clang sees them
@@ -239,15 +239,12 @@ func compile(ctx context.Context, root string, args []string) *unit {
 		return nil
 	}
 	args = append(args, "-w", "-fsyntax-only", "-Xclang", "-ast-dump=json")
-	c := exec.CommandContext(ctx, args[0], args[1:]...) // #nosec G204 -- see safe
-	c.Dir = root
-	var out bytes.Buffer
-	c.Stdout = &out
-	if c.Run() != nil {
-		return nil
+	out, err := source.Run(ctx, root, args, "")
+	if err != nil {
+		return nil // it does not compile: then patterns have to do
 	}
 	var top node
-	if json.Unmarshal(out.Bytes(), &top) != nil {
+	if json.Unmarshal(out, &top) != nil {
 		return nil
 	}
 	u := &unit{root: root, paths: map[string]string{}, keys: map[string]key{},
