@@ -32,7 +32,7 @@ the repository, and read and write comments.
 Examples:
 
     marginalia serve
-    marginalia serve --port 8768 --network f.local,192.168.0.39`),
+    marginalia serve --port 8768 --network desk.local,192.168.0.10`),
 		cmds.WithFlags(common.RepoFlag(),
 			fields.New("port", fields.TypeInteger, fields.WithDefault(8767), fields.WithHelp("The port of the page")),
 			fields.New("network", fields.TypeStringList, fields.WithDefault([]string{}),

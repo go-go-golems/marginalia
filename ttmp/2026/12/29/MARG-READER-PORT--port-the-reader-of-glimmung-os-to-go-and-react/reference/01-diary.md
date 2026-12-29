@@ -162,7 +162,7 @@ During this step two wishes came in: documents for a coding agent, and a clean s
 **User prompt (verbatim):** "also refactor things into a clean composable elegant design (in the frontend for example, and use typescript), so that we have a really solid and nice codebase. Work on a sidebranch so we can do an initial PR into main (in case you haven't already pushed) when we're done"
 **Assistant interpretation:** No line by line translation. Parts with one task each, and a dependency in one direction only.
 **Inferred user intent:** A program that others can use and change, and that a coding agent can use without help.
-**Commit (code):** 348a9a2 — "The page in React: reading, writing, people and the dock, with browser tests", and the commit after it for the program, README and guidebook.
+**Commit (code):** b22ae64 — "The page in React: reading, writing, people and the dock, with browser tests", and the commit after it for the program, README and guidebook.
 
 ### What I did
 

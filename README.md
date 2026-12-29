@@ -113,7 +113,7 @@ All keys are in `marginalia help configuration` ([as a file](pkg/doc/configurati
 
 ## Privacy and the network
 
-The server listens on this computer only. `marginalia serve --network f.local,192.168.0.39` lets other computers use it under these
+The server listens on this computer only. `marginalia serve --network desk.local,192.168.0.10` lets other computers use it under these
 names. **There is no password:** whoever is in that network can read the repository, and read and write comments.
 
 Comments and notes are in `.marginalia/comments.db`, which git ignores. It is the only copy, so include it in a backup.
