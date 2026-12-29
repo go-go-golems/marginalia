@@ -120,7 +120,7 @@ Before I moved clang, I wrote the whole index of Glimmung OS to a file, 17 MB of
 ### What worked
 
 - Go and TypeScript were right at the first run: 10,940 and 10,063 uses, none at a wrong place.
-- The index of Glimmung OS: 12,446 entries, 17 different. They are members that are declared with the macro `EFI`. The old index showed the code of another structure for them.
+- The index of Glimmung OS: 12,446 entries, 17 different. All have to do with macros: 11 are members declared with `EFI`, for which the old index showed the code of another structure, and 6 are made by other macros. (I first wrote that all 17 were of the first kind. I had looked at only 8.)
 - The first answer for Glimmung OS comes after 0.23 s. Before, it waited for clang, about 5 s.
 
 ### What didn't work
@@ -158,3 +158,26 @@ Before I moved clang, I wrote the whole index of Glimmung OS to a file, 17 MB of
 ### Technical details
 
 - To compare two states of the index: `MARGINALIA_REPO=… MARGINALIA_DUMP=out.json go test ./pkg/names -run TestDump`.
+
+## Step 3: Report
+
+The report is in the vault, and DeepSeek has read it once. It found that the numbers of the comparison did not fit those of `names check`, because I had not said what was counted.
+
+### Prompt Context
+
+**User prompt (verbatim):** (see Step 1)
+**Assistant interpretation:** (see Step 1)
+**Inferred user intent:** Knowledge that is useful beyond this program.
+
+### Evidence and commits
+
+- `sources/report-review.txt`, from `scripts/02-report-review.sh`.
+- Pull request 2, on top of pull request 1.
+
+### Noteworthy decisions or failures
+
+- Before publishing I listed the 17 differences again and found that my explanation was true for 11 of them only.
+
+### Remaining requirements and next action
+
+- `marginalia names allow` for Glimmung OS, by Manuel.

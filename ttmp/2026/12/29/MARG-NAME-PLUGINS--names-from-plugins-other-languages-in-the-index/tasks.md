@@ -10,5 +10,5 @@
 - [x] `lines`, with an example for Python
 - [x] SCIP, with TypeScript
 - [x] Help page, guidebook, browser test, Marginalia's own settings
-- [ ] Report for the vault, reviewed by DeepSeek
+- [x] Report for the vault, reviewed by DeepSeek
 - [ ] Permission for Glimmung OS on Manuel's computer (`marginalia names allow`, by Manuel)
