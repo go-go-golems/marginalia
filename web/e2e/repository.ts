@@ -1,0 +1,182 @@
+// Makes a small repository that has one of everything: texts with a milestone, two
+// facets, C that clang can read, a ticket with a diary, and an earlier project.
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+
+const settings = `title: Sample
+lead: A small kernel, in three steps.
+guide: docs/README.md
+collections:
+  - {name: Labs, one: Lab, files: "labs/[0-9][0-9]-*.md", milestone: lab-, home: true}
+  - {name: Additional documents, files: "docs/**/*.md"}
+  - {name: Labs on Arm, files: "arm/*.md", facet: arm}
+  - {name: Reports, one: Report, files: "reports/*.md", about: What the work has shown.}
+facets: [{id: x86, label: x86}, {id: arm, label: Arm}]
+source: {first: [boot]}
+earlier: {name: before, path: ../before}
+glossary: glossary.yaml
+compile_commands: compile_commands.json
+`;
+const imageH = `/* image.h: puts a program's file into memory. */
+#pragma once
+
+struct image { const void *file; unsigned long bytes; };
+int map(struct image *image, unsigned long at);
+int map_image(struct image *image);
+`;
+const imageC = `/* image.c: see image.h */
+#include "image.h"
+
+/* Maps one page. */
+int map(struct image *image, unsigned long at) {
+    return image->bytes > at;
+}
+int map_image(struct image *image) {
+    int n = 0;
+    for (unsigned long at = 0; at < image->bytes; at += 4096)
+        n += map(image, at);
+    return n;
+}
+${Array.from({ length: 120 }, (_, i) => `/* line ${i}, so that the file is longer than a window */`).join('\n')}
+int last(void) { return 0; }
+`;
+const mainC = `#include "../boot/image.h"
+
+void kernel_main(void) {
+    struct image image = { 0, 8192 };
+    map_image(&image);
+}
+`;
+const lab1 = `# Lab 1: Initial boot
+
+In this lab you write a loader. It ends in \`map_image()\`, see \`boot/image.c:8\`.
+
+## Background
+
+The processor reads the first table from \`CR3\`.
+
+<!-- x86 -->
+
+On x86, the firmware has made tables already.
+
+They are kept until \`map()\` replaces them.
+
+<!-- arm -->
+
+On Arm there are two tables.
+
+<!-- both -->
+
+### Address
+
+An address has parts.
+
+### TLB
+
+The TLB keeps translations. ${'It is not told when a table changes. '.repeat(40)}
+
+## Implementation
+
+\`\`\`c
+int map(struct image *image, unsigned long at);
+\`\`\`
+
+\`\`\`mermaid
+graph LR
+  loader --> kernel
+\`\`\`
+
+### Steps
+
+1. Read the file.
+2. Map its pages.
+`;
+const lab2 = `# Lab 2: Physical memory
+
+A kernel needs memory all the time. It has to pick pages that nobody else uses. If
+it picks wrongly, nothing happens at first.
+
+Two owners write into the same page, and the fault appears much later, in a place
+that has nothing to do with it.
+
+## Free pages
+
+A list has every free page.
+`;
+const files: Record<string, string> = {
+  'repo/.marginalia.yaml': settings,
+  'repo/glossary.yaml': `CR3:
+  url: "https://example.com/manual.pdf#page=3219"
+  from: Sample manual, page 3219
+  about: The physical address of the first page table.
+`,
+  'repo/labs/01-initial-boot.md': lab1,
+  'repo/boot/image.h': imageH,
+  'repo/boot/image.c': imageC,
+  'repo/docs/README.md':
+    '# How to work\n\nRead the labs in order.\n\nThen build.\n',
+  'repo/arm/01-start.md': '# Start on Arm\n\nIt begins in EL2.\n',
+  'repo/reports/01-first.md': '# The first report\n\nIt worked.\n',
+  'before/loop.c': 'int old_loop(void) {\n    return 1;\n}\n',
+};
+const TICKET = 'repo/ttmp/2026/01/02/SAMPLE-ONE--a-first-ticket/',
+  later: Record<string, string> = {
+    'repo/labs/02-physical-memory.md': lab2,
+    'repo/nucleus/main.c': mainC,
+    [TICKET + 'index.md']:
+      '---\nTitle: A first ticket\nTicket: SAMPLE-ONE\nStatus: active\nDocType: index\n' +
+      'RelatedFiles:\n  - Path: boot/image.c\n    Note: maps pages\n---\n\n# A first ticket\n',
+    [TICKET + 'tasks.md']: '# Tasks\n\n- [x] Begin\n- [ ] Map the `CR3` page\n',
+    [TICKET + 'reference/01-diary.md']:
+      '---\nTitle: Diary\nTicket: SAMPLE-ONE\nDocType: reference\n---\n\n# Diary\n\n' +
+      '## Step 1: Begin\n\nIt was begun.\n\n## Step 2: Map\n\nThis failed at first.\n',
+  };
+
+const git = (dir: string, ...words: string[]) =>
+  execFileSync(
+    'git',
+    [
+      '-C',
+      dir,
+      '-c',
+      'user.name=T',
+      '-c',
+      'user.email=t@example.com',
+      ...words,
+    ],
+    { env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null' } },
+  );
+export function makeRepository() {
+  const top = mkdtempSync(join(tmpdir(), 'marginalia-')),
+    repo = join(top, 'repo'),
+    write = (some: Record<string, string>) => {
+      for (const [p, text] of Object.entries(some)) {
+        mkdirSync(dirname(join(top, p)), { recursive: true });
+        writeFileSync(join(top, p), text);
+      }
+    },
+    commit = (dir: string, say: string) => {
+      git(dir, 'add', '.');
+      git(dir, 'commit', '-qm', say);
+    };
+  write(files);
+  for (const d of ['before', 'repo']) {
+    git(join(top, d), 'init', '-q', '-b', 'main');
+    commit(join(top, d), 'Lab 1');
+  }
+  git(repo, 'tag', 'lab-01');
+  write(later);
+  write({
+    'repo/compile_commands.json': JSON.stringify(
+      ['boot/image.c', 'nucleus/main.c'].map(file => ({
+        directory: repo,
+        file,
+        arguments: ['clang', '-std=c11', '-c', file],
+      })),
+    ),
+  });
+  commit(repo, 'Lab 2');
+  return { top, repo };
+}

@@ -1,0 +1,50 @@
+**What it solves.** Marginalia reads a repository as two linked panes: prose on the left, source on the right. A reader selects a line, asks a question, and an LLM answers under that line. The port replaces a Python server and plain-JS reader embedded in Glimmung OS with a standalone Go server and a TypeScript/React/Redux reader. The hard part is not writing React; it is proving the new system behaves like the old one where it must, and differently where the old one was unsafe.
+
+**Normal use.** Ann presses line 91, asks about `map`, and the page sends the document, file, line, and line text. The server records the comment in SQLite. An LLM in another terminal runs `marginalia comments wait`, sees the comment anchored by text, and replies with `marginalia comments reply 2bfca5`. The page updates without reload. The line may now be 80 because the file changed; anchoring by text is what keeps the comment attached to the right code.
+
+**Failure trace.** The scroll-restoration bug is a good test of the port’s limits. The old reader restored a tab’s position as a pixel offset. That works until the tab moves into a wider tile: wrapping changes, the text becomes shorter, and the same pixels land at paragraph 13 instead of 11. The port copied that behavior faithfully. The browser test exposed it only when it asked “which paragraph?”, not “which pixel?”.
+
+A second failure is security. `compile_commands.json` is untrusted repository data. The old server executed the command in it; for a tool that opens arbitrary repositories, that can run an attacker’s program merely by viewing a page. The new code restricts execution to `clang` from outside the repository and rejects some code-loading flags, but the check in `safe` is not complete.
+
+**What actually ran, per the draft.** The side-by-side comparison queried 1,811 cases in 32 seconds and found three server bugs; 58 differences remained, all documented. HTML generation was compared over 1,944 files: 451,370 lines/paragraphs matched, 8 differed intentionally. Twenty real-browser tests ran; 17 passed first, three exposed two bugs. A six-writer concurrency test lost nothing. Performance was measured, but the 742 ms vs 793 ms drawing comparison is one run each, so it is not a reliable “at most 100 ms” bound.
+
+**What remains proposed or unproven.** Release publishing has never run; visual comparison is not automated; `quickjs.c` at 66,211 lines was shown by neither page; the `safe` clang check is incomplete; the old server’s removal waits for a decision; the branch is not merged; and only the two authors have used it on one real repository.
+
+**What I would try first.** Build and serve a scratch repo, press a line, comment, run `comments pending`, insert lines above the comment, and rerun. Then change the anchored line’s text. That tests the central promise cheaply. Next, read `marginalia help guidebook` and run `marginalia names show map` to see the LLM’s missing step. For the security path, inspect or unit-test `safe` with crafted `compile_commands.json` entries; do not execute an untrusted command to test it.
+
+**Where I first had to guess.** The first real jump was the comparison setup: I assumed both servers ran read-only against the same repository snapshot and that the LLM is an external poller using the same database. The draft only reveals later that both write the same database and coordinate with locks.
+
+**Passages that needed earlier context**
+
+1. “the new server gives the old answers first, in the same form… if form and language change together, each difference has two possible causes.” I read “form” as response shape and “language” as implementation language, but “answers could be better” also suggests wording. Needed earlier: define “form” versus “language” and say exactly what is frozen.
+
+2. “both servers can run side by side on the same repository, and a script can ask both the same questions.” I assumed read-only queries over one snapshot. Needed earlier: a run diagram showing ports, database, fixture, and whether queries mutate anything.
+
+3. “The old page forgot which paragraph one was reading, and the new one had copied that.” This is in tension with “remembered this place as pixels”: it remembered a position, just not the paragraph. Needed earlier: distinguish “no memory” from “wrong unit of memory.”
+
+4. “A regular expression such as ``/[`]/`` contains a quotation mark that does not begin a string.” I infer a JavaScript lexer scanning for names and links; the scanner misread a regex literal as a string. Needed earlier: what a “name” and a “link” are in this reader.
+
+5. “Several texts can be tabs of one tile. The covered one has to come back at the same place.” I do not know the UI model: what is a tile, a tab, or a “text”? Needed earlier: a small domain/UI model section.
+
+6. “I first took this for a mistake of the test… changed the test to ask for the paragraph. The explanation was wrong, and the better question showed it.” I cannot reconstruct what 327 vs 300 measured, or why asking for the paragraph disproved the browser explanation. Needed earlier: the actual assertion, expected value, and why the first explanation was plausible.
+
+7. “Marginalia runs only a compiler with the name clang from outside the repository, and refuses options that load further code. Whether clang has another such option is not fully checked.” I read this as path/name allowlisting plus a flag denylist, with an admitted gap. Needed earlier: the threat model and whether “name clang” means PATH lookup or a fixed executable.
+
+8. “Each half can run with the old other half | Wrong. The review of the design found it before any code was written.” This sits awkwardly beside “both servers can run side by side.” Those are different mixes: server-to-server comparison versus old page with new server. Needed earlier: a mixing/deployment matrix.
+
+9. “Pictures of both pages can be compared | Not done by a program. I looked at the new page, and it uses the old styles.” That is not parity evidence. The referenced figure, `_assets/marginalia-lab-and-source.png`, is not visible in the material I was given, so I cannot check its claims. Needed earlier: whether visual comparison was required, and how the figure was produced.
+
+10. “It will be removed when the person who uses it says so.” This contradicts, on its face, “Nobody but its two authors has used Marginalia yet,” unless “the person” is a user of the old embedded reader. Needed earlier: who still depends on the old program and who owns the cutover.
+
+11. “53 because words in JavaScript’s strings are no longer links, 5 because Go and TypeScript files now have names.” I need the rationale: why should identifiers inside strings not be links, and what does “now have names” mean? Needed earlier: the accepted-difference log with examples.
+
+12. “it is the command that an LLM needs before it can answer Ann.” But the normal trace only shows `comments wait` and `comments reply`. The guidebook and `names show` appear only later. Needed earlier: the full LLM workflow and whether that command was actually used in this trace.
+
+**Named contradictions and gaps.** The clearest surface contradiction is passage 10 versus “nobody but its two authors.” The scroll summary is imprecise rather than flatly contradictory. The “each half” expectation is a design contradiction, but the text does not explain what broke; it only says review found it. The unseen figure and “not done by a program” visual comparison are the main evidence gaps. The single-run drawing comparison is too weak to support an “at most” claim.
+
+<summary>
+This turn: Reviewed the draft as a newcomer; traced the normal flow and two failures; flagged 12 confusing passages, contradictions, and evidence gaps.
+Session so far: Single review turn; no repository files or tools used.
+Issues: Comparison/deployment setup is under-specified; scroll-memory wording is ambiguous; the LLM workflow omits a claimed required command; the clang safety check is incomplete; the only figure is unseen; drawing performance is single-run.
+Next steps: Run the minimal comment/line-shift test, inspect the guidebook and `names show`, and unit-test `safe` with crafted compile-command data without executing untrusted commands.
+</summary>

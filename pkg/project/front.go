@@ -1,0 +1,98 @@
+package project
+
+import (
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// front is the block between two --- lines at the top of a document. It is read line
+// by line and not as YAML, because people write titles such as "Lab 1: Boot" there,
+// which YAML refuses.
+type front struct {
+	values  map[string]string
+	records map[string][]map[string]string // lists of small records
+}
+
+var (
+	frontKey  = regexp.MustCompile(`^(\w+):\s*(.*)$`)
+	frontItem = regexp.MustCompile(`^\s+(-\s+)?(?:(\w+):\s+)?(.*)$`)
+)
+
+func unquote(s string) string { return strings.Trim(strings.TrimSpace(s), `'"`) }
+
+func readFront(text string) front {
+	f := front{map[string]string{}, map[string][]map[string]string{}}
+	lines := strings.Split(text, "\n")
+	if lines[0] != "---" {
+		return f
+	}
+	end := slices.Index(lines[1:], "---")
+	if end < 0 {
+		return f
+	}
+	list := ""
+	for _, s := range lines[1 : end+1] {
+		if m := frontKey.FindStringSubmatch(s); m != nil {
+			list = ""
+			if m[2] == "" || m[2] == "[]" {
+				list = m[1]
+			} else {
+				f.values[m[1]] = unquote(m[2])
+			}
+			continue
+		}
+		m := frontItem.FindStringSubmatch(s)
+		if list == "" || m == nil || m[2] == "" || strings.HasPrefix(m[3], "//") {
+			continue
+		}
+		if m[1] != "" || f.records[list] == nil {
+			f.records[list] = append(f.records[list], map[string]string{})
+		}
+		f.records[list][len(f.records[list])-1][m[2]] = unquote(m[3])
+	}
+	return f
+}
+
+var h1 = regexp.MustCompile(`(?m)^# (.+)$`)
+
+func heading(text string) string {
+	if m := h1.FindStringSubmatch(text); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
+// body is a document without the block at its top.
+func body(text string) string {
+	if !strings.HasPrefix(text, "---\n") {
+		return text
+	}
+	if _, rest, ok := strings.Cut(text, "\n---"); ok {
+		return rest
+	}
+	return text
+}
+
+var (
+	gap   = regexp.MustCompile(`\n\s*\n`)
+	prose = regexp.MustCompile("^\\s*[A-Za-z*`]")
+)
+
+func firstParagraph(text string) string {
+	for _, x := range gap.Split(body(text), -1) {
+		if prose.MatchString(x) {
+			return strings.Join(strings.Fields(x), " ")
+		}
+	}
+	return ""
+}
+
+func first(all ...string) string {
+	for _, s := range all {
+		if s != "" {
+			return s
+		}
+	}
+	return ""
+}

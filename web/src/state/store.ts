@@ -1,0 +1,77 @@
+// The store: all parts of the state, and what of it this browser remembers.
+import {
+  combineReducers,
+  configureStore,
+  type ThunkAction,
+  type UnknownAction,
+} from '@reduxjs/toolkit';
+import { useDispatch, useSelector } from 'react-redux';
+import { api } from '../api/client.ts';
+import { dockReducer, restored, saved } from '../dock/slice.ts';
+import { cardReducer } from './card.ts';
+import { type Draft, draftsReducer } from './drafts.ts';
+import { peopleReducer } from './people.ts';
+import { prefsReducer, usual } from './prefs.ts';
+import { seenFrom, seenReducer } from './seen.ts';
+import { storage } from './storage.ts';
+
+const reducer = combineReducers({
+  api: api.reducer,
+  dock: dockReducer,
+  prefs: prefsReducer,
+  drafts: draftsReducer,
+  seen: seenReducer,
+  people: peopleReducer,
+  card: cardReducer,
+});
+export type RootState = ReturnType<typeof reducer>;
+
+const DRAFT = 'draft:'; // each one has its own place, since windows share the storage
+function remembered(): Partial<RootState> {
+  const some = storage
+    .keys(DRAFT)
+    .map(k => storage.get(k) as Draft | null)
+    .filter(d => typeof d?.key === 'string' && typeof d.text === 'string');
+  return {
+    dock: restored(storage.get('dock')),
+    prefs: { ...usual, ...(storage.get('prefs') as object | null), folded: [] },
+    drafts: Object.fromEntries(some.map(d => [d!.key, d!])),
+    seen: seenFrom(storage.get('seen')),
+  };
+}
+function remember(now: RootState, was: RootState) {
+  if (now.dock !== was.dock) storage.set('dock', saved(now.dock));
+  if (now.prefs !== was.prefs) storage.set('prefs', now.prefs);
+  if (now.seen !== was.seen)
+    // another window may have seen more
+    storage.set(
+      'seen',
+      Object.keys({ ...seenFrom(storage.get('seen')), ...now.seen }),
+    );
+  if (now.drafts !== was.drafts)
+    for (const k of Object.keys({ ...was.drafts, ...now.drafts })) {
+      const d = now.drafts[k];
+      if (d !== was.drafts[k])
+        storage.set(DRAFT + k, d?.text.trim() ? d : null);
+    }
+}
+
+export function makeStore() {
+  const store = configureStore({
+    reducer,
+    preloadedState: remembered(),
+    middleware: usual => usual().concat(api.middleware),
+  });
+  let was = store.getState();
+  store.subscribe(() => {
+    const now = store.getState();
+    remember(now, was);
+    was = now;
+  });
+  return store;
+}
+export type Store = ReturnType<typeof makeStore>;
+export type Dispatch = Store['dispatch'];
+export type Thunk<R = void> = ThunkAction<R, RootState, unknown, UnknownAction>;
+export const useApp = useSelector.withTypes<RootState>();
+export const useSend = useDispatch.withTypes<Dispatch>();

@@ -1,0 +1,60 @@
+package repo
+
+import (
+	"sync"
+	"time"
+)
+
+// kept keeps the results of a function: for a time, or while a key stays the same.
+type kept[K comparable, V any] struct {
+	mu   sync.Mutex
+	memo map[K]entry[V]
+}
+
+type entry[V any] struct {
+	when time.Time
+	key  string
+	v    V
+}
+
+func (k *kept[K, V]) get(at K, f func(old entry[V], ok bool) (entry[V], bool)) V {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.memo == nil {
+		k.memo = map[K]entry[V]{}
+	}
+	old, ok := k.memo[at]
+	if e, fresh := f(old, ok); fresh {
+		k.memo[at] = e
+		return e.v
+	}
+	return old.v
+}
+
+// within: compute again after d.
+func (k *kept[K, V]) within(at K, d time.Duration, f func() V) V {
+	return k.get(at, func(old entry[V], ok bool) (entry[V], bool) {
+		if ok && time.Since(old.when) < d {
+			return old, false
+		}
+		v := f()
+		return entry[V]{when: time.Now(), v: v}, true
+	})
+}
+
+// while: compute again if key is another one.
+func (k *kept[K, V]) while(at K, key string, f func() V) V {
+	return k.get(at, func(old entry[V], ok bool) (entry[V], bool) {
+		if ok && old.key == key {
+			return old, false
+		}
+		return entry[V]{key: key, v: f()}, true
+	})
+}
+
+// OnChange keeps one result until a file of the repository changes.
+type OnChange[V any] struct{ k kept[struct{}, V] }
+
+func (o *OnChange[V]) Get(r *Repo, f func() V) V {
+	return o.k.while(struct{}{}, r.StampAll(), f)
+}

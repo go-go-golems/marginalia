@@ -1,0 +1,51 @@
+name: golang-pipeline
+
+on:
+  push:
+    branches:
+      - 'main'
+  pull_request:
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - run: git fetch --force --tags
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      -
+        name: Run unit tests
+        run: GOWORK=off go test ./... -count=1
+
+  page:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - run: git fetch --force --tags
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: Build the program with the page inside
+        run: BUILD_WEB_LOCAL=1 make build
+      - name: Check types and run the page's unit tests
+        run: make test-web
+      - name: Test in a browser
+        run: |
+          pnpm -C web exec playwright install --with-deps chromium-headless-shell
+          make test-browser

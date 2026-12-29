@@ -1,0 +1,23 @@
+/* colors.css — every colour, for light and for dark. */
+:root {
+  color-scheme: light dark;
+  --paper: light-dark(#fbfcfb, #14191a);
+  --panel: light-dark(#f2f5f3, #1a2122);
+  --line: light-dark(#dde4e0, #2b3435);
+  --ink: light-dark(#1c2624, #d8dfdc);
+  --quiet: light-dark(#5f6c68, #8f9c98);
+  --link: light-dark(#176b73, #7cbcc0);
+  --wait: light-dark(#a35c12, #dba65e);
+  --good: light-dark(#4d8a63, #6fa583);
+  --gone: light-dark(#b25a56, #c27a75);
+  --word: light-dark(#4b5f8f, #9fb0d8);
+  --string: light-dark(#5b7a3a, #a9c088);
+  --number: light-dark(#96602a, #d3a878);
+  --note: light-dark(#4d6b66, #94afa8);
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}

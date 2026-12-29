@@ -1,0 +1,85 @@
+Review for the implementer. Each point: [`Known`] is something I can assert from HTTP/SQLite/Go/React behaviour, [`Check`] is something that depends on the present Python/JS code or on a test you must run.
+
+1. **You cannot swap one half at a time as written.**
+   Quote: "The new server answers the same requests with the same JSON as the Python one. The page and the server can then be replaced one after the other, and each half can be tested against the old other half." And later: "`GET /api/config` … and in `/api/work` the list `collections` in place of `labs` and `reports`."
+   What goes wrong: the new page needs `/api/config` and `collections`, which the old server does not return; the old page needs `labs`/`reports`, which the new server no longer returns. So neither half can be put against the old other half, and the comparison script will disagree on `/api/work` by design.
+   Do instead: choose one migration. Either (a) new server first, serving `labs`/`reports` as aliases until the page is switched, and add `/api/config` as additive; or (b) accept a single cutover and drop the "each half" claim. Record the additive differences in the comparison script. `Known` (from the text).
+
+2. **Two writers on one SQLite file need explicit locking and a better change signal.**
+   Quote: "Two programs therefore write to one file, and neither needs the other." And: "the journal mode has to stay SQLite's default … The page notices a change by the time and the size of the file."
+   What goes wrong [`Known`]: in rollback-journal mode a reader holds a SHARED lock while reading; a writer needs EXCLUSIVE to commit, so `comments wait` polling once a second and `marginalia comments reply` (or the server's POST) can get `SQLITE_BUSY`. Without `busy_timeout` one loses. Also a commit that changes no length (e.g. flipping `waiting` → `open`) keeps the size; if mtime has coarse resolution or two commits land in the same tick, the watcher misses it. The WAL remark is half-right: readers of the same file do see committed WAL data; only a filesystem mtime watcher misses it because the data sits in `-wal`.
+   Do instead: set `PRAGMA busy_timeout` on every connection, use short transactions and `BEGIN IMMEDIATE` for writes, and detect changes via a stored counter/`updated_at` or by polling `PRAGMA data_version` per connection (or watching the journal/`-wal` files), not mtime+size alone. Verify the old Python reader's busy timeout and whether it opens read-only. `Check` old `store.py`.
+
+3. **The "six connections" rule is per origin and shared across tabs; the stream also has Go-side traps.**
+   Quote: "A hidden window closes the stream and asks every 5 seconds: a browser allows only six connections to one server."
+   What goes wrong [`Known`]: the limit is per origin on HTTP/1.1 and is shared by all tabs of that browser profile. Two visible tabs plus a few in-flight fetches can still exhaust it; hiding one tab only returns its own socket. On the server side, if the scaffold's `http.Server` sets `WriteTimeout`, every SSE stream dies after that time; without flushing and periodic comment heartbeats some proxies/browsers buffer or close it. And after `visibilitychange` you must both reconnect and immediately refetch, or the tab shows stale data.
+   Do instead: one EventSource per tab, `WriteTimeout = 0`, explicit `Flusher.Flush()` on connect and on keepalive, reconnect with backoff, and refetch on becoming visible. Decide whether the 5 s polling is per visible query (RTK Query `pollingInterval`) or a manual refetch. `Check` how the browser tests simulate hidden tabs.
+
+4. **"The server notices that the file has changed" does not say what is watched.**
+   Quote: "Only the second one looks at the disk. In Python each stream did that by itself. In Go one goroutine does it for all."
+   What goes wrong: the page must react to the comments DB, to edited source files, and to `git checkout`/tag changes (HEAD, index, worktree) — 641 files. Polling the whole tree every 0.4 s is expensive; polling only the DB means switching `base` or checking out a tag leaves file and `/api/work` answers stale. "That the file has changed" is ambiguous.
+   Do instead: define the watched set (DB change counter + `.git/HEAD` + index/tree mtimes, with a cheap stat strategy such as a single directory mtime per top folder), and decide whether the event line carries changed paths or is only a "refetch active queries" wake-up. `Check` what `server.py`'s loop actually stats.
+
+5. **What happens when `locate` fails, or when the view is at a tag, is undecided.**
+   Quote: "`locate` looks for the same text, and among several copies takes the one with the most of the old surroundings."
+   What goes wrong: if the paragraph was *edited* (not just shifted) the quote never matches; today's program presumably does something, but the design doesn't say whether the thread disappears, becomes an orphan, or attaches elsewhere. Worse, `/api/file?at=` shows a tagged version, while `POST /api/threads` has no `at`; a comment on a lab-02 paragraph may have no counterpart in the working tree at all. Also decide newline/trailing-newline normalization for `quote` comparison (CRLF vs LF, last line without `\n`).
+   Do instead: define an explicit "unplaced/orphan" state surfaced in the file view (or an "unplaced comments" list) rather than dropping it; state whether comments are only on working-tree paths and the `at=` view is read-only for writing; normalize quotes before compare. `Check` old `locate` behaviour.
+
+6. **Drafts keyed by line will jump to the wrong paragraph when lines shift.**
+   Quote: "what is being written | slice `drafts` | it must survive that its paragraph is drawn again."
+   What goes wrong: if a draft is keyed by `(path, startLine)` and somebody (or the LLM) adds lines above while you type, an incoming refetch re-anchors the paragraph; your draft either lands on a different block or is orphaned and silently lost. This is the main reason drafts are in the store, so it is a core case, not an edge.
+   Do instead: key drafts by `(path, quote/hash of block text)` plus the intended line as a fallback; define what happens when the anchor block no longer matches (keep the draft and show it detached rather than discard it).
+
+7. **React keyed children do not preserve scroll/焦点 the way the flat dock did.**
+   Quote: "In React the same is true if all views are children of one element with a `key` that does not change."
+   What goes wrong [`Check` per browser]: React reorders keyed children with `insertBefore`/`appendChild`. Moving an existing DOM node detaches and re-inserts it in practice for many cases, which can reset a descendant's `scrollTop`, drop focus and text selection, and interrupt pointer capture — the exact thing the present dock's positioning avoids. Changing parent (moving to another tile's element) definitely unmounts and remounts.
+   Do instead: keep a single flat layer and position tiles with CSS (`transform`/`left/top`/`order`), not by moving nodes between parents; or explicitly save/restore scroll and focus around moves. Add a browser test that drags a tab and checks `scrollTop`.
+
+8. **"One `esc` function" must cover attributes, and the CSP must be spelled out.**
+   Quote: "Here all text goes through one function `esc`, in one file, and the server's Content-Security-Policy forbids inline scripts as a second barrier."
+   What goes wrong: `text.js` builds `<a href="…">` for references found in source text; a path or reference containing `"` or a `javascript:`/`data:` scheme is an attribute context, not text context. `script-src` alone does not block injected `<iframe>`, `<form action>`, `<base>`, or `<meta>`-like tricks; and `dangerouslySetInnerHTML` + inline `style=` would force `style-src 'unsafe-inline'`. If any of those is missing, the "second barrier" is weaker than described.
+   Do instead: specify the CSP (`default-src 'self'; script-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'`), require attribute escaping and an href scheme allowlist in the ported `text.js`, and add a test that a quote containing a quote-character and a `javascript:` URL cannot produce a live link. `Check` current `text.js` and the old server's CSP header.
+
+9. **clang's compact location format breaks if the Go reader filters nodes; the invocation is unspecified.**
+   Quote: "It must read the elements in the order in which they are written: clang leaves out a file name or line number that is the same as in the place before."
+   What goes wrong [`Check` with old `names.py`]: the omission is relative to the last location emitted in the raw traversal, including nodes you may skip (implicit nodes, macro expansions, other files' headers). If Go drops nodes before resolving locations, every following location is reconstructed from the wrong predecessor. Also `compile_commands.json` is in the config but never used in the text; without the file's compile flags, `-ast-dump=json` fails or sees different types; and when clang fails (missing header, bad flag) `/api/file` must still return the text with no name links, not an error.
+   Do instead: port the traversal order exactly and resolve locations during the stream, filtering afterward; define how the compile command is chosen (matching entry, working directory, stripping `-o`/`-c`, adding `-fsyntax-only`) and a fallback path on nonzero exit. Pin the clang version in the comparison.
+
+10. **Same cookie name is not the same person unless the payload matches.**
+    Quote: "The cookie keeps its present name `reader` during the port. Cookies do not distinguish ports, so on the same address both servers see the same person."
+    What goes wrong [`Known`]: cookies are per host, not port — true. But if the new server encodes its cookie differently (raw id vs JSON vs signed), the old server rejects it and reissues its own; the two servers then overwrite each other's cookie and the person appears under a different id/name when switching ports. The DB sharing only helps if the id itself matches.
+    Do instead: read and write the exact current payload format during the port, and test visiting 8767 then 8768 with one profile. `Check` old cookie encoding.
+
+11. **The JSON comparison will fail on encoding before it fails on semantics.**
+    Quote: "A script asks both servers for every file, every name and every list of Glimmung OS and compares the answers."
+    What goes wrong [`Known`]: Go's `encoding/json` escapes `<`, `>`, `&` as `\u003c` etc. by default; Python does not. A raw byte/string comparison reports thousands of false differences. Also "every name" implies `/api/name?id=` ids are identical between implementations, and both servers must see the same repo revision and clang version or differences are noise.
+    Do instead: compare parsed JSON structures, not strings; freeze the repo at a commit/tag and clang version; list accepted differences (at minimum `/api/work` and the new `/api/config`) with reasons. `Check` whether ids are derived deterministically (e.g. from path/line) or generated.
+
+12. **Nothing defines the `waiting` → `open` transition or claim semantics.**
+    Quote: "`marginalia comments wait` looks into the same SQLite file once a second. It prints the comment with the lines around it and ends." And `comments list --state waiting|open|all`.
+    What goes wrong: if `wait` is read-only, two agents (or an agent and a human) wake on the same thread and both reply; if it marks `open`, that write races with `reply` and with the server, and the state machine must say which command sets which state, and whether `wait` prints one thread or loops. A crash after printing but before replying loses the wake-up unless there is a timeout/claim.
+    Do instead: state the state machine (who sets waiting/open/resolved), whether `wait` claims atomically (e.g. `UPDATE … WHERE state='waiting'`), and what happens when the claimer dies. `Check` old `comments.py`.
+
+13. **Several config-driven behaviours are underspecified.**
+    Quote: "A **collection** is a set of texts that belong together" and "`one: Lab` # the tab says 'Lab 2'" and "`<!-- arm -->` in a text begins a part for Arm".
+    What goes wrong: `[0-9][0-9]-*.md` and `**/*.md` look like two different glob dialects (fnmatch vs doublestar); a file can match two collections or none — undefined. `one` only makes sense for numbered files. A facet region needs an end rule (`<!-- /arm -->`? next marker? end of file?), and nesting/overlap is unstated. Each gap produces a concrete wrong page.
+    Do instead: pick one glob library/semantics and ordering, define overlap precedence and unmatched files, define facet region grammar (with a test), and define tab titles for non-numbered files. `Check` what `project.py` does today.
+
+14. **Network mode's request rules are not pinned down.**
+    Quote: "With `--network f.local`, others in the network can use it under that name" and "A request is refused if its `Host` is another name, or if it comes from another site's page."
+    What goes wrong: `localhost:<port>` and `127.0.0.1:<port>` must also be accepted; with `f.local` the `Origin` allowlist must include that scheme/host/port or the page's own POSTs are refused; the loopback-only restriction for `/api/old` and author-less notes must be based on the remote address, not `Host`, and must still apply when accessed as `f.local`; and a request that omits both `Origin` and `Referer` needs a decided policy (some clients do).
+    Do instead: write the exact allowlist algorithm (Host, Origin on unsafe methods, remote addr for private endpoints) and add tests for `localhost`, `127.0.0.1`, `f.local`, and a cross-origin POST. `Check` old `server.py`.
+
+15. **Presence has no expiry rule.**
+    Quote: "who else is here | slice `people` | it arrives with the events" and "Other people who have the page open are visible with their pointer and selection."
+    What goes wrong: a closed tab, a crashed process or a laptop that sleeps sends no explicit leave; without a timeout the person stays in `people` forever, and a stale selection is still drawn. The pointer/selection send rate is also unspecified ("many times a second" is too often for the SSE channel).
+    Do instead: define a TTL (e.g. presence refreshed with heartbeat, dropped after N missed events, plus an explicit leave on `pagehide`/`beforeunload` best effort) and a throttle for pointer/selection updates.
+
+**Places I had to guess what is meant:** "that somebody has moved" — pointer/presence vs any state change; "the file has changed" — comments DB, source files, or git state; whether `comment wait` and `open` state already exist in `store.py`; whether comments are allowed on a file viewed at a tag; what `one` should do for unnumbered files; whether the old page stores `prefs`/`seen` in localStorage (and under which keys) and whether the new page should reuse the format; what `--network` actually binds to (name resolution, IPv4/IPv6, multiple addresses); whether the old Python server sets any CSP today.
+
+<summary>
+This turn: Reviewed the MARG-READER-PORT design doc for a Go/React implementer, producing 15 prioritized issues with quotes, failure cases, fixes, and known-vs-check labels.
+Session so far: Single-turn review; no tools or files used.
+Issues: Found a compatibility contradiction in the incremental swap plan, SQLite busy/locking and mtime-detection gaps, SSE/browser details, undefined locate-failure and draft-keying behavior, and several unspecified config/network/presence rules.
+Next steps: Implementer should resolve the swap order and SQLite/concurrency design first, then fill the undecided behaviors against the existing Python reader.
+</summary>
