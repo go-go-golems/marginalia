@@ -1,0 +1,179 @@
+// Package config reads .marginalia.yaml: what is special about one repository.
+package config
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+
+	"github.com/bmatcuk/doublestar/v4"
+	"github.com/pkg/errors"
+	"gopkg.in/yaml.v3"
+)
+
+// Name of the file at the top of a repository.
+const Name = ".marginalia.yaml"
+
+// A Collection is a set of texts that belong together, such as the labs.
+type Collection struct {
+	Name string `yaml:"name" json:"name"`
+	// One of them, for a tab: "Lab" gives "Lab 2" for 02-physical-memory.md.
+	One string `yaml:"one" json:"one"`
+	// Which files, as a pattern: handbook/[0-9][0-9]-*.md
+	Files string `yaml:"files" json:"files"`
+	// A sentence for the top of the collection's page.
+	About string `yaml:"about" json:"about"`
+	// Texts of this collection are for one facet only.
+	Facet string `yaml:"facet" json:"facet"`
+	// Text 02 belongs to the tag <milestone>02.
+	Milestone string `yaml:"milestone" json:"milestone"`
+	// The first page shows these texts one by one.
+	Home bool `yaml:"home" json:"home"`
+}
+
+// Has says whether a file belongs to the collection.
+func (c Collection) Has(path string) bool {
+	ok, _ := doublestar.Match(c.Files, path)
+	return ok
+}
+
+// A Facet is a kind of reader for whom a part of a text is.
+type Facet struct {
+	ID    string `yaml:"id" json:"id"`
+	Label string `yaml:"label" json:"label"`
+}
+
+// Earlier is a second repository. It is shown only on the computer itself.
+type Earlier struct {
+	Name string `yaml:"name" json:"name"`
+	Path string `yaml:"path" json:"-"`
+}
+
+type Source struct {
+	First []string `yaml:"first" json:"first"`
+}
+
+type Config struct {
+	Root            string       `yaml:"-" json:"-"`
+	Found           bool         `yaml:"-" json:"-"`
+	Title           string       `yaml:"title" json:"title"`
+	Lead            string       `yaml:"lead" json:"lead"`
+	Guide           string       `yaml:"guide" json:"guide"`
+	Data            string       `yaml:"data" json:"-"`
+	Collections     []Collection `yaml:"collections" json:"collections"`
+	Source          Source       `yaml:"source" json:"source"`
+	Facets          []Facet      `yaml:"facets" json:"facets"`
+	Earlier         *Earlier     `yaml:"earlier" json:"earlier"`
+	Glossary        string       `yaml:"glossary" json:"-"`
+	CompileCommands string       `yaml:"compile_commands" json:"-"`
+}
+
+// FindRoot gives the top of the repository that contains a folder.
+func FindRoot(from string) (string, error) {
+	d, err := filepath.Abs(from)
+	if err != nil {
+		return "", err
+	}
+	for at := d; ; at = filepath.Dir(at) {
+		if _, err := os.Stat(filepath.Join(at, ".git")); err == nil {
+			return at, nil
+		}
+		if at == filepath.Dir(at) {
+			return "", errors.Errorf("%s is not in a git repository", d)
+		}
+	}
+}
+
+var word = regexp.MustCompile(`^[a-z][a-z0-9_-]*$`)
+
+// Load reads the settings of the repository at root. The file may be missing.
+func Load(root string) (*Config, error) {
+	c := &Config{Root: root}
+	b, err := os.ReadFile(filepath.Join(root, Name))
+	switch {
+	case err == nil:
+		c.Found = true
+		d := yaml.NewDecoder(bytes.NewReader(b))
+		d.KnownFields(true) // a spelling mistake must not do nothing silently
+		if err := d.Decode(c); err != nil {
+			return nil, errors.Wrap(err, Name)
+		}
+	case !os.IsNotExist(err):
+		return nil, err
+	}
+	if c.Title == "" {
+		c.Title = filepath.Base(root)
+	}
+	if c.Data == "" {
+		c.Data = ".marginalia"
+	}
+	if c.CompileCommands == "" {
+		c.CompileCommands = "compile_commands.json"
+	}
+	if len(c.Collections) == 0 {
+		c.Collections = []Collection{{Name: "Documents", Files: "{*.md,docs/**/*.md,doc/**/*.md}"}}
+	}
+	if c.Facets == nil {
+		c.Facets = []Facet{}
+	}
+	if c.Source.First == nil {
+		c.Source.First = []string{}
+	}
+	return c, c.check()
+}
+
+func (c *Config) check() error {
+	facets := map[string]bool{"": true}
+	for _, f := range c.Facets {
+		// it becomes part of a class name and of <!-- arm --> in a text
+		if !word.MatchString(f.ID) || f.ID == "all" {
+			return errors.Errorf("%s: %q cannot be the id of a facet", Name, f.ID)
+		}
+		facets[f.ID] = true
+	}
+	milestone := ""
+	for _, k := range c.Collections {
+		if k.Name == "" || !doublestar.ValidatePattern(k.Files) || k.Files == "" {
+			return errors.Errorf("%s: the collection %q needs a name and a pattern", Name, k.Name)
+		}
+		if !facets[k.Facet] {
+			return errors.Errorf("%s: %q has the unknown facet %q", Name, k.Name, k.Facet)
+		}
+		if k.Milestone != "" {
+			if milestone != "" {
+				return errors.Errorf("%s: only one collection can have milestones", Name)
+			}
+			milestone = k.Milestone
+		}
+	}
+	if c.Earlier != nil && (!word.MatchString(c.Earlier.Name) || c.Earlier.Path == "") {
+		return errors.Errorf("%s: earlier needs a name of small letters and a path", Name)
+	}
+	return nil
+}
+
+// Milestone is the beginning of the tags that belong to numbered texts, or "".
+func (c *Config) Milestone() string {
+	for _, k := range c.Collections {
+		if k.Milestone != "" {
+			return k.Milestone
+		}
+	}
+	return ""
+}
+
+// Path makes a path of the file absolute: ~ is the home, the rest is relative to
+// the repository.
+func (c *Config) Path(p string) string {
+	if rest, ok := strings.CutPrefix(p, "~/"); ok {
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, rest)
+		}
+	}
+	if filepath.IsAbs(p) {
+		return p
+	}
+	return filepath.Join(c.Root, p)
+}
