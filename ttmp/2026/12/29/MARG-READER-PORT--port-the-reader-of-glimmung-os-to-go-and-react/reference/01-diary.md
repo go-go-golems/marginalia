@@ -215,3 +215,30 @@ During this step two wishes came in: documents for a coding agent, and a clean s
 ### Technical details
 
 - The program with the page has 49 MB. Without debugging data (`-s -w`, as in a release) it is smaller; not measured.
+
+## Step 4: Report, and what may be published
+
+The report for the vault is written and was read by DeepSeek. Before the branch was pushed for the first time, I looked at what it
+would make public.
+
+### Prompt Context
+
+**User prompt (verbatim):** (see Step 1)
+**Assistant interpretation:** Write the report, have it read once, repair what a newcomer does not understand, then push and open the pull request.
+**Inferred user intent:** Durable knowledge, and a first version on GitHub.
+
+### What I did
+
+- Report "A port that two programs had to agree on" in the vault. The review is in `sources/report-review.txt`.
+- Repaired after it: what a link, a tile and "the same form" mean, how the comparison was run, and the story of the 327 pixels.
+- Tried the experiment at the end of the report: with lines added above, the comment moves from line 2 to 4, and with another text in the line the output says `(changed since; it was 2-2)`.
+
+### What didn't work
+
+- `sources/compare-servers.txt` listed names of files and functions from the earlier project, which is not public. This repository is. The branch had not been pushed, so I rewrote its commits without these lines.
+- The first review was empty, since I had given it 280 seconds. With 600 it answered.
+
+### What should be done in the future
+
+- The change over in Glimmung OS (task s1rt) waits for Manuel. The ticket stays open until then.
+- `scripts/02-compare-servers.py` prints such names again when it runs: do not commit its full output.
