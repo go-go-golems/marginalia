@@ -8,9 +8,19 @@ Topics:
 DocType: design-doc
 Intent: long-term
 Owners: []
-RelatedFiles: []
+RelatedFiles:
+    - Path: repo://examples/python-names
+      Note: An example of a command
+    - Path: repo://pkg/config/allow.go
+      Note: Permission
+    - Path: repo://pkg/names/run.go
+      Note: When a source runs
+    - Path: repo://pkg/names/scip/scip.go
+      Note: TypeScript and others
+    - Path: repo://pkg/names/source/source.go
+      Note: The interface
 ExternalSources: []
-Summary: "Where the names in the source come from: an interface for clang, Go, SCIP indexes and other commands, and who may run them"
+Summary: 'Where the names in the source come from: an interface for clang, Go, SCIP indexes and other commands, and who may run them'
 LastUpdated: 2026-12-29T15:20:15.775144379-05:00
 WhatFor: ""
 WhenToUse: ""
@@ -61,7 +71,8 @@ gets the links of a file from it, a name's page gets the callers. The index is m
 3. **Words**: each word that has the name of a definition becomes a link to it, if some rules for the language allow it.
 
 Steps 2 and 3 guess. In Go, `x.Close()` is left out, because nobody knows the type of `x`. If a package has two methods `Start`,
-the nearer one is taken.
+the nearer one is taken. I expected many wrong links from this. Measured afterwards on Marginalia, there are few: of 1,536 guessed links in Go at
+places that have an exact one, 1,533 are right. But 668 of 2,204 are missing, and in `.tsx` files 642 of 1,117.
 
 What clang gives is already nearly independent of clang: a list of definitions, each with a key, and a list of uses, each with the
 key of its definition. This work makes that list the interface.
@@ -149,7 +160,7 @@ I tried `scip-typescript` 0.6.2 on our page: 76 files, 20,754 places, 5 s. What 
 |---|---|
 | Columns begin at 0 and are counted in UTF-16 units; other programs use bytes | Convert with the line's text, as the file says in `position_encoding` |
 | Paths are relative to `project_root`, here `web/` | Put its place in the repository in front |
-| No difference between a call and another use | It is a call if `(` follows, or if `<` stands before the name of a function: `<Frame>` |
+| No difference between a call and another use | It is a call if `(` follows, also behind `<T>`, or if `<` stands before the name of a function: `<Frame>` |
 | An arrow function is a `Constant`, but it has a range for the whole definition | A constant with such a range is a function |
 | 962 places have two symbols, such as a parameter and the property it is taken from | Definitions first, then the first use |
 | `local 4` means something else in each file | The file's path is part of the key |
@@ -166,7 +177,8 @@ in a line:
 
 `col` may be left out; then the first place of the name in the line is taken. (For a use the name is that of its definition, so the definition has to be in the output, before or after it.) `last` may be left out, too; then a function ends before the
 next one. A file counts as read if a line mentions it. So a command can skip a file that it does not understand, and patterns are used there.
-An unknown key or kind is an error, with the number of the line.
+An unknown key or kind is an error, with the number of the line. A use whose definition is not in the output is left out and counted: most programs meet names
+of libraries.
 
 `examples/python-names` is such a command, with Python's own `ast` module. It is a real one, and also the pattern for others.
 
@@ -183,10 +195,10 @@ So the server never waits for a source:
    changes, so the page asks for its file again and gets better links.
 
 **Facts are used only for a file that still is as it was when it was read.** If somebody adds a line at the top, all columns and lines below are
-wrong. So for this file, patterns are used until the source has read it again. The other files keep their exact links. A use whose definition
+wrong. So for this file, patterns are used until the source has read it again. The other files keep their exact links. One of them can be out of date for these seconds, if the change gave a name another meaning. A use whose definition
 is in the changed file has no target meanwhile, and there the word is looked up.
 
-A command that fails is not started again before a file changes. Its last facts are dropped, and the error is in the log and in
+A command that fails is started again when a file changes, or after a minute: a library may have been installed. Its last facts are dropped, and the error is in the log and in
 `names check`. A command has two minutes, and then it is stopped with everything it has started.
 
 On the command line it is the other way round: `names show`, `find` and `check` wait, because their answer is printed only once.
@@ -253,6 +265,15 @@ If TypeScript becomes too slow, a source can do the same.
 - **Links change while one reads.** At the start a page shows guessed links for a moment. Text and scroll position stay.
 - **Memory.** The TypeScript indexer is a Node program with a few hundred megabytes. It runs only after a change and only while a page is open.
 - **Many changes in a short time** start the indexer again and again, one after the other. If that disturbs, a pause before the start would help. Not measured.
+
+## What the review changed
+
+[DeepSeek's review](../sources/design-review.txt) led to four changes: uses without a definition are counted and not an error, a failed source is tried again after a
+minute, one broken Go module does not spoil the others, and `first<T>()` is a call. Much of the rest was already so, but this text had not said it: keys of two sources are kept
+apart, the whole group of processes is stopped, the index is written to a private folder, and a path counts only if it is in the list of our files.
+
+I did not follow it in two points. It wanted a list of permitted options for clang. But a repository with permission can run its own commands, so such a list
+would protect nothing more. And it wanted a lock on the versions of all files. A stamp from before the start does the same: what changed since is not used.
 
 ## Not part of this
 

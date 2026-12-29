@@ -13,8 +13,8 @@ shows it to the agent together with the lines around it, and finds the line agai
 
 - **Texts and source side by side.** Tabs and tiles can be dragged and split. `boot/image.c:90` and `map()` in a text are
   links without any markup.
-- **Names.** For C, clang tells what each name means, and Marginalia shows its comment, its callers and every use. Go,
-  TypeScript, JavaScript, Python and assembly are read with patterns.
+- **Names.** Press one, and see its comment, its callers and every use. Go's type checker, clang and SCIP indexers (TypeScript and others) tell
+  what a name means, or a small command of your own for any other language. Without them, the text is searched.
 - **Comments** on lines, paragraphs or selected words, with answers that appear by themselves. Notes to oneself are private:
   the agent's commands leave them out.
 - **Several people** in one document: names, colours, where the others point and what they select.
@@ -89,6 +89,7 @@ change something, and how to write texts that link well.
 | `marginalia comments resolve ID` | marks one as resolved |
 | `marginalia doing "NOW" "NEXT"` | shows on the page what is being worked on |
 | `marginalia names find WORD`, `names show NAME` | look up a name, its callers and its uses |
+| `marginalia names allow`, `names check` | let the programs for names run, and see what they find |
 | `marginalia config` | shows the settings in force, and how many files each pattern finds |
 
 `list`, `find` and `config` print rows; `--format json` changes their form. `wait`, `pending` and `show` print text, and with
@@ -111,6 +112,9 @@ collections:
 
 All keys are in `marginalia help configuration` ([as a file](pkg/doc/configuration.md)).
 
+For exact links, run `marginalia names allow` once. Before that, Marginalia starts no program of a repository except git. How to add a language is in
+`marginalia help name-sources` ([as a file](pkg/doc/name-sources.md)).
+
 ## Privacy and the network
 
 The server listens on this computer only. `marginalia serve --network desk.local,192.168.0.10` lets other computers use it under these
@@ -130,7 +134,8 @@ make dev                         # the page while it is written, for a server on
 cmd/marginalia/cmds   the commands
 pkg/config            .marginalia.yaml
 pkg/repo              files, tags, changes: everything from git
-pkg/names             what the names in the source mean
+pkg/names             what the names in the source mean: the index, and when sources run
+pkg/names/source      what a source has to give; clang, golang, scip and lines are four
 pkg/project           collections, tickets, diaries, commits
 pkg/comments          the database, and finding a comment's lines again
 pkg/presence          who is here

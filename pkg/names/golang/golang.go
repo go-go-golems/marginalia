@@ -198,6 +198,7 @@ func kindOf(o types.Object) (string, string) {
 			return "parameter", ""
 		case types.PackageVar:
 			return "variable", ""
+		case types.LocalVar:
 		}
 		return "local", ""
 	}

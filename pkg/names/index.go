@@ -471,9 +471,18 @@ func (x *Index) code(n *name) string {
 	ls := x.lines[n.path]
 	s := append([]string{}, ls[n.first-1:min(len(ls), max(n.first, n.last))]...)
 	if n.kind == "function" || n.kind == "label" {
-		stop := max(0, slices.IndexFunc(s, opens.MatchString))
+		stop, open, end := 0, 0, ""
+		for i, l := range s { // "function Frame({" is not the end yet
+			if open += strings.Count(l, "(") - strings.Count(l, ")"); open <= 0 && opens.MatchString(l) {
+				stop = i
+				break
+			}
+		}
+		if is(n.path, inC) {
+			end = ";"
+		}
 		s = s[:min(stop, 12, len(s)-1)+1]
-		s[len(s)-1] = brace.ReplaceAllString(s[len(s)-1], ";")
+		s[len(s)-1] = brace.ReplaceAllString(s[len(s)-1], end)
 	}
 	if len(s) > 40 {
 		return strings.Join(s[:40], "\n") + "\n…"

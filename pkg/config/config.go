@@ -114,7 +114,7 @@ func Load(root string) (*Config, error) {
 	case err == nil:
 		c.Found = true
 		d := yaml.NewDecoder(bytes.NewReader(b))
-		d.KnownFields(true) // a spelling mistake must not do nothing silently
+		d.KnownFields(true)                                  // a spelling mistake must not do nothing silently
 		if err := d.Decode(c); err != nil && err != io.EOF { // an empty file
 			return nil, errors.Wrap(err, Name)
 		}

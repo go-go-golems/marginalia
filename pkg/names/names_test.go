@@ -112,3 +112,16 @@ func TestGo(t *testing.T) {
 	require.Equal(t, "help", d.Calls[0].Name)
 	places(t, x)
 }
+
+func TestSignature(t *testing.T) {
+	for p, c := range map[string][2]string{
+		"a.tsx": {"export function F({\n  a,\n}: {\n  a: 1;\n}) {\n  return a;\n}", "export function F({\n  a,\n}: {\n  a: 1;\n})"},
+		"a.go":  {"func f(a int) (int, error) {\n\treturn 1, nil\n}", "func f(a int) (int, error)"},
+		"a.c":   {"int f(int a,\n      int b) {\n}", "int f(int a,\n      int b);"},
+		"a.py":  {"def f(a):\n    pass", "def f(a):"},
+	} {
+		ls := strings.Split(c[0], "\n")
+		x := &Index{lines: map[string][]string{p: ls}}
+		require.Equal(t, c[1], x.code(&name{kind: "function", span: span{p, 1, 1, len(ls)}}), p)
+	}
+}
