@@ -98,6 +98,9 @@ marginalia names show map        # its comment, what it calls, every use
 marginalia names find map_       # names that contain this
 ```
 
+If the first one says "found by searching the text", callers can be missing. `marginalia names check` says why. `marginalia names allow` lets programs of
+this repository run: that is for the person to decide, so ask first. See `marginalia help name-sources`.
+
 If the comment asks for a change and it is within your task, make the change first and then say what you did.
 
 ### Answering
@@ -207,8 +210,8 @@ is no other copy.
 | `there is nothing on standard input` | `reply` had no text | Give the text with `<<'END'` |
 | `wait` ends at once, again and again | A comment still waits | Answer all that it prints |
 | `map()` is no link | No file defines it, or it is new in a file that does not compile | `marginalia names find map` |
-| Names in C are found "by searching the text" | clang or `compile_commands.json` is missing | Install clang, and set `compile_commands:` |
-| The first page takes seconds | clang reads all C files once | Nothing: afterwards only changed files are read |
+| Names are found "by searching the text" | No permission, or a source has failed | `marginalia names check`, then `marginalia help name-sources` |
+| Links change shortly after the start | The sources have finished | Nothing |
 | The page looks old after a new build | The server still runs the old program | Start the server again |
 
 ## See Also

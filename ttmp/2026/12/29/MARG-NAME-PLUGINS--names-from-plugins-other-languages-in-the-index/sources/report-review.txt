@@ -1,0 +1,63 @@
+## What problem it solves, in my words
+
+Marginalia turns identifier occurrences in source files into links to a definition card (comment, callers, uses), and exposes the same data through `marginalia names`. Previously only C got exact links, because clang was wired directly into the application. Everything else fell back to text search, which guesses a target from nearby words/definitions.
+
+The change replaces the clang-specific path with a small "source of names" contract: JSON-like records saying "this file/line/column defines symbol X" and "this file/line/column uses symbol X", plus definition spans and an owning type. Clang, Go's type checker, a SCIP index reader, and an external line-printing command all produce that contract. The page can answer immediately from cached exact data or text search, let slow sources run in the background, and refresh pages when done. Exact results are trusted only for files whose pre-run identity (time/size) matches the current file.
+
+## Normal trace
+
+1. A repository contains `.marginalia.yaml` selecting a source/command; the user runs `marginalia names allow` in that repository.
+2. The user opens the repository or runs `marginalia names show SomeMethod`.
+3. If no allowed source has finished, the card is built from text-search links.
+4. For Go, a type-checker run takes ~0.4s; for TS/SCIP, ~5s for 76 files. The server serves what it has, runs the source, then notifies open pages to re-query.
+5. When finished, records whose name matches at the reported position replace search links for files unchanged since the run started. `marginalia names check` reports counts of accepted/dropped positions.
+
+## Failure trace
+
+- **Column/encoding mistake:** A source reports a byte offset or 0-based column. In `/* ü */ add(1)`, the reported column lands one off; the whole-word check fails and that definition/use is dropped and counted, so the link disappears rather than pointing somewhere wrong.
+- **Wrong connection:** A source points a use of `add` at the other method `add` in another type. The column contains the right word, so `names check` reports 0 wrong; the card silently lists the wrong callers.
+- **No permission:** Before `names allow`, only text search runs. Method calls such as `x.SomeMethod()` are frequently missing; the card looks complete but is not.
+- **Concurrent edit:** Editing a file during a run makes its stamp differ from the pre-run snapshot, so that file falls back to search until the source finishes. Cross-file semantic changes (e.g. an import/type change altering another file's meaning) can remain stale even though file identity matches.
+- **SCIP heuristics:** A use is treated as a call by looking for `(` or `<Frame>`; `const add = (...) => ...` is reclassified from constant to function because it has a range. These rules can be wrong for props-bearing JSX or non-callable block constants.
+
+## What actually ran vs. proposed
+
+**Appears to have run and been measured:** clang refactor checked against a saved 17 MB Glimmung OS dump (17/12,446 differences, all macro-related); Go type-checker integration on Marginalia (~0.4s); TypeScript SCIP indexer on 76 files (~5.2s); `names check` on Go and SCIP with zero position mismatches; startup timing change; a search-vs-exact comparison; a pull request on `task/name-plugins` (frontmatter commit `bff4258`).
+
+**Proposed, untested, or only argued:** other SCIP indexers/languages; large TypeScript projects and full re-indexing per save; correctness under cross-file meaning changes; behavior of calls through Go interfaces matching reader expectations; the `lines` Python example as a working end-to-end source (trying-it does not exercise it); security beyond changing config and command identity (script content is explicitly trusted); and external code review, since nobody has read the PR.
+
+## What I would try first
+
+1. Run `marginalia names check` on a small Go and TS repository so the table's numbers and the "accepted name at position" rule are reproducible.
+2. Make two Go types with a method `now`, call it through a variable `n.now(at)`, and compare `names show now` before and after `names allow`. This directly tests the claimed missing-link effect.
+3. Write a tiny `lines` source that reports a byte-based column for `/* ü */ add(1)`, and a second version that connects a use to the wrong same-named `add`. Confirm `names check` counts the first as wrong/dropped but accepts the second.
+4. During a 5s SCIP run, edit one file and check that the others stay exact and only that file falls back; then edit `.marginalia.yaml` and confirm re-allow is required; then change the allowed script body and confirm no prompt.
+
+## Where I had to guess or jump ahead (10 passages)
+
+1. **“Now any program that knows a language can deliver the names”** — "names" could mean rendered links, symbol occurrences, or definitions. I needed a one-sentence definition of definition/use records before the JSON example and before the CLI appears.
+2. **“the first two are Go's type checker and an indexer for TypeScript”** — The table below lists clang first, then go, scip, lines. I interpreted this as "the two new ones," but the literal table order says otherwise. Needed "the two new sources."
+3. **“The caller of `add` is the function whose lines contain line 7, and `last` says where a function ends.”** — I guessed `last` is an end line/offset, not a length, and that every function definition also carries a span. The example only gives a span for `add`, although computing callers needs spans for the containing functions too.
+4. **“Go's own type checker, as a library in Marginalia. It starts the `go` command”** — I did not understand why an in-process library shells out, what it runs, or which flags/environment come from the repository. That matters for both reproducibility and permission.
+5. **“.marginalia.yaml, which command is to be started” / “a hash of the settings”** — I guessed a schema and hash scope; only later does it say script contents are not hashed. I needed a minimal YAML example, the exact hash inputs, where the allow record is stored, and how to revoke it.
+6. **“My buffer ... took over a method of [bytes.Buffer] by which Go copies past the limit.”** — I guessed embedding plus an overridden `WriteTo`, but the method and failure mode are never named. A newcomer cannot verify this anecdote without the method name.
+7. **“Marginalia looks for `(` behind the name, or for `<Frame>`”** — "behind" is directionally ambiguous, and a literal `<Frame>` check would miss `<Frame prop={...}>`. I assumed "immediately after the identifier" and "a leading `<` with the tag name."
+8. **“In a changed file of an unknown language, words were still searched. But if the language is unknown, one does not even know what a comment is.”** — The heading is about links in comments, but the scenario says unknown language and changed file. I needed to know why an unknown-language file was ever searched, and whether "changed" means stale identity or edited syntax.
+9. **“A definition or use counts only if exactly this name stands there, as a whole word. If not, it is left out and counted.”** — The table has separate `wrong` and `unknown` columns that are never defined. I guessed `wrong` means mismatching text and `unknown` means no usable record; also "whole word" is undefined for unicode/hyphenated identifiers.
+10. **“Take a method that is called as `x.SomeMethod()` ... The first answer says 'found by searching the text'”** — The try-it section starts with `names show`, but not with starting the server or opening the page, and the `make build` comment mentions Docker without saying why it is needed. A newcomer cannot tell whether this is CLI-only, whether a daemon must be running, or what exact first-run state (before allow) produces that message.
+
+## Contradictions and numbers that do not add up
+
+- The summary says the search omitted "a third to a half" of links. The table says Go 30%, TS 28%, TSX 57%; the weighted total is 1,722/4,792 ≈ 36%. The overall range is defensible, but TSX is above a half and Go/TS are below a third; the summary should say which aggregation it uses or cite the per-language range.
+- The search comparison claims 2,204 exact Go links, while `names check` for Go reports 3,571 definitions + 11,778 uses across 78 files (15,349 records). The draft never bridges those denominators; "valid only inside a function are not counted" may explain it, but the exact filtered population must be stated.
+- "Wrong" is 3 + 2 + 1 = 6 links pointing to a wrong definition, but the search also made 76 false-looking links. Are those 76 links with no target, or links to wrong definitions? Without that distinction, "a wrong link was rare" is ambiguous.
+- The summary says the repository names the command, while clang and Go are described as built-ins ("as a library in Marginalia", "now behind the interface"). It is unclear what the repository actually configures for those two and why their options need the same allow hash.
+- The staleness rule relies on a pre-start time/size note, but "it does not matter when the change happens" is too strong: an edit preserving both size and mtime granularity would pass the note. This is an unmentioned edge, not just a cross-file limitation.
+- `names check` reports zero wrong and zero unknown, but the text correctly says it cannot detect wrong connections. A reader may take the zero column as stronger validation than it is; the table caption should repeat that limit.
+
+<summary>
+This turn: Reviewed the Marginalia draft as a newcomer, tracing usage/failure, distinguishing measured from proposed, and flagging confusing passages and numeric/methodological inconsistencies.
+Session so far: One review response; no repo files modified or commands run.
+Issues: Denominators for 2,204 links vs 15,349 check records are unbridged; 76 bogus links vs 6 wrong connections unclear; SCIP heuristics and staleness edge cases under-explained; try-it steps omit server/startup and permission flow; several interface/config details require guessing.
+Next steps: Run `names check` on small Go/TS repos, test a two-type method-call scenario before/after allow, and construct a tiny `lines` source to test column-offset rejection and undetected wrong connections.
+</summary>

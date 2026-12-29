@@ -42,6 +42,8 @@ earlier:                        # a second repository, shown only on this comput
   path: ~/code/devloop
 glossary: docs/glossary.yaml    # words with a link to a manual
 compile_commands: out/compile_commands.json
+names:                          # who tells what a name means: marginalia help name-sources
+  - {files: "**/*.go", use: go}
 ```
 
 A collection with `about` has a page of its own and an entry in the bar. The others are only in the list of files.

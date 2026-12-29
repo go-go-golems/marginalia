@@ -92,14 +92,15 @@ func (s *Server) Run(ctx context.Context, port int) error {
 		<-ctx.Done()
 		return h.Close()
 	})
-	g.Go(func() error { // the first question about names needs a second or two: ask it now
-		s.names.Of(ctx, "")
+	g.Go(func() error { // the sources of names need some seconds: start them now
+		s.names.Of("")
 		if t := s.repo.TagNames(); len(t) > 0 {
-			s.names.Of(ctx, t[len(t)-1])
+			s.names.Of(t[len(t)-1])
 		}
-		s.names.Find(ctx, "warm up")
+		s.names.Find("warm up")
 		return nil
 	})
+	defer s.names.Close()
 	return g.Wait()
 }
 

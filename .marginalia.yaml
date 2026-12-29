@@ -1,0 +1,18 @@
+# What is special about this repository, for marginalia itself.
+title: Marginalia
+lead: >-
+  Texts and source side by side, with questions in the margin.
+guide: README.md
+collections:
+  - name: Documents
+    one: Document
+    files: "{README.md,AGENT.md,pkg/doc/*.md}"
+    home: true
+source:
+  first: [cmd, pkg, web, internal]
+names:
+  - files: "**/*.go"
+    use: go
+  - files: "web/**/*.{ts,tsx}"
+    use: scip
+    command: [web/node_modules/.bin/scip-typescript, index, --cwd, web, --output, "{out}"]

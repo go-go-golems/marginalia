@@ -117,7 +117,7 @@ func (s *Server) getThreads(r *http.Request, who asker) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	x := s.names.Of(r.Context(), "")
+	x := s.names.Of("")
 	for i := range ts {
 		meant(&ts[i], x)
 	}
@@ -170,7 +170,7 @@ func (s *Server) getFile(r *http.Request, who asker) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	now := s.names.Of(ctx, "")
+	now := s.names.Of("")
 	for _, t := range ts {
 		if t.Path == nil || *t.Path != p {
 			continue
@@ -189,7 +189,7 @@ func (s *Server) getFile(r *http.Request, who asker) (any, error) {
 	if strings.HasSuffix(p, ".md") {
 		// a lab talks about the source as it was when the lab was finished
 		d := documentAnswer{fileAnswer: a, Tag: s.project.Tag(p)}
-		d.Meaning = s.names.Of(ctx, d.Tag).Meaning(a.Text)
+		d.Meaning = s.names.Of(d.Tag).Meaning(a.Text)
 		d.Old = map[string]names.Brief{}
 		if who.local {
 			d.Old = s.names.OldMeaning(a.Text, d.Meaning)
@@ -203,7 +203,7 @@ func (s *Server) getFile(r *http.Request, who asker) (any, error) {
 	if s.old(p) {
 		return sourceAnswer{a, s.names.OldFile(p)}, nil
 	}
-	return sourceAnswer{a, s.names.Of(ctx, at).File(p)}, nil
+	return sourceAnswer{a, s.names.Of(at).File(p)}, nil
 }
 
 func (s *Server) getName(r *http.Request, _ asker) (any, error) {
@@ -212,7 +212,7 @@ func (s *Server) getName(r *http.Request, _ asker) (any, error) {
 	if s.old(id) {
 		d = s.names.OldDetail(id)
 	} else {
-		d = s.names.Of(r.Context(), at).Detail(id)
+		d = s.names.Of(at).Detail(id)
 	}
 	if d == nil {
 		return nil, Wrong{http.StatusNotFound, "There is no such name."}
@@ -225,7 +225,7 @@ func (s *Server) getName(r *http.Request, _ asker) (any, error) {
 }
 
 func (s *Server) getFind(r *http.Request, who asker) (any, error) {
-	out := s.names.Find(r.Context(), r.URL.Query().Get("q"))
+	out := s.names.Find(r.URL.Query().Get("q"))
 	if !who.local {
 		out = slices.DeleteFunc(out, func(b names.Brief) bool { return s.old(b.Path) })
 	}

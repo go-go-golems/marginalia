@@ -21,26 +21,19 @@ func BenchmarkRepo(b *testing.B) {
 	require.NoError(b, err)
 	r, err := repo.New(c)
 	require.NoError(b, err)
+	b.Setenv("XDG_CONFIG_HOME", b.TempDir())
+	require.NoError(b, c.Allow(true))
 	for b.Loop() {
 		n, t := New(c, r), time.Now()
-		us := n.compile(context.Background(), "")
-		b.ReportMetric(time.Since(t).Seconds(), "s-clang")
-		t = time.Now()
-		x := newIndex(code(r.Files("")), nil, func(p string) []string { return r.Lines(p, "") }, us)
-		b.ReportMetric(time.Since(t).Seconds(), "s-index")
+		n.Of("")
+		b.ReportMetric(time.Since(t).Seconds(), "s-first")
+		x, err := n.Complete(context.Background(), "")
+		require.NoError(b, err)
+		b.ReportMetric(time.Since(t).Seconds(), "s-complete")
 		b.ReportMetric(float64(len(x.order)), "names")
 		t = time.Now()
 		n.old.all()
 		b.ReportMetric(time.Since(t).Seconds(), "s-earlier")
+		n.Close()
 	}
-}
-
-func code(all []string) []string {
-	var out []string
-	for _, p := range all {
-		if Code(p) {
-			out = append(out, p)
-		}
-	}
-	return out
 }

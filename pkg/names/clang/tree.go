@@ -1,13 +1,13 @@
-package names
+package clang
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/go-go-golems/marginalia/pkg/names/source"
 )
 
 // ---- one C file and what it includes, as clang sees them
@@ -72,15 +72,16 @@ type use struct {
 }
 
 type unit struct {
-	root  string
-	file  string // the last place that clang has printed
-	line  int
-	paths map[string]string
-	keys  map[string]key // by clang's number
-	decls map[key][]decl
-	order []key
-	uses  map[spot]use
-	files map[string]bool
+	root   string
+	folder string // where clang ran
+	file   string // the last place that clang has printed
+	line   int
+	paths  map[string]string
+	keys   map[string]key // by clang's number
+	decls  map[key][]decl
+	order  []key
+	uses   map[spot]use
+	files  map[string]bool
 }
 
 // spot gives a place, if it is in our folder. Clang leaves out a file or line that is
@@ -108,7 +109,7 @@ func (u *unit) spot(d *loc) (spot, bool) {
 	if !ok {
 		full := u.file
 		if !filepath.IsAbs(full) {
-			full = filepath.Join(u.root, full)
+			full = filepath.Join(u.folder, full)
 		}
 		if rest, in := strings.CutPrefix(filepath.Clean(full), u.root+"/"); in {
 			p = rest
@@ -233,24 +234,22 @@ func safe(root string, args []string) []string {
 	return out
 }
 
-func compile(ctx context.Context, root string, args []string) *unit {
+// compile runs clang in a folder, which need not be in the repository.
+func compile(ctx context.Context, root, folder string, args []string) *unit {
 	args = safe(root, args)
 	if args == nil {
 		return nil
 	}
 	args = append(args, "-w", "-fsyntax-only", "-Xclang", "-ast-dump=json")
-	c := exec.CommandContext(ctx, args[0], args[1:]...) // #nosec G204 -- see safe
-	c.Dir = root
-	var out bytes.Buffer
-	c.Stdout = &out
-	if c.Run() != nil {
-		return nil
+	out, err := source.Run(ctx, folder, args, "")
+	if err != nil {
+		return nil // it does not compile: then patterns have to do
 	}
 	var top node
-	if json.Unmarshal(out.Bytes(), &top) != nil {
+	if json.Unmarshal(out, &top) != nil {
 		return nil
 	}
-	u := &unit{root: root, paths: map[string]string{}, keys: map[string]key{},
+	u := &unit{root: root, folder: folder, paths: map[string]string{}, keys: map[string]key{},
 		decls: map[key][]decl{}, uses: map[spot]use{}, files: map[string]bool{}}
 	for i := range top.Inner {
 		u.visit(&top.Inner[i], false, false, "")

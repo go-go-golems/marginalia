@@ -7,6 +7,10 @@ topics:
       description: WebSocket lifecycle & events
     - slug: reader
       description: The page for texts, source and comments
+    - slug: go
+      description: The Go code of Marginalia
+    - slug: marginalia
+      description: Marginalia itself
 docTypes:
     - slug: design-doc
       description: Structured rationale and architecture notes

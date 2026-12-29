@@ -113,6 +113,13 @@ func (s *Server) postOnThread(r *http.Request, who asker) (any, error) {
 	}
 	i := slices.IndexFunc(ts, func(t thread) bool { return t.ID == id })
 	if i < 0 {
+		// A thread whose only message was taken back is not visible, and Undo brings it
+		// back. The store looks whose message it is.
+		if act == "withdraw" && d.ID != nil && d.Value != nil && !*d.Value {
+			if done, err := s.store.Withdraw(ctx, id, *d.ID, who.id, false); done || err != nil {
+				return ok{true}, err
+			}
+		}
 		return nil, Wrong{http.StatusNotFound, "There is no such comment."}
 	}
 	draft := comments.Draft{Text: strings.TrimSpace(d.Text), Author: comments.Reader, Person: who.id,

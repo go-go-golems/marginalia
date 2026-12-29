@@ -52,6 +52,7 @@ export function keepUp(store: Store) {
         tags = [
           was.tree !== now.tree && 'Tree',
           was.comments !== now.comments && 'Talk',
+          was.names !== now.names && 'Names',
         ] as const;
       store.dispatch(api.util.invalidateTags(tags.filter(t => t !== false)));
       tell(now.answers.filter(a => !known.has(a.id)));

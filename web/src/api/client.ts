@@ -42,8 +42,9 @@ export interface OnThread {
 export const api = createApi({
   reducerPath: 'api',
   baseQuery: fetchBaseQuery({ baseUrl: '/api/' }),
-  // Tree: changes with the files. Talk: changes with the comments
-  tagTypes: ['State', 'Tree', 'Talk'],
+  // Tree: changes with the files. Talk: changes with the comments. Names: changes
+  // when a source has told the server more about the names, also in the past
+  tagTypes: ['State', 'Tree', 'Talk', 'Names'],
   endpoints: b => ({
     config: b.query<Config, void>({ query: () => 'config' }),
     state: b.query<State, string>({
@@ -58,22 +59,23 @@ export const api = createApi({
     file: b.query<FileAnswer, FileQuestion>({
       query: params => ({ url: 'file', params }),
       // the past does not change, but there can be new comments on it
-      providesTags: (_, _error, q) => (q.at ? ['Talk'] : ['Talk', 'Tree']),
+      providesTags: (_, _error, q) =>
+        q.at ? ['Talk', 'Names'] : ['Talk', 'Names', 'Tree'],
     }),
     name: b.query<Detail, { id: string; at: string }>({
       query: params => ({ url: 'name', params }),
-      providesTags: (_, _error, q) => (q.at ? [] : ['Tree']),
+      providesTags: (_, _error, q) => (q.at ? ['Names'] : ['Names', 'Tree']),
     }),
     find: b.query<Brief[], string>({
       query: q => ({ url: 'find', params: { q } }),
-      providesTags: ['Tree'],
+      providesTags: ['Tree', 'Names'],
     }),
     commit: b.query<Commit, string>({
       query: id => ({ url: 'commit', params: { id } }),
     }),
     threads: b.query<Thread[], void>({
       query: () => 'threads',
-      providesTags: ['Talk'],
+      providesTags: ['Talk', 'Names'],
     }),
 
     start: b.mutation<{ id: string }, NewThread>({

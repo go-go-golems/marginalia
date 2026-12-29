@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Tells marginalia what the names in Python files mean. In .marginalia.yaml:
+
+    names:
+      - files: "**/*.py"
+        command: [examples/python-names]
+
+It gets the paths on its input, one in a line, and prints a definition or a use as
+JSON in each line. It knows what is defined in a file or imported from another one,
+and self.method(). The type of any other object is not known, so x.close() is left
+out: no link is better than a wrong one.
+"""
+import ast, json, sys
+
+
+def say(**what):
+    print(json.dumps(what, ensure_ascii=False))
+
+
+class File:
+    def __init__(self, path):
+        self.path, self.known = path, {}  # a name in this file: the key of a definition
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        self.lines, self.tree = text.split("\n"), ast.parse(text)
+        self.module = path.removesuffix(".py").removesuffix("/__init__").replace("/", ".")
+
+    def col(self, line, byte):
+        """Python counts bytes, marginalia characters."""
+        return len(self.lines[line - 1].encode()[:byte].decode()) + 1
+
+    def define(self, name, kind, node, of=""):
+        key = f"{self.path}:{of + '.' if of else ''}{name}"
+        # the name comes first in an assignment, and after "def" or "class"
+        line, col = node.lineno, 0
+        if isinstance(node, ast.Name):
+            col = self.col(line, node.col_offset)
+        say(**{"def": key}, name=name, kind=kind, of=of, path=self.path, line=line,
+            col=col, last=node.end_lineno)
+        return key
+
+    def definitions(self):
+        for n in self.tree.body:
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                self.known[n.name] = self.define(n.name, "function", n)
+            elif isinstance(n, ast.ClassDef):
+                self.known[n.name] = self.define(n.name, "type", n)
+                for m in n.body:
+                    if isinstance(m, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        self.known[f"{n.name}.{m.name}"] = self.define(m.name, "function", m, n.name)
+            elif isinstance(n, ast.Assign):
+                for t in n.targets:
+                    if isinstance(t, ast.Name) and t.id not in self.known:
+                        kind = "constant" if t.id.isupper() else "variable"
+                        self.known[t.id] = self.define(t.id, kind, t)
+
+    def imports(self, files):
+        """Names from our other files. A module is found by the end of its path."""
+        def find(module):
+            return next((f for f in files if ("." + f.module).endswith("." + module)), None)
+        for n in ast.walk(self.tree):
+            if isinstance(n, ast.ImportFrom) and n.module and (f := find(n.module)):
+                for a in n.names:
+                    if a.name in f.known:
+                        self.known.setdefault(a.asname or a.name, f.known[a.name])
+            elif isinstance(n, ast.Import):
+                for a in n.names:
+                    if f := find(a.name):
+                        for name, key in f.known.items():
+                            self.known.setdefault(f"{a.asname or a.name}.{name}", key)
+
+    def uses(self, node, inside="", hidden=frozenset()):
+        if isinstance(node, ast.ClassDef):
+            inside = node.name
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            hidden = hidden | {a.arg for a in ast.walk(node.args) if isinstance(a, ast.arg)} | {
+                n.id for n in ast.walk(node) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+        called = node.func if isinstance(node, ast.Call) else None
+        for child in ast.iter_child_nodes(node):
+            self.use(child, child is called, inside, hidden)
+            self.uses(child, inside, hidden)
+
+    def use(self, n, call, inside, hidden):
+        if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id not in hidden:
+            key, col = self.known.get(n.id), n.col_offset
+        elif isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name):
+            of = inside if n.value.id == "self" else n.value.id
+            key, col = self.known.get(f"{of}.{n.attr}"), n.end_col_offset - len(n.attr.encode())
+        else:
+            return
+        if key:
+            say(use=key, path=self.path, line=n.end_lineno, col=self.col(n.end_lineno, col), call=call)
+
+
+files = []
+for path in sys.stdin.read().splitlines():
+    try:
+        files.append(File(path))
+    except (SyntaxError, UnicodeDecodeError) as e:
+        print(f"{path}: {e}", file=sys.stderr)  # it is searched as text then
+for f in files:
+    f.definitions()
+for f in files:
+    f.imports(files)
+for f in files:
+    f.uses(f.tree)

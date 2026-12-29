@@ -35,6 +35,7 @@ export interface Person {
 }
 export interface State {
   tree: string; // changes with the files, "comments" with the comments
+  names: number; // changes when the server knows more about names
   comments: string;
   app: string; // changes with the page itself
   watching: boolean;

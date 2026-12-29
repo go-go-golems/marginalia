@@ -3,6 +3,7 @@ package config
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -58,6 +59,19 @@ type Source struct {
 	Apart []string `yaml:"apart" json:"apart"`
 }
 
+// NameSource says who knows the names in some files. See: marginalia help name-sources
+type NameSource struct {
+	// Which files, as a pattern: **/*.go
+	Files string `yaml:"files" json:"files"`
+	// clang, go, scip, or lines for a command that prints JSON.
+	Use string `yaml:"use" json:"use"`
+	// For scip and lines: a program and its words. There is no shell.
+	Command []string `yaml:"command" json:"command"`
+}
+
+// Out stands in the command of a scip source for the file that it has to write.
+const Out = "{out}"
+
 type Config struct {
 	Root            string       `yaml:"-" json:"-"`
 	Found           bool         `yaml:"-" json:"-"`
@@ -71,6 +85,7 @@ type Config struct {
 	Earlier         *Earlier     `yaml:"earlier" json:"earlier"`
 	Glossary        string       `yaml:"glossary" json:"-"`
 	CompileCommands string       `yaml:"compile_commands" json:"-"`
+	Names           []NameSource `yaml:"names" json:"-"`
 }
 
 // FindRoot gives the top of the repository that contains a folder.
@@ -99,8 +114,8 @@ func Load(root string) (*Config, error) {
 	case err == nil:
 		c.Found = true
 		d := yaml.NewDecoder(bytes.NewReader(b))
-		d.KnownFields(true) // a spelling mistake must not do nothing silently
-		if err := d.Decode(c); err != nil {
+		d.KnownFields(true)                                  // a spelling mistake must not do nothing silently
+		if err := d.Decode(c); err != nil && err != io.EOF { // an empty file
 			return nil, errors.Wrap(err, Name)
 		}
 	case !os.IsNotExist(err):
@@ -114,6 +129,14 @@ func Load(root string) (*Config, error) {
 	}
 	if c.CompileCommands == "" {
 		c.CompileCommands = "compile_commands.json"
+	}
+	if c.Names == nil { // an empty list turns them off
+		c.Names = []NameSource{{Files: "**/*.c", Use: "clang"}, {Files: "**/*.go", Use: "go"}}
+	}
+	for i := range c.Names {
+		if c.Names[i].Use == "" {
+			c.Names[i].Use = "lines"
+		}
 	}
 	if len(c.Collections) == 0 {
 		c.Collections = []Collection{{Name: "Documents", Files: "{*.md,docs/**/*.md,doc/**/*.md}"}}
@@ -154,8 +177,31 @@ func (c *Config) check() error {
 			milestone = k.Milestone
 		}
 	}
+	for _, n := range c.Names {
+		if err := n.check(); err != nil {
+			return errors.Wrap(err, Name)
+		}
+	}
 	if c.Earlier != nil && (!word.MatchString(c.Earlier.Name) || c.Earlier.Path == "") {
 		return errors.Errorf("%s: earlier needs a name of small letters and a path", Name)
+	}
+	return nil
+}
+
+func (n NameSource) check() error {
+	if n.Files == "" || !doublestar.ValidatePattern(n.Files) {
+		return errors.Errorf("names: %q is not a pattern for files", n.Files)
+	}
+	runs := n.Use == "scip" || n.Use == "lines"
+	switch {
+	case !runs && n.Use != "clang" && n.Use != "go":
+		return errors.Errorf("names: %q is not one of clang, go, scip and lines", n.Use)
+	case runs && (len(n.Command) == 0 || n.Command[0] == ""):
+		return errors.Errorf("names: %s for %s needs a command", n.Use, n.Files)
+	case !runs && len(n.Command) > 0:
+		return errors.Errorf("names: %s takes no command", n.Use)
+	case n.Use == "scip" && !strings.Contains(strings.Join(n.Command, " "), Out):
+		return errors.Errorf("names: the command for %s needs %s, the file to write", n.Files, Out)
 	}
 	return nil
 }

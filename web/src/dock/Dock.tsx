@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { useStore } from 'react-redux';
 import { type RootState, useApp, useSend } from '../state/store.ts';
 import { drag, STRIP } from './drag.ts';
@@ -115,12 +116,13 @@ const SIDES: Record<string, Side> = {
   ArrowUp: 'top',
   ArrowDown: 'bottom',
 };
-const focusTab = (key: string) =>
-  requestAnimationFrame(() =>
-    document
-      .querySelector<HTMLElement>(`.dtab[data-key="${CSS.escape(key)}"] .lbl`)
-      ?.focus(),
-  );
+// changes something, and puts the keyboard on a tab before the next key comes
+const andFocus = (change: () => void, key: string) => {
+  flushSync(change);
+  document
+    .querySelector<HTMLElement>(`.dtab[data-key="${CSS.escape(key)}"] .lbl`)
+    ?.focus();
+};
 // The tabs of a tile. With the keyboard: arrows go to another tab, with Shift they
 // move this one, and Delete closes it.
 function Strip({
@@ -154,14 +156,12 @@ function Strip({
     if (e.key === 'Delete') send(dock.closed(key));
     else if (side && e.shiftKey) {
       if (narrow) return;
-      onShift(key, side);
-      focusTab(key);
+      andFocus(() => onShift(key, side), key);
     } else if (side === 'left' || side === 'right') {
       const n = tile.views.length,
         i = tile.views.indexOf(key) + (side === 'left' ? n - 1 : 1),
         to = tile.views[i % n]!;
-      send(dock.used(to));
-      focusTab(to);
+      andFocus(() => void send(dock.used(to)), to);
     } else return;
     e.preventDefault();
   };

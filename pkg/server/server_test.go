@@ -238,6 +238,15 @@ func TestTalk(t *testing.T) {
 	f.ok(request{path: "/api/threads", cookie: bob}, &all)
 	require.False(t, all[0].Waiting)
 	require.Equal(t, 400, f.do(request{path: on + "delete", body: `{}`, cookie: ann}).Code, "only notes")
+	// taking back the only message hides the whole thread, and Undo brings it back
+	f.ok(request{path: on + "withdraw", body: `{"id":1}`, cookie: ann}, nil)
+	f.ok(request{path: "/api/threads", cookie: ann}, &all)
+	require.Empty(t, all)
+	require.Equal(t, 404, f.do(request{path: on + "withdraw", body: `{"id":1,"value":false}`, cookie: bob}).Code)
+	require.Equal(t, 404, f.do(request{path: on + "message", body: `{"text":"x"}`, cookie: ann}).Code)
+	f.ok(request{path: on + "withdraw", body: `{"id":1,"value":false}`, cookie: ann}, nil)
+	f.ok(request{path: "/api/threads", cookie: ann}, &all)
+	require.Len(t, all, 1)
 	// the lines have moved
 	require.NoError(t, os.WriteFile(filepath.Join(f.root, "a.py"), []byte("# new\n\ndef start():\n    pass\n"), 0o600))
 	var d struct{ Threads threads }
