@@ -34,7 +34,9 @@ func index(v *values.Values) (*names.Names, error) {
 	if err != nil {
 		return nil, err
 	}
-	return names.New(c, r), nil
+	n := names.New(c, r)
+	n.Quiet()
+	return n, nil
 }
 
 // ---- find

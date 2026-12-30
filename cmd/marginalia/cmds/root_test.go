@@ -60,7 +60,7 @@ func TestSettingsWithoutABrowser(t *testing.T) {
 	out, err := run(t, "config", "--repo", d, "--format", "csv")
 	require.NoError(t, err)
 	for _, s := range []string{
-		"collection Diary,diary/*,1,\"/texts/diary; the bar has a page Diary already",
+		"collection Diary,diary/*,1,\"/texts/diary, because /diary is a page of Marginalia itself; the bar has a page Diary already",
 		"collection Book,book/*,0,", "no `about`; 2 other files fit, but only .md is shown as a text",
 		",1,\"/tickets, and their diaries are /diary\"",
 		"names go,**/*.go,1,\"may not run",
@@ -97,6 +97,13 @@ func TestAllow(t *testing.T) {
 	require.ErrorContains(t, err, "choose one")
 	_, err = run(t, "names", "check", "--repo", d)
 	require.ErrorContains(t, err, "for the user to decide")
+	_, err = run(t, "names", "check", "scip", "--repo", d)
+	require.ErrorContains(t, err, "no source of the kind")
+	allow("--yes")
+	out, err := run(t, "names", "check", "clang", "--repo", d, "--format", "csv")
+	require.NoError(t, err)
+	require.Contains(t, out, "clang,")
+	require.NotContains(t, out, "go,")
 }
 
 func TestPortInUse(t *testing.T) {

@@ -29,7 +29,9 @@ type Names struct {
 	turns   chan struct{} // so many sources run at once
 	version atomic.Uint64
 	allowed atomic.Bool // when somebody last asked for the version
-	anew    atomic.Bool // what is kept on disk does not count
+	anew    bool        // what is kept on disk does not count
+	only    string      // the only kind of source that runs, or ""
+	quiet   bool        // a source that fails is not logged
 
 	mu   sync.Mutex
 	was  map[slot]*reading
@@ -54,8 +56,13 @@ func New(c *config.Config, r *repo.Repo) *Names {
 	return n
 }
 
-// Anew makes every source read again, also if nothing has changed since the last time.
-func (n *Names) Anew() { n.anew.Store(true) }
+// Quiet leaves failures of the sources out of the log, for commands: `names check` shows them
+// in its table, and other commands are about one name. It has to be called before anything else.
+func (n *Names) Quiet() { n.quiet = true }
+
+// Anew makes the sources of one kind, or all with "", read again, also if nothing has changed
+// since the last time. Other sources do not run. It has to be called before anything else.
+func (n *Names) Anew(kind string) { n.anew, n.only = true, kind }
 
 // Close stops the sources that are running, and waits for their end.
 func (n *Names) Close() {

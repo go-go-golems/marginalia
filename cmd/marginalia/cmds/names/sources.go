@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -30,13 +31,24 @@ func newCheck() *check {
 		cmds.WithLong("`wrong` counts places where the name does not stand: they are not used. `unknown` counts uses\n"+
 			"without a definition, such as those of a library. See: marginalia help name-sources"),
 		cmds.WithFlags(common.RepoFlag()),
+		cmds.WithArguments(fields.New("kind", fields.TypeString, fields.WithDefault(""),
+			fields.WithHelp("Run only the sources of this kind: clang, go, scip or lines"))),
 	)}
 }
 
 func (c *check) RunIntoGlazeProcessor(ctx context.Context, v *values.Values, gp middlewares.Processor) error {
+	s := &struct {
+		Kind string `glazed:"kind"`
+	}{}
+	if err := common.Decode(v, s); err != nil {
+		return err
+	}
 	k, err := common.Config(v)
 	if err != nil {
 		return err
+	}
+	if s.Kind != "" && !slices.ContainsFunc(k.Names, func(n config.NameSource) bool { return n.Use == s.Kind }) {
+		return errors.Errorf("no source of the kind %q is set for this repository: see `marginalia config`", s.Kind)
 	}
 	if !k.Allowed() {
 		return errors.New("nothing may run in this repository yet, and names are found by searching the text.\n" +
@@ -47,11 +59,14 @@ func (c *check) RunIntoGlazeProcessor(ctx context.Context, v *values.Values, gp 
 		return err
 	}
 	defer n.Close()
-	n.Anew()
+	n.Anew(s.Kind)
 	if _, err := watch(ctx, n); err != nil {
 		return err
 	}
 	for _, r := range n.Reports("") {
+		if s.Kind != "" && r.Use != s.Kind {
+			continue
+		}
 		problem := ""
 		switch {
 		case r.Err != nil:
@@ -89,6 +104,10 @@ func watch(ctx context.Context, n *names.Names) (*names.Index, error) {
 				return nil
 			case <-t.C:
 				for _, p := range n.Progress("") {
+					if p.Done == 0 { // not every source can say it
+						fmt.Fprintf(os.Stderr, "%s reads %d files\n", p.Use, p.Count)
+						continue
+					}
 					fmt.Fprintf(os.Stderr, "%s has read %d of %d files\n", p.Use, p.Done, p.Count)
 				}
 			}

@@ -109,6 +109,8 @@ func where(c project.Collection, k *config.Config, all []string, tickets bool) s
 		notes = append(notes, "one by one on the first page")
 	case c.Page() == "":
 		notes = append(notes, "only in the list of files, because it has no `about`")
+	case strings.HasPrefix(c.Page(), "/texts/"):
+		notes = append(notes, c.Page()+", because "+strings.TrimPrefix(c.Page(), "/texts")+" is a page of Marginalia itself")
 	default:
 		notes = append(notes, c.Page())
 	}

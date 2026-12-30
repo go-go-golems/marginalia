@@ -217,7 +217,7 @@ func TestKeptOnDisk(t *testing.T) {
 		require.NoError(t, err)
 		g := f
 		if g.n = New(f.c, r); anew {
-			g.n.Anew()
+			g.n.Anew("lines")
 		}
 		t.Cleanup(g.n.Close)
 		return g
@@ -226,6 +226,11 @@ func TestKeptOnDisk(t *testing.T) {
 	require.Equal(t, 1, f.started())
 	later(true).complete()
 	require.Equal(t, 2, f.started(), "names check really checks")
+	other := later(false)
+	other.n.Anew("go")
+	other.complete()
+	require.Equal(t, 2, f.started(), "names check go leaves the others alone")
+	require.Len(t, other.n.Reports(""), 1, "each has its place in the table")
 	require.NoError(t, f.c.Allow(false))
 	require.Empty(t, later(false).complete().order, "without permission they do not count")
 	require.NoError(t, f.c.Allow(true))

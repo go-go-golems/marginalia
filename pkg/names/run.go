@@ -83,6 +83,10 @@ func (n *Names) facts(at string, all []string, stamp func(string) string) ([]tol
 		return out, key, busy
 	}
 	for i, s := range n.sources {
+		if n.only != "" && s.Use != n.only {
+			out = append(out, told{by: s.Use, facts: &source.Facts{}}) // its place counts
+			continue
+		}
 		files, k := []string{}, strings.Builder{}
 		for _, p := range all {
 			fits := s.has(p)
@@ -142,7 +146,7 @@ func (n *Names) run(s configured, r *reading, in source.Input, stamps map[string
 	begun := time.Now()
 	f, known := &source.Facts{}, false
 	var err error
-	if keeps && !n.anew.Load() {
+	if keeps && !n.anew {
 		if was, ok := k.read(); ok {
 			f, known = was, true
 		}
@@ -162,7 +166,7 @@ func (n *Names) run(s configured, r *reading, in source.Input, stamps map[string
 	defer n.mu.Unlock()
 	if !r.same(f, err, stamps) {
 		r.number = n.version.Add(1)
-		if err != nil {
+		if err != nil && !n.quiet {
 			log.Warn().Err(err).Str("source", s.Use).Str("files", s.NameSource.Files).Msg("names are searched in the text instead")
 		}
 	}

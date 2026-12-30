@@ -37,7 +37,8 @@ marginalia names show NAME
 Without the permission, nothing runs. See "Permission" below.
 
 What a source has found is kept in your cache folder, below `marginalia/names`. As long as no file, setting or program has changed, the
-server and the commands read it from there: for 361 C files that took 4 seconds instead of 66. `names check` always runs the sources.
+server and the commands read it from there: for 361 C files that took 4 seconds instead of 66. `names check` always runs the
+sources, and `names check go` only that one.
 
 Its columns: `definitions` and `uses` are what the source has found. `wrong` counts places where the name does not stand; they are not used, and a source
 with many is broken. `unknown` counts uses without a definition, such as those of the C library: they are no links, and no reason to worry.
@@ -156,6 +157,7 @@ It does not protect you from changes *inside* a program of the repository, such 
 | "Found by searching the text" on a name's page | No permission, no source for this file, or the source has failed | `marginalia names check` |
 | It worked before, and `names check` says that nothing may run | The settings for names have changed | Read them, then `marginalia names allow --yes` |
 | go: `downloading go1.27.0 … toolchain not available` | A `go.mod` asks for a newer Go than this computer has, and Marginalia lets Go download nothing | Install that Go, or call `go version` once in that folder, which fetches it. Or leave Go out: a list `names:` with the other sources |
+| go: `requires newer Go version go1.27 (application built with go1.26)` | Marginalia itself was built with an older Go, and reads the newer source only in part | Build Marginalia with the newer Go |
 | go: `could not import …` | A library is not on this computer | `go mod download` |
 | scip: `did not write its index` | `{out}` is at the wrong place in the command | Run the command by hand with a file name |
 | A method called through an interface has few callers | The call belongs to the method of the interface | Look at the interface's method |
