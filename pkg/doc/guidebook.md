@@ -29,37 +29,107 @@ server runs, and an open page shows your answer at once.
 ## The short version
 
 ```bash
-marginalia comments wait               # in the background; ends when somebody asks
-marginalia comments show 2bfca5        # the comment with its lines, once more
+marginalia comments wait           # in the background, until one asks
+marginalia comments show 2bfca5    # the comment with its lines again
 marginalia comments reply 2bfca5 <<'END'
 Nothing: the loop ends before its first step, see boot/image.c:81.
 END
-marginalia comments wait               # again
+marginalia comments wait           # again
 ```
 
 All commands work from any folder of the repository. `--repo PATH` names another one.
 
 ## Setting up a repository
 
-Start the server in a terminal that stays, for example in tmux, and give the address to the person:
+Five steps. None of them needs a browser.
+
+### 1. Look at what is found without settings
 
 ```bash
-tmux new-session -d -s marginalia 'marginalia serve --port 8767'
+marginalia config      # what is set, what it finds, where it is shown
+marginalia texts       # the titles, in the order of the page
 ```
 
-That is enough for a repository with a README and a `docs/` folder. If its texts are elsewhere or have an order, write a
-`.marginalia.yaml` (`marginalia help configuration`) and check it before you start the server:
+The page has four kinds of things:
+
+- **Texts** are Markdown files (`.md`) that belong to a collection. Without settings there is one collection: the Markdown files at the
+  top and in `docs/`. Nothing else is shown as a text. HTML and `.txt` files are in the list of files and open as source.
+- **Tickets** are found by themselves: each `ttmp/<date>/<folder>/index.md` of docmgr with a `Ticket:` in its front matter. They have the pages
+  `/tickets` and `/diary`, and need no collection. `/diary` shows the steps of the tickets' diaries. A diary elsewhere is a collection like any other.
+- **Source** is every file that git knows or does not ignore. Names in it have cards and links.
+- **Commits**, comments and notes.
+
+### 2. Say what a reader should begin with
+
+Write `.marginalia.yaml` at the top of the repository. This one is for a repository with a README, a diary of its own and much code of others:
+
+```yaml
+title: Sample OS
+lead: An operating system for one laptop.
+guide: README.md
+collections:
+  - name: Overview
+    home: true         # one by one on the first page
+    files: [README.md, HANDOFF.md, "docs/**/*.md"]   # in this order
+  - name: Work log     # "Diary" is the page of the tickets' diaries
+    about: One entry for each new ability.   # gives it a page
+    files: notes/diary/*.md
+source:
+  only: [kernel, tools]      # our own code: only its names have cards
+```
+
+Within a pattern the texts are ordered by path, so names like `01-start.md` or `2026-12-30-start.md` give the order. All keys are in
+`marginalia help configuration`. Do not rewrite or convert the texts of the repository for the page, unless the person wants that.
+
+### 3. Check it
+
+Call `marginalia config` again. The column `note` says where a collection is shown, and what is wrong with it:
+
+| setting | value | files | note |
+|---|---|---|---|
+| collection Work log | `notes/diary/*.md` | 301 | /work-log |
+| collection Book | `book/*.html` | 0 | only in the list of files, because it has no `about`; 23 other files fit, but only .md is shown as a text |
+| indexed code | files whose names have cards | 1327 | |
+| names clang | `**/*.c` | 361 | may not run, so names are searched in the text |
+
+- A collection with 0 files has a wrong pattern, or its files are not Markdown.
+- If `indexed code` is several thousand, much of it is probably not the project's own. Name its folders in `source.only`, or what to
+  leave out in `source.without`.
+- An unknown key is an error that names its line.
+
+Then read the titles in `marginalia texts`: are they in the order in which a newcomer should read them?
+
+### 4. Ask the person about exact names
+
+Without permission, names are found by searching the text, and some links are missing. For all of them, programs such as clang have to
+run. `marginalia names allow` shows which ones and for how many files, and changes nothing. Show that to the person. If they agree:
 
 ```bash
-marginalia config        # how many files does each pattern find?
+marginalia names allow --yes
+marginalia names check       # runs them, and says what each has found
 ```
 
-A collection with 0 files has a wrong pattern. An unknown key is an error that names its line. `indexed code` is the number of files whose
-names have cards. If it is several thousand, much of it is probably not the project's own: name its folders in `source.only`, or
-what to leave out in `source.without`.
+The first run takes about a minute for 400 C files, and the command says how far it is. The result is kept, so later commands and the server have it
+at once. A change of a header makes clang read all C files again. If a program fails, `names check` gives the reason; its files are then
+searched like the others.
 
-Do not add `--network` on your own. It has no password, and everybody in that network can then read the repository and write
-comments. The person decides that.
+### 5. Serve it
+
+The server runs as long as its command. Start it in a terminal that stays, for example in tmux, and give the person the address that it
+prints:
+
+```bash
+tmux new-session -d -s sample-page 'marginalia serve --port 8768'
+sleep 2; tmux capture-pane -p -t sample-page
+```
+
+- If the port is in use, it says so and ends. It is probably the page of another repository: leave that one alone and take another port.
+- After a change in `.marginalia.yaml`, start it again. Changed texts and source appear by themselves.
+- After a restart of the computer it has to be started again.
+- Do not add `--network` on your own. It has no password, and everybody in that network can then read the repository and write
+  comments. The person decides that.
+
+Commit `.marginalia.yaml`. The comments in `.marginalia/` are private, and git ignores them.
 
 ## The answering loop
 
@@ -67,15 +137,16 @@ comments. The person decides that.
 
 `marginalia comments wait` looks once a second and ends with the first comment that waits. While it runs, the page says "LLM reads
 comments", so people know that somebody will answer. Start it as a background task that wakes you when it ends. Do not call
-`pending` again and again instead: that costs you a turn each time, and the page does not show that you are there.
+`pending` again and again instead: that costs you a turn each time, and the page does not show that you are there. If you have no background
+tasks, call it in the foreground with a limit, `timeout 600 marginalia comments wait`, and again when the time is over.
 
 It prints this:
 
 ```
 === 2bfca5  boot/image.c:80-80
     78 | /* ---- page tables ---- */
-    79 | /* Not every processor knows pages of 1 GiB, so 2 MiB is the largest we use. */
->   80 | int map(struct region *r, u64 root, u64 v, u64 p, u64 bytes, u64 rights) {
+    79 | /* Pages of 2 MiB are the largest that we use. */
+>   80 | int map(struct region *r, u64 v, u64 p, u64 bytes) {
     81 |     while (bytes) {
 --- READER (Ann), 2026-12-29 14:12
 What does `map()` do if a part of the file is empty? It gets 0 bytes then.
@@ -100,8 +171,8 @@ marginalia names show map        # its comment, what it calls, every use
 marginalia names find map_       # names that contain this
 ```
 
-If the first one says "found by searching the text", callers can be missing. `marginalia names check` says why. `marginalia names allow` lets programs of
-this repository run: that is for the person to decide, so ask first. See `marginalia help name-sources`.
+If the first one says "found by searching the text", callers can be missing. `marginalia names check` says why. See step 4 above, and
+`marginalia help name-sources`.
 
 If the comment asks for a change and it is within your task, make the change first and then say what you did.
 
@@ -182,7 +253,7 @@ Addresses that you can give to a person, after `http://127.0.0.1:8767`:
 
 ## Output for programs
 
-`comments list`, `names find` and `config` print rows, and take `--format json`. The commands that print text for reading have rows,
+`comments list`, `names find`, `texts` and `config` print rows, and take `--format json`. The commands that print text for reading have rows,
 too:
 
 ```bash
@@ -212,6 +283,9 @@ is no other copy.
 | `there is nothing on standard input` | `reply` had no text | Give the text with `<<'END'` |
 | `wait` ends at once, again and again | A comment still waits | Answer all that it prints |
 | `map()` is no link | No file defines it, or it is new in a file that does not compile | `marginalia names find map` |
+| A text is missing on the page | It is in no collection, or not Markdown | `marginalia config`, `marginalia texts` |
+| `port … is in use` | Another program has it, perhaps the page of another repository | `--port` with another one |
+| A change of the settings does nothing | The server read them at its start | Start the server again |
 | No name in a file is a link | The file is not indexed: it is in `vendor`, or outside of `source.only` | `marginalia config` |
 | Names are found "by searching the text" | No permission, or a source has failed | `marginalia names check`, then `marginalia help name-sources` |
 | Links change shortly after the start | The sources have finished | Nothing |

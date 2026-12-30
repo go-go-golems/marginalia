@@ -67,7 +67,8 @@ cp dist/marginalia ~/.local/bin/ # or to another folder in your PATH
 
 ```bash
 cd some/git/repository
-marginalia names allow           # optional: exact links, see below
+marginalia texts                 # what a reader will find, in order
+marginalia names allow --yes     # optional: exact links, see below
 marginalia serve                 # http://127.0.0.1:8767
 ```
 
@@ -93,12 +94,16 @@ END
 
 The answer appears in the browser at once.
 
-`marginalia names allow` lets clang, the `go` command or what the settings name run in this repository. Before that, Marginalia starts no program of a
-repository except git. `marginalia names check` shows what they find.
+`marginalia names allow --yes` lets clang, the `go` command or what the settings name run in this repository. Without `--yes` it only shows
+them. Before that, Marginalia starts no program of a repository except git. `marginalia names check` shows what they find.
 
 ## With a coding agent
 
-Put this into the repository's `AGENTS.md` or `CLAUDE.md`:
+An agent can also set up a repository. Tell it:
+
+> Set up Marginalia for this repository and serve it: `marginalia help guidebook`.
+
+For the comments, put this into the repository's `AGENTS.md` or `CLAUDE.md`:
 
 ```markdown
 Readers comment on this repository with Marginalia. Run `marginalia help guidebook` once. Then keep
@@ -120,10 +125,11 @@ the whole loop, what to do with requests that change something, and how to write
 | `marginalia comments resolve ID` | marks one as resolved |
 | `marginalia doing "NOW" "NEXT"` | shows on the page what is being worked on |
 | `marginalia names find WORD`, `names show NAME` | look up a name, its callers and its uses |
-| `marginalia names allow`, `names check` | let the programs for names run, and see what they find |
-| `marginalia config` | shows the settings in force, and how many files each pattern finds |
+| `marginalia names allow`, `names check` | show and allow the programs for names, and see what they find |
+| `marginalia config` | shows the settings in force, what they find, and where the page shows it |
+| `marginalia texts` | lists the texts and tickets as a reader finds them |
 
-`list`, `find` and `config` print rows; `--format json` changes their form. `wait`, `pending` and `show` print text, and with
+`list`, `find`, `texts` and `config` print rows; `--format json` changes their form. `wait`, `pending` and `show` print text, and with
 `--with-glaze-output --format json` rows.
 
 ## Settings

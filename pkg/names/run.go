@@ -3,8 +3,10 @@ package names
 import (
 	"fmt"
 	"maps"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/bmatcuk/doublestar/v4"
@@ -38,15 +40,15 @@ func configure(c *config.Config) []configured {
 		switch n.Use {
 		case "clang":
 			at := c.Path(c.CompileCommands)
-			s.source, s.also, s.beside = clang.New(c.Root, at), "**/*.h", []string{at}
+			s.source, s.also, s.beside = clang.New(c.Root, at), "**/*.h", []string{at, command("clang")}
 		case "go":
-			s.source, s.also = golang.Go{}, "**/go.{mod,sum,work}"
+			s.source, s.also, s.beside = golang.Go{}, "**/go.{mod,sum,work}", []string{command("go")}
 		case "scip":
 			w := program(c.Root, n.Command)
-			s.source, s.also, s.beside = scip.Scip{Command: w}, "**/{package.json,tsconfig*.json,*.toml}", w[:1]
+			s.source, s.also, s.beside = scip.Scip{Command: w}, "**/{package.json,tsconfig*.json,*.toml}", []string{command(w[0])}
 		default:
 			w := program(c.Root, n.Command)
-			s.source, s.beside = lines.Lines{Command: w}, w[:1]
+			s.source, s.beside = lines.Lines{Command: w}, []string{command(w[0])}
 		}
 		out = append(out, s)
 	}
@@ -66,6 +68,7 @@ type reading struct {
 	facts  *source.Facts
 	err    error
 	files  int
+	done   atomic.Int64
 	took   time.Duration
 	ended  time.Time
 	number uint64
@@ -80,6 +83,10 @@ func (n *Names) facts(at string, all []string, stamp func(string) string) ([]tol
 		return out, key, busy
 	}
 	for i, s := range n.sources {
+		if n.only != "" && s.Use != n.only {
+			out = append(out, told{by: s.Use, facts: &source.Facts{}}) // its place counts
+			continue
+		}
 		files, k := []string{}, strings.Builder{}
 		for _, p := range all {
 			fits := s.has(p)
@@ -92,7 +99,7 @@ func (n *Names) facts(at string, all []string, stamp func(string) string) ([]tol
 			}
 		}
 		for _, p := range s.beside {
-			k.WriteString(repo.StampOf(p) + "\n")
+			k.WriteString(p + repo.StampOf(p) + "\n")
 		}
 		r := n.was[slot{at, i}]
 		if r == nil {
@@ -102,15 +109,18 @@ func (n *Names) facts(at string, all []string, stamp func(string) string) ([]tol
 		again := r.err != nil && time.Since(r.ended) > time.Minute // a library may be there now
 		if !r.busy && (r.key != k.String() || again) {
 			r.busy, r.key, r.files = true, k.String(), len(files)
+			r.done.Store(0)
 			stamps := map[string]string{}
 			for _, p := range all {
 				stamps[p] = stamp(p)
 			}
 			in := source.Input{Root: n.repo.Full("", at), Files: files, All: all,
 				Lines: func(p string) []string { return n.repo.Lines(p, at) },
-				Stamp: func(p string) string { return stamps[p] }}
+				Stamp: func(p string) string { return stamps[p] },
+				Did:   func() { r.done.Add(1) }}
 			n.running.Add(1)
-			go n.run(s, r, in, stamps)
+			k, keeps := n.keep(s, r, in, at)
+			go n.run(s, r, in, stamps, k, keeps)
 		}
 		busy = busy || r.busy
 		t := told{by: s.Use, facts: &source.Facts{}}
@@ -125,7 +135,7 @@ func (n *Names) facts(at string, all []string, stamp func(string) string) ([]tol
 	return out, key, busy
 }
 
-func (n *Names) run(s configured, r *reading, in source.Input, stamps map[string]string) {
+func (n *Names) run(s configured, r *reading, in source.Input, stamps map[string]string, k kept, keeps bool) {
 	defer n.running.Done()
 	select {
 	case n.turns <- struct{}{}:
@@ -134,21 +144,31 @@ func (n *Names) run(s configured, r *reading, in source.Input, stamps map[string
 		return
 	}
 	begun := time.Now()
-	f := &source.Facts{}
+	f, known := &source.Facts{}, false
 	var err error
-	if len(in.Files) > 0 {
+	if keeps && !n.anew {
+		if was, ok := k.read(); ok {
+			f, known = was, true
+		}
+	}
+	if !known && len(in.Files) > 0 {
 		f, err = s.source.Read(n.ctx, in)
 	}
 	if n.ctx.Err() != nil {
 		return
 	}
-	if err != nil {
-		log.Warn().Err(err).Str("source", s.Use).Str("files", s.NameSource.Files).Msg("names are searched in the text instead")
+	if keeps && !known && err == nil && len(in.Files) > 0 {
+		if err := k.write(f); err != nil {
+			log.Warn().Err(err).Msg("the names have to be found again after the next start")
+		}
 	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if !r.same(f, err, stamps) {
 		r.number = n.version.Add(1)
+		if err != nil && !n.quiet {
+			log.Warn().Err(err).Str("source", s.Use).Str("files", s.NameSource.Files).Msg("names are searched in the text instead")
+		}
 	}
 	r.busy, r.facts, r.err, r.stamps, r.took = false, f, err, stamps, time.Since(begun)
 	r.ended = time.Now()
@@ -178,6 +198,38 @@ type Report struct {
 	Wrong             []string // places where the name does not stand
 }
 
+// Progress is a source at work: how many of its files are done.
+type Progress struct {
+	config.NameSource
+	Done, Count int
+}
+
+// Progress gives the sources that are still reading.
+func (n *Names) Progress(at string) []Progress {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	out := []Progress{}
+	for i, s := range n.sources {
+		if r := n.was[slot{at, i}]; r != nil && r.busy {
+			out = append(out, Progress{s.NameSource, int(r.done.Load()), r.files})
+		}
+	}
+	return out
+}
+
+// Counts says how many files each source has to read. It starts nothing.
+func (n *Names) Counts(at string) []int {
+	out := make([]int, len(n.sources))
+	for _, p := range n.repo.Files(at) {
+		for i, s := range n.sources {
+			if s.has(p) && n.config.Indexed(p) {
+				out[i]++
+			}
+		}
+	}
+	return out
+}
+
 // Reports says what each source has read, after Complete.
 func (n *Names) Reports(at string) []Report {
 	n.mu.Lock()
@@ -195,6 +247,12 @@ func (n *Names) Reports(at string) []Report {
 		out = append(out, p)
 	}
 	return out
+}
+
+// command gives the place of a program, which can be replaced by a newer one.
+func command(name string) string {
+	p, _ := exec.LookPath(name)
+	return p
 }
 
 // program makes the place of a program absolute if it is in the repository. A copy of an

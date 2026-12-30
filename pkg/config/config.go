@@ -3,6 +3,7 @@ package config
 
 import (
 	"bytes"
+	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
@@ -23,8 +24,8 @@ type Collection struct {
 	Name string `yaml:"name" json:"name"`
 	// One of them, for a tab: "Lab" gives "Lab 2" for 02-physical-memory.md.
 	One string `yaml:"one" json:"one"`
-	// Which files, as a pattern: handbook/[0-9][0-9]-*.md
-	Files string `yaml:"files" json:"files"`
+	// Which files: handbook/[0-9][0-9]-*.md, or a list, whose order the texts then have.
+	Files Patterns `yaml:"files" json:"files"`
 	// A sentence for the top of the collection's page.
 	About string `yaml:"about" json:"about"`
 	// Texts of this collection are for one facet only.
@@ -33,13 +34,76 @@ type Collection struct {
 	Milestone string `yaml:"milestone" json:"milestone"`
 	// The first page shows these texts one by one.
 	Home bool `yaml:"home" json:"home"`
+	// Its page, also if nothing leads there: see Page.
+	Address string `yaml:"-" json:"address"`
+}
+
+// Page is where the first page or the bar leads to for this collection, or "" if its
+// texts are only in the list of files.
+func (c Collection) Page() string {
+	if c.Home || c.About != "" {
+		return c.Address
+	}
+	return ""
+}
+
+// taken are the beginnings of other addresses. A name like that goes below /texts/.
+var taken = strings.Fields("src doc name ticket commit tickets diary commits comments notes api assets picture texts")
+
+var (
+	unword = regexp.MustCompile(`\W+$`) // the page makes its addresses with the same rule
+	odd    = regexp.MustCompile(`[^\w\s-]`)
+	spaces = regexp.MustCompile(`\s+`)
+)
+
+func (c Collection) address() string {
+	s := spaces.ReplaceAllString(strings.TrimSpace(odd.ReplaceAllString(strings.ToLower(c.Name), "")), "-")
+	switch {
+	case c.Home:
+		return "/"
+	case slices.Contains(taken, s):
+		return "/texts/" + s
+	}
+	return "/" + s
 }
 
 // Has says whether a file belongs to the collection.
-func (c Collection) Has(path string) bool {
-	ok, _ := doublestar.Match(c.Files, path)
-	return ok
+func (c Collection) Has(path string) bool { return c.Files.Place(path) >= 0 }
+
+// Patterns are one or more patterns for files. One alone needs no list.
+type Patterns []string
+
+func (p *Patterns) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind == yaml.SequenceNode {
+		return n.Decode((*[]string)(p))
+	}
+	one := ""
+	err := n.Decode(&one)
+	*p = Patterns{one}
+	return err
 }
+
+func (p Patterns) String() string { return strings.Join(p, ", ") }
+
+// MarshalJSON gives the page a text to show.
+func (p Patterns) MarshalJSON() ([]byte, error) { return json.Marshal(p.String()) }
+
+// Place is that of the first pattern that fits a file, or -1.
+func (p Patterns) Place(path string) int {
+	return slices.IndexFunc(p, func(one string) bool {
+		ok, _ := doublestar.Match(one, path)
+		return ok
+	})
+}
+
+func (p Patterns) valid() bool {
+	return len(p) > 0 && !slices.ContainsFunc(p, func(one string) bool {
+		return one == "" || !doublestar.ValidatePattern(one)
+	})
+}
+
+// IsText says whether a file is shown as a text. Every other file is source.
+func IsText(path string) bool { return strings.HasSuffix(path, ".md") }
 
 // A Facet is a kind of reader for whom a part of a text is.
 type Facet struct {
@@ -173,7 +237,10 @@ func Load(root string) (*Config, error) {
 		}
 	}
 	if len(c.Collections) == 0 {
-		c.Collections = []Collection{{Name: "Documents", Files: "{*.md,docs/**/*.md,doc/**/*.md}"}}
+		c.Collections = []Collection{{Name: "Documents", Files: Patterns{"*.md", "docs/**/*.md", "doc/**/*.md"}}}
+	}
+	for i := range c.Collections {
+		c.Collections[i].Address = c.Collections[i].address()
 	}
 	if c.Facets == nil {
 		c.Facets = []Facet{}
@@ -201,7 +268,7 @@ func (c *Config) check() error {
 	}
 	milestone := ""
 	for _, k := range c.Collections {
-		if k.Name == "" || !doublestar.ValidatePattern(k.Files) || k.Files == "" {
+		if k.Name == "" || !k.Files.valid() {
 			return errors.Errorf("%s: the collection %q needs a name and a pattern", Name, k.Name)
 		}
 		if !facets[k.Facet] {
@@ -212,6 +279,9 @@ func (c *Config) check() error {
 				return errors.Errorf("%s: only one collection can have milestones", Name)
 			}
 			milestone = k.Milestone
+			if w := unword.ReplaceAllString(milestone, ""); w == "" || slices.Contains(taken, w) {
+				return errors.Errorf("%s: %q cannot begin the tags: /%s/ is another page", Name, milestone, w)
+			}
 		}
 	}
 	for _, p := range slices.Concat(c.Source.Only, c.Source.Without) {

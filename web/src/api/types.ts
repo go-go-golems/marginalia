@@ -8,6 +8,7 @@ export interface Collection {
   facet: string;
   milestone: string; // "lab-": its second text belongs to the tag lab-02
   home: boolean;
+  address: string;
 }
 export interface Entry {
   url: string;

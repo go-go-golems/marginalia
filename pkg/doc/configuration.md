@@ -21,43 +21,75 @@ keys are optional, and an unknown key is an error.
 title: Glimmung OS              # default: the name of the folder
 lead: Each lab adds one ability to an operating system.
 guide: handbook/README.md       # a link below the lead
-data: .marginalia               # the folder with comments.db; git ignores it
+data: .marginalia               # here is comments.db; git ignores it
 collections:                    # texts for a reader, in this order
   - name: Labs
-    one: Lab                    # the tab says "Lab 2" for 02-physical-memory.md
-    files: handbook/[0-9][0-9]-*.md
+    one: Lab                    # a tab says "Lab 2" for 02-memory.md
+    files: handbook/[0-9][0-9]-*.md   # Markdown only
     milestone: lab-             # text 02 belongs to the tag lab-02
     home: true                  # shown one by one on the first page
+  - name: Reports
+    files: [reports/overview.md, "reports/*.md"]   # in this order
+    about: What was measured.   # gives it a page, /reports
   - name: Labs on Arm
     files: handbook/aarch64/**/*.md
     facet: arm                  # hidden when the switch shows only x86
 source:
   first: [boot, nucleus]        # folders that come first in the list
-  apart: [reader]               # a text means their names only if it mentions the folder
-  only: [boot, nucleus]         # names come only from this code; default: from all
+  apart: [reader]               # tools, not what the texts are about
+  only: [boot, nucleus]         # names come only from this code
   without: ["**/vendor"]        # and never from here
 facets:
   - {id: x86, label: x86}
   - {id: arm, label: Arm}
-earlier:                        # a second repository, shown only on this computer
+earlier:                        # a second one, only on this computer
   name: devloop
   path: ~/code/devloop
 glossary: docs/glossary.yaml    # words with a link to a manual
 compile_commands: out/compile_commands.json
-names:                          # who tells what a name means: marginalia help name-sources
+names:                          # see: marginalia help name-sources
   - {files: "**/*.go", use: go}
 ```
 
-A collection with `about` has a page of its own and an entry in the bar. The others are only in the list of files.
+Every key is read once, when `marginalia serve` starts: start it again after a change.
 
-In patterns, `*` stays within a folder and `**` does not. If a file fits several collections, the first one has it.
+## Collections
+
+A **collection** is a set of texts, and a text is a Markdown file (`.md`). Other files that fit the pattern are not shown as texts;
+`marginalia config` counts them. Where a collection appears depends on two keys:
+
+| Set | Where its texts are |
+|---|---|
+| `home: true` | one by one on the first page, with the first sentences of each |
+| `about: …` | on a page of its own, in the bar and on the first page |
+| neither | only in the list of files |
+
+- `files` is one pattern or a list. `*` stays within a folder and `**` does not. The texts are in the order of the list, and by path within one
+  pattern. If a file fits several collections, the first one has it.
+- `one` names a single text in its tab: with `one: Lab`, the tab of `02-physical-memory.md` says "Lab 2". Up to three digits at the
+  beginning of the name are the number, so a date is none.
+- The address comes from the name: "Work log" is `/work-log`. If that is the address of something else, it is below `/texts/`.
+
+**Tickets** of docmgr need no collection. Each `ttmp/<date>/<folder>/index.md` with a `Ticket:` in its front matter is one. The page has
+them in `/tickets`, and the steps of their diaries in `/diary`. So call a diary of your own something else than "Diary".
+
+`marginalia texts` lists all of it in the reader's order.
+
+## Folders of the source
+
+`first` are the folders that come first in the list of files. `apart` are folders such as tools, which the texts are not about: a text
+means a name from there only if it mentions the folder.
+
+## Facets
 
 A line `<!-- arm -->` in a text begins a part for the facet `arm`. It ends at the next such line, or at
 `<!-- both -->`.
+
+## Indexed code
 
 `only` and `without` say which code is **indexed**: whose names have cards and links. All other files are still listed, open and take comments. A
 pattern that fits a folder stands for everything in it, and `without` wins over `only`. Texts in `without` do not appear under "Explained in".
 Without a setting, `without` is `["**/vendor", "**/third_party", "**/node_modules"]`; an empty list turns that off. In a large repository, index
 your own code only: the first page then comes sooner, and less memory is needed.
 
-`marginalia config` shows what is in force and how many files each pattern finds.
+`marginalia config` shows what is in force, how many files each pattern finds, and where the page shows them.

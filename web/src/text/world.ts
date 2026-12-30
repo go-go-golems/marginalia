@@ -9,7 +9,6 @@ import type {
   Text,
   TextList,
 } from '../api/types.ts';
-import { slug } from './html.ts';
 
 // Files finds a file by the end of its path without looking at all of them.
 export class Files {
@@ -43,13 +42,6 @@ export const milestoneName = (w: World, tag: string) => {
   return /^\d+$/.test(n) ? `${milestoneWord(w.config.milestone)} ${+n}` : tag;
 };
 
-// addresses that are not a text's
-const PAGES = new Set(
-  'src doc name ticket commit tickets diary commits comments notes api assets picture'.split(
-    ' ',
-  ),
-);
-
 export interface World {
   config: Config;
   files: Files;
@@ -61,11 +53,7 @@ export interface World {
   words: Map<string, string>; // each spelling in the glossary -> its entry
 }
 
-export const listURL = (c: Collection) => {
-  if (c.home) return '/';
-  const s = slug(c.name);
-  return (PAGES.has(s) ? '/texts/' : '/') + s;
-};
+export const listURL = (c: Collection) => c.address;
 
 export function makeWorld(
   config: Config,
@@ -87,7 +75,7 @@ export function makeWorld(
     const first = milestoneWord(c.milestone);
     for (const t of c.texts) {
       w.texts.set(t.path, { of: c, text: t });
-      if (!first || PAGES.has(first)) continue;
+      if (!first) continue;
       const url = `/${first}/${encodeURIComponent(t.slug)}`;
       w.urls.set(t.path, url);
       w.paths.set(url, t.path);

@@ -22,6 +22,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/go-go-golems/marginalia/pkg/comments"
@@ -65,16 +66,20 @@ func New(ctx context.Context, c *config.Config, r *repo.Repo, s *comments.Store,
 	return v, nil
 }
 
-// Run serves until the context ends.
-func (s *Server) Run(ctx context.Context, port int) error {
+// Run serves until the context ends. It calls ready when the page can be opened.
+func (s *Server) Run(ctx context.Context, port int, ready func()) error {
 	host := "127.0.0.1"
 	if len(s.network) > 0 {
 		host = "0.0.0.0"
 	}
 	l, err := (&net.ListenConfig{}).Listen(ctx, "tcp4", fmt.Sprintf("%s:%d", host, port))
+	if errors.Is(err, syscall.EADDRINUSE) {
+		return errors.Errorf("port %d is in use, perhaps by the page of another repository: choose one with --port", port)
+	}
 	if err != nil {
 		return err
 	}
+	ready()
 	g, ctx := errgroup.WithContext(ctx)
 	h := &http.Server{
 		Handler:           s.Handler(),

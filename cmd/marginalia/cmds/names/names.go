@@ -34,7 +34,9 @@ func index(v *values.Values) (*names.Names, error) {
 	if err != nil {
 		return nil, err
 	}
-	return names.New(c, r), nil
+	n := names.New(c, r)
+	n.Quiet()
+	return n, nil
 }
 
 // ---- find
@@ -63,7 +65,7 @@ func (c *find) RunIntoGlazeProcessor(ctx context.Context, v *values.Values, gp m
 		return err
 	}
 	defer n.Close()
-	if _, err := n.Complete(ctx, ""); err != nil {
+	if _, err := watch(ctx, n); err != nil {
 		return err
 	}
 	for _, b := range n.Find(s.Word) {
@@ -100,7 +102,7 @@ func (c *show) RunIntoWriter(ctx context.Context, v *values.Values, w io.Writer)
 		return err
 	}
 	defer n.Close()
-	x, err := n.Complete(ctx, "")
+	x, err := watch(ctx, n)
 	if err != nil {
 		return err
 	}
