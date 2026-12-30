@@ -1,0 +1,75 @@
+Twelve points, highest risk first. **Known** means I am relying on Go/filesystem/clang behavior; **check** means it depends on the current implementation or an ambiguous phrase in the design.
+
+1. **[Check — ambiguity, but correctness-critical] Mentions must cache candidate words, not already-recognized names.**
+   Quote: “A second search, through the texts, finds which text **mentions** a name or a file”; table: “mentions | the names and file names in the text, with their lines | put into two maps”.
+   If “the names” means names already present in the global index, an unchanged text will not gain a mention when a definition or file is added elsewhere. Example: a diary already says `newFunc`; `newFunc` is then defined in a new file; the diary is not edited; the cache still says no mention.
+   Fix: cache every identifier/word token and every filename-like token independently of the global dictionaries; filter and join against the current dictionaries when building the two maps. Test adding/removing a definition and adding/removing a file without touching the text.
+
+2. **[Known — contradiction as written] One `Config.Indexed(path)` cannot also implement “only `without`” for texts.**
+   Quote: “The rule is one function, `Config.Indexed(path)`, and is asked in three places”; and “`Project.find`, for texts, but only `without`”.
+   With `only: [book/kern/devloop]`, a text outside that folder would fail `Indexed` and be dropped from mention search, contrary to the stated rule. A hidden second mode or parameter also means it is not one function.
+   Fix: define two compiled predicates over the same patterns: `CodeIndexed(path)` using `only` + `without`, and `Without(path)` using only `without`. `Project.find` uses `Without`. Also specify whether these methods receive repo-relative file paths, directories, or both.
+
+3. **[Known Go] `PerFile.All` needs a concurrency contract; a comment does not make shared results immutable.**
+   Quote: “The results are shared by all later calls, so nobody may change them.”
+   Two HTTP requests calling `All` with overlapping paths will race on the cache map unless synchronized. A caller or `find` callback can also mutate a slice/map stored in `V`; `find` may close over mutable state and is called from multiple goroutines.
+   Fix: make `All` safe for concurrent use, with a mutex or per-path singleflight; return values that are deeply immutable or defensively copied. Document that `find` must be pure/thread-safe, and add a race-detector test with concurrent overlapping `All` calls.
+
+4. **[Known Go API hazard] “Forgets files that are not in the list” breaks reuse if callers pass subsets.**
+   Quote: “It reads only those that have changed, some at the same time, and forgets files that are not in the list.”
+   If one request calls `All(r, []string{oneFile}, find)`, it evicts every other cached file. Concurrent callers then evict each other and reduce the cache to the smallest simultaneous request.
+   Fix: separate lookup from pruning. Keep entries until an explicit `Prune(paths)` or prune against the complete repository file set, not each `All` argument list. State whether the three call sites always pass the full set; if so, enforce or document that.
+
+5. **[Known filesystem caveat] `mtime + size` can miss a change and leave stale results indefinitely.**
+   Quote: “A file counts as changed when its stamp (time of the last change, and size) is another one.”
+   A same-size write within the filesystem timestamp granularity, an editor restoring `mtime`, or some atomic-replace patterns can leave the stamp unchanged. The cache then never rereads the file.
+   Fix: include `ctime` and file identity where available, use the highest-resolution timestamp the platform gives, and consider a content hash when the stamp is equal to the cached one. Document filesystem assumptions and add a test with same size and deliberately equal `mtime`.
+
+6. **[Known Go/OS behavior] The stat-before-read trick does not make the current response correct, and read errors are undefined.**
+   Quote: “The stamp is taken **before** the file is read. If the file changes in between, the newer text is kept with the older stamp.”
+   A writer truncating or rewriting during `ReadFile` can produce partial or mixed content for that request. The next request may repair the cache, but the current page was wrong. If the file is deleted or unreadable, `All` has no error return; caching a zero `V` would poison the cache.
+   Fix: open the file, stat, read, stat again and retry if the stamp changed; or otherwise verify stability. Make `All` return an error or explicitly skip failed entries; never cache a failed or incomplete read.
+
+7. **[Known clang behavior; check integration] Clang facts are not per-file independent, and background reindexing can mix generations.**
+   Quote: “With the parts above, the index is always joined from scratch from parts that depend on one file each, so there is no such rule”; and “Clang does not parse a library then. It still reads the library’s headers when our file includes them”.
+   Changing a macro or type in an excluded header can change what clang reports for an unchanged `.c` file. If the page is served while clang is still rereading, the new pattern-based parts can be joined with old clang facts. Also, “ignores every place in a file that it does not have” must mean filtering both definitions and uses, including macro expansion locations in excluded headers.
+   Fix: do not describe clang facts as single-file parts. Give clang facts an explicit generation and serve a consistent snapshot, or clearly define and test the stale-while-reindexing behavior. Filter all clang locations by file and add a header-only-change/macro test.
+
+8. **[Check existing matcher; semantics missing] Folder-pattern matching needs exact segment rules.**
+   Quote: “A pattern that fits a folder stands for everything in it. So `vendor` means the folder at the top, and `**/vendor` one at any depth.”
+   A naive prefix match makes `vendor` match `vendor2`. A `**/vendor` implementation that requires a slash may miss root-level `vendor`, defeating the default. Leading `./`, Windows separators, case, and whether a pattern matches a file or only a folder are unspecified.
+   Fix: normalize to repo-relative slash paths, compile patterns once, and define `*`, `**`, and folder-prefix matching with segment boundaries. Test root and nested `vendor`, `vendor2`, `./vendor`, and files versus directories. Also note: a misspelt `without` pattern exposes more code; only a misspelt `only` hides everything.
+
+9. **[Known test flaw] The byte-for-byte dump comparison does not compare equivalent states, and Go map order makes it nondeterministic unless sorted.**
+   Quote: “`TestDump` writes a complete index to a file: every link of every file and everything about every name”; “**Both files have to be the same**, byte for byte.”
+   The complete copy still contains excluded files, possibly with entries and no links; the deleted copy lacks them, so the dumps differ even when both are correct. Text mentions also differ for texts inside an `only`-excluded folder that is not matched by `without`. Deleting headers/imports makes clang or Go analysis fail in the deleted copy while the complete copy still reads them. Go map iteration order is randomized, so serialization must sort names/files/links.
+   Fix: compare a normalized indexed-file/name subset, not all files. Separate the name-index comparison from the mentions comparison. For clang/Go, use self-contained fixtures or disable language analyzers in the deletion comparison. Sort all map-derived output.
+
+10. **[Not decided] “Code file” classification is missing from `Config.Indexed(path)`.**
+    Quote: “A code file is **indexed** if `only` is empty or fits, and `without` does not fit.”
+    `Indexed` receives only a path, not a file kind. A README under `only` may enter the names index, or a code file may be classified inconsistently between `Names` and `Project.find`.
+    Fix: specify the existing code-file discovery/extensions and pass kind where needed. `only` governs names/code; `without` governs both code and texts; the `indexed code` row counts only code files.
+
+11. **[Known Go/YAML pitfall] “Omitted” and “explicit empty list” must be distinguished during config decoding.**
+    Quote: “Without a setting, `without` is `[...]`. … A list replaces the default, and an empty list turns it off, as with `names`.”
+    With a plain `[]string` field and a post-decode “if len == 0 apply default” rule, `without: []` silently restores the default. With defaults applied before decoding, omitted fields must remain untouched while explicit `[]` becomes empty. This needs an explicit decoding contract.
+    Fix: apply defaults before YAML decoding or use pointers/custom unmarshalling, and test absent, `[]`, and non-empty lists for both `only` and `without`.
+
+12. **[Not decided] Cache ownership for tags and `earlier:` must be explicit.**
+    Quote: “An index for a tag, an earlier state of the files, never changes. Its parts are not kept.”
+    If `PerFile` is keyed only by path and shared across the working tree and a tag/earlier snapshot, a tag index can read working-tree parts when stamps coincide, or vice versa. “Parts are not kept” is an implementation instruction, not an API guarantee.
+    Fix: make `PerFile` owned by one repository/revision; never share it by path across revisions. Either build a fresh cache for tag indices or key it by repository identity plus revision.
+
+### Where I had to guess what is meant
+- Whether “the names and file names in the text” means raw candidate tokens or already-matched global names. I assumed raw tokens are required for correctness.
+- What `TestDump` actually includes under “every link of every file”, especially whether non-indexed files appear and whether output is sorted.
+- How clang facts are combined with the kept pattern definitions, and what users see while clang is reindexing in the background.
+- Whether `PerFile` is one global cache, per `Repo`, or per request, and how tag/`earlier:` indices obtain their files and stamps.
+- Whether `Config.Indexed` is called on individual files, directories, or both, and what counts as a “code file” versus a text.
+
+<summary>
+This turn: Reviewed the MARG-INDEX-SCOPE design and listed 12 risks with concrete failure cases and fixes.
+Session so far: Single review response; no code changes.
+Issues: Unclear mention-cache semantics, one-predicate contradiction, concurrency/eviction, weak file stamps, stat/read races, clang mixing, pattern ambiguity, invalid dump comparison, and config edge cases.
+Next steps: Implementer should resolve these points and add targeted tests before coding the cache and pattern predicates.
+</summary>

@@ -33,8 +33,10 @@ type Names struct {
 	mu   sync.Mutex
 	was  map[slot]*reading
 	kept map[string]index // by tag
-	news chan struct{}    // closed when a source has finished
-	old  old
+	// of the files as they are now
+	texts repo.PerFile[text]
+	news  chan struct{} // closed when a source has finished
+	old   old
 }
 
 type index struct {
@@ -93,6 +95,22 @@ func (n *Names) Complete(ctx context.Context, at string) (*Index, error) {
 	}
 }
 
+// known says whether something can tell the names of such a file.
+func (n *Names) known(p string) bool {
+	return Code(p) || slices.ContainsFunc(n.sources, func(s configured) bool { return s.has(p) })
+}
+
+// Paths gives the files that are indexed.
+func (n *Names) Paths(at string) []string {
+	out := []string{}
+	for _, p := range n.repo.Files(at) {
+		if n.known(p) && n.config.Indexed(p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 func (n *Names) now(at string) (*Index, bool) {
 	all := n.repo.Files(at)
 	stamps := make(map[string]string, len(all))
@@ -103,17 +121,24 @@ func (n *Names) now(at string) (*Index, bool) {
 		return stamps[p]
 	}
 	facts, key, busy := n.facts(at, all, stamp)
-	paths := []string{}
-	for _, p := range all {
-		if Code(p) || slices.ContainsFunc(n.sources, func(s configured) bool { return s.has(p) }) {
-			paths = append(paths, p)
-			key += p + stamp(p)
-		}
+	paths := n.Paths(at)
+	stamped := strings.Builder{}
+	for _, p := range paths {
+		stamped.WriteString(p + stamp(p))
 	}
+	key += stamped.String()
 	if k := n.kept[at]; k.x != nil && k.key == key {
 		return k.x, busy
 	}
-	x := newIndex(paths, n.config.Source.Apart, func(p string) []string { return n.repo.Lines(p, at) }, facts)
+	var texts []text
+	if at == "" {
+		texts = n.texts.All(n.repo, paths, scan)
+	} else { // it is made only once
+		for _, p := range paths {
+			texts = append(texts, scan(p, n.repo.Read(p, at)))
+		}
+	}
+	x := newIndex(paths, n.config.Source.Apart, texts, facts)
 	n.kept[at] = index{key, x}
 	return x, busy
 }

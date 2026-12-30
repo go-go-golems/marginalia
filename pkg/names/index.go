@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/go-go-golems/marginalia/pkg/names/source"
+	"github.com/go-go-golems/marginalia/pkg/repo"
+	"golang.org/x/sync/errgroup"
 )
 
 // ---- all names of one state of the files
@@ -78,12 +80,25 @@ type Index struct {
 	sources []string
 }
 
-func newIndex(paths, apart []string, read func(string) []string, all []told) *Index {
+// text is what the names need of one file, and what depends on this file alone.
+type text struct {
+	lines []string
+	found []found
+}
+
+func scan(p, all string) text {
+	lines := repo.Split(all)
+	return text{lines, byPattern(p, lines)}
+}
+
+// newIndex joins what is known about files. texts belong to paths. It changes neither
+// them nor the facts, because the next index is made of them, too.
+func newIndex(paths, apart []string, texts []text, all []told) *Index {
 	x := &Index{apart: apart, names: map[string]*name{}, by: map[string][]*name{},
 		links: map[string]map[int][]link{}, uses: map[*name][]place{}, bodies: map[string][]*name{},
 		lines: map[string][]string{}, read: map[string]int{}, wrong: map[int][]string{}, unknown: map[int]int{}}
-	for _, p := range paths {
-		x.lines[p] = read(p)
+	for i, p := range paths {
+		x.lines[p] = texts[i].lines
 		x.links[p] = map[int][]link{}
 	}
 	for i, t := range all { // the first one that has read a file is believed
@@ -98,8 +113,8 @@ func newIndex(paths, apart []string, read func(string) []string, all []told) *In
 	for i, t := range all {
 		ids[i] = x.define(i, t)
 	}
-	for _, p := range paths {
-		x.fromPatterns(p)
+	for i, p := range paths {
+		x.fromPatterns(p, texts[i].found)
 	}
 	for i, t := range all {
 		x.use(i, t, ids[i])
@@ -110,12 +125,20 @@ func newIndex(paths, apart []string, read func(string) []string, all []told) *In
 			members[n.name] = append(members[n.name], n)
 		}
 	}
+	var g errgroup.Group // each file writes only its own links, and only reads the rest
+	g.SetLimit(repo.AtOnce)
 	for _, p := range paths {
-		x.fromWords(p, members)
+		g.Go(func() error {
+			x.fromWords(p, members)
+			for _, row := range x.links[p] {
+				sort.Slice(row, func(i, j int) bool { return row[i].col < row[j].col })
+			}
+			return nil
+		})
 	}
+	_ = g.Wait() // nothing in it fails
 	for p, rows := range x.links {
 		for line, row := range rows {
-			sort.Slice(row, func(i, j int) bool { return row[i].col < row[j].col })
 			for _, l := range row {
 				if l.how != "here" {
 					x.uses[l.n] = append(x.uses[l.n], place{p, line, l.how})
@@ -261,8 +284,8 @@ func (x *Index) use(i int, t told, ids map[string][]*name) {
 	}
 }
 
-func (x *Index) fromPatterns(p string) {
-	all, how := byPattern(p, x.lines[p]), "text"
+func (x *Index) fromPatterns(p string, all []found) {
+	how := "text"
 	by, read := x.read[p]
 	if read {
 		how = x.sources[by]
@@ -295,13 +318,18 @@ func (x *Index) fromPatterns(p string) {
 	}
 }
 
-// common counts the folders that two paths share, and the file if it is the same.
+// common gives the length of the folders that two paths share, with the file if it is
+// the same.
 func common(a, b string) int {
-	x, y, n := strings.Split(a, "/"), strings.Split(b, "/"), 0
-	for n < len(x) && n < len(y) && x[n] == y[n] {
-		n++
+	n := 0
+	for i := 0; ; i++ {
+		if (i == len(a) || a[i] == '/') && (i == len(b) || b[i] == '/') {
+			n = i
+		}
+		if i == len(a) || i == len(b) || a[i] != b[i] {
+			return n
+		}
 	}
-	return len(strings.Join(x[:n], "/"))
 }
 
 // near gives, of several names, the one whose file is nearest to this one.
@@ -331,6 +359,40 @@ func ofKind(ns []*name, kinds ...string) []*name {
 	return only(ns, func(n *name) bool { return slices.Contains(kinds, n.kind) })
 }
 
+// A question is all that decides, in one file, which name a word means.
+type question struct {
+	word   string
+	dot    bool   // behind a dot, in Go
+	folder string // and what stands before it
+	kinds  string // "", "type", or "macro or type"
+}
+
+// means gives the definition that a word in this file means, or nil.
+func (x *Index) means(p string, q question) *name {
+	c := is(p, inC)
+	ns := only(x.by[q.word], func(n *name) bool {
+		switch {
+		case is(n.path, inC) != c:
+			return false
+		case c:
+			return true
+		case q.dot: // repo.New: the folder has the package's name
+			return path.Ext(n.path) == ".go" && path.Base(path.Dir(n.path)) == q.folder
+		}
+		return path.Dir(n.path) == path.Dir(p) // a script's names are its own, or its neighbour's
+	})
+	switch q.kinds {
+	case "type":
+		ns = ofKind(ns, "type")
+	case "macro or type":
+		ns = ofKind(ns, "macro", "type")
+	}
+	if len(ns) == 0 {
+		return nil
+	}
+	return near(ns, p)
+}
+
 // fromWords finds the places that no source has told.
 func (x *Index) fromWords(p string, members map[string][]*name) {
 	c, rows := is(p, inC), x.links[p]
@@ -339,6 +401,7 @@ func (x *Index) fromWords(p string, members map[string][]*name) {
 		return
 	}
 	golang := path.Ext(p) == ".go"
+	answers := map[question]*name{} // a file asks the same again and again
 	for _, w := range words(p, strings.Join(x.lines[p], "\n")) {
 		if x.by[w.text] == nil && members[w.text] == nil {
 			continue
@@ -346,34 +409,34 @@ func (x *Index) fromWords(p string, members map[string][]*name) {
 		if slices.ContainsFunc(rows[w.line], func(l link) bool { return l.col == w.col }) {
 			continue
 		}
-		ns := only(x.by[w.text], func(n *name) bool {
-			switch {
-			case is(n.path, inC) != c:
-				return false
-			case c:
-				return true
-			case golang && w.b1 == ".": // repo.New: the folder has the package's name
-				return path.Ext(n.path) == ".go" && path.Base(path.Dir(n.path)) == w.b2
-			}
-			return path.Dir(n.path) == path.Dir(p) // a script's names are its own, or its neighbour's
-		})
+		q := question{word: w.text}
+		var n *name
 		switch {
 		case c && (w.b1 == "struct" || w.b1 == "union" || w.b1 == "enum"):
-			ns = ofKind(ns, "type")
+			q.kinds = "type"
 		case c && w.b1 == ".":
-			ns = nil
-			if strings.Contains("{,(", w.b2) && len(members[w.text]) == 1 {
-				ns = members[w.text]
+			if !strings.Contains("{,(", w.b2) || len(members[w.text]) != 1 {
+				continue
 			}
-		case told: // only the names of macros and types are missing
-			if !strings.HasPrefix(strings.TrimSpace(x.lines[p][w.line-1]), "#") {
-				ns = ofKind(ns, "macro", "type")
+			n = members[w.text][0]
+		case w.b1 == "." && golang:
+			q.dot, q.folder = true, w.b2
+		case w.b1 == "." && !c:
+			continue
+		case told && !strings.HasPrefix(strings.TrimSpace(x.lines[p][w.line-1]), "#"):
+			q.kinds = "macro or type" // only their names are missing
+		}
+		if n == nil {
+			known := false
+			if n, known = answers[q]; !known {
+				n = x.means(p, q)
+				answers[q] = n
 			}
 		}
-		if (w.b1 == "." && !c && !golang) || len(ns) == 0 {
+		if n == nil {
 			continue
 		}
-		n, how := near(ns, p), "use"
+		how := "use"
 		switch {
 		case n.path == p && n.line == w.line && n.name == w.text:
 			how = "here"

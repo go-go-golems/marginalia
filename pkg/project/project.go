@@ -20,7 +20,9 @@ type Project struct {
 	repo     *repo.Repo
 	work     repo.OnChange[Work]
 	mentions repo.OnChange[mentions]
-	titles   repo.OnChange[map[string]string]
+	outlines repo.OnChange[map[string]outline]
+	said     repo.PerFile[said]
+	outline  repo.PerFile[outline]
 }
 
 func New(c *config.Config, r *repo.Repo) *Project { return &Project{config: c, repo: r} }
@@ -88,10 +90,9 @@ func (p *Project) collections() []Collection {
 		if i < 0 || !strings.HasSuffix(f, ".md") {
 			continue
 		}
-		text, name := p.repo.Read(f, ""), strings.TrimSuffix(path.Base(f), ".md")
-		t := Text{Slug: name, Path: f, About: firstParagraph(text), Date: readFront(text).values["created"],
-			Tag: p.Tag(f), Words: len(strings.Fields(text))}
-		t.Title = first(heading(text), readFront(text).values["title"], name)
+		o, name := p.outlined()[f], strings.TrimSuffix(path.Base(f), ".md")
+		t := Text{Slug: name, Path: f, About: o.about, Date: o.front.values["created"], Tag: p.Tag(f), Words: o.words}
+		t.Title = first(o.heading, o.front.values["title"], name)
 		if one := out[i].One; one != "" { // "Lab 2: Memory" is "Memory" in the list of labs
 			t.Title = regexp.MustCompile(`^`+regexp.QuoteMeta(one)+` \d+: *`).ReplaceAllString(t.Title, "")
 		}
@@ -163,12 +164,20 @@ var (
 )
 
 // find reads all documents: the texts of the first page first, then the newest.
+// said is what one text mentions: words that could be names, and files, with their lines.
+type said struct{ names, files []spoken }
+
+type spoken struct {
+	word string
+	line int
+}
+
 func (p *Project) find() mentions {
 	out := mentions{map[string][]spot{}, map[string][]spot{}}
 	ends, home, rest := map[string][]string{}, []string{}, []string{}
 	for _, f := range p.repo.Files("") {
 		ends[path.Base(f)] = append(ends[path.Base(f)], f)
-		if strings.HasSuffix(f, ".md") {
+		if strings.HasSuffix(f, ".md") && !p.config.Foreign(f) {
 			if i := p.collection(f); i >= 0 && p.config.Collections[i].Home {
 				home = append(home, f)
 			} else {
@@ -177,77 +186,132 @@ func (p *Project) find() mentions {
 		}
 	}
 	slices.Reverse(rest)
-	for _, f := range append(home, rest...) {
-		text := p.repo.Read(f, "")
-		skip := len(text) - len(body(text))
-		fenced, lang := false, ""
-		for i, s := range repo.Split(text) {
-			if skip -= len(s) + 1; skip > 0 {
-				continue
-			}
-			if strings.HasPrefix(s, "```") {
-				fenced = !fenced
-				lang = strings.TrimSpace(s[3:])
-			}
-			words := map[string]bool{}
-			if fenced {
-				if (strings.HasPrefix(lang, "c") || strings.HasPrefix(lang, "asm") ||
-					strings.HasPrefix(lang, "go") || strings.HasPrefix(lang, "ts")) && !strings.HasPrefix(lang, "css") {
-					for _, m := range calls.FindAllStringSubmatch(s, -1) {
-						words[m[1]] = true
-					}
-				}
-			} else {
-				for _, m := range meant.FindAllStringSubmatch(s, -1) {
-					for _, w := range append(word.FindAllString(m[1], -1), m[2], m[3]) {
-						words[w] = w != ""
-					}
+	texts := append(home, rest...)
+	for i, t := range p.said.All(p.repo, texts, listen) {
+		for _, w := range t.names {
+			out.name[w.word] = append(out.name[w.word], spot{texts[i], w.line})
+		}
+		for _, x := range t.files {
+			var hits []string
+			for _, q := range ends[path.Base(x.word)] {
+				if q == x.word || strings.HasSuffix(q, "/"+x.word) {
+					hits = append(hits, q)
 				}
 			}
-			for w, ok := range words {
-				if ok {
-					out.name[w] = append(out.name[w], spot{f, i + 1})
-				}
-			}
-			files := map[string]bool{}
-			for _, x := range fileName.FindAllString(s, -1) {
-				if files[x] {
-					continue
-				}
-				files[x] = true
-				var hits []string
-				for _, q := range ends[path.Base(x)] {
-					if q == x || strings.HasSuffix(q, "/"+x) {
-						hits = append(hits, q)
-					}
-				}
-				if len(hits) == 1 {
-					out.file[hits[0]] = append(out.file[hits[0]], spot{f, i + 1})
-				}
+			if len(hits) == 1 {
+				out.file[hits[0]] = append(out.file[hits[0]], spot{texts[i], x.line})
 			}
 		}
 	}
 	return out
 }
 
-var inTicket = regexp.MustCompile(`^ttmp/[\d/]+/([^/]+?)--`)
+// listen finds what one text mentions. It knows nothing of other files: whether there is
+// such a name or file can change while the text stays the same.
+func listen(_, text string) said {
+	out := said{}
+	skip := len(text) - len(body(text))
+	fenced, lang := false, ""
+	for i, s := range repo.Split(text) {
+		if skip -= len(s) + 1; skip > 0 {
+			continue
+		}
+		if strings.HasPrefix(s, "```") {
+			fenced = !fenced
+			lang = strings.TrimSpace(s[3:])
+		}
+		seen := map[string]bool{"": true}
+		name := func(w string) {
+			if !seen[w] {
+				seen[w] = true
+				out.names = append(out.names, spoken{w, i + 1})
+			}
+		}
+		if fenced {
+			if (strings.HasPrefix(lang, "c") || strings.HasPrefix(lang, "asm") ||
+				strings.HasPrefix(lang, "go") || strings.HasPrefix(lang, "ts")) && !strings.HasPrefix(lang, "css") {
+				for _, m := range calls.FindAllStringSubmatch(s, -1) {
+					name(m[1])
+				}
+			}
+		} else {
+			for _, m := range meant.FindAllStringSubmatch(s, -1) {
+				for _, w := range append(word.FindAllString(m[1], -1), m[2], m[3]) {
+					name(w)
+				}
+			}
+		}
+		files := map[string]bool{}
+		for _, x := range fileName.FindAllString(s, -1) {
+			if !files[x] {
+				files[x] = true
+				out.files = append(out.files, spoken{x, i + 1})
+			}
+		}
+	}
+	return out
+}
 
-func (p *Project) allTitles() map[string]string {
-	return p.titles.Get(p.repo, func() map[string]string {
-		out := map[string]string{}
+var (
+	inTicket   = regexp.MustCompile(`^ttmp/[\d/]+/([^/]+?)--`)
+	scriptPath = regexp.MustCompile(`^ttmp/.+/scripts/`)
+)
+
+// outline is what the lists show of a text or of a ticket's script.
+type outline struct {
+	front          front
+	heading, about string
+	words          int
+	steps          []Step // of a diary
+	tasks          []Task // of tasks.md
+	script         string
+}
+
+func (p *Project) outlined() map[string]outline {
+	return p.outlines.Get(p.repo, func() map[string]outline {
+		files := []string{}
 		for _, f := range p.repo.Files("") {
-			if !strings.HasSuffix(f, ".md") {
-				continue
+			if strings.HasSuffix(f, ".md") || scriptPath.MatchString(f) {
+				files = append(files, f)
 			}
-			text := p.repo.Read(f, "")
-			t := first(readFront(text).values["Title"], heading(text), path.Base(f))
-			if m := inTicket.FindStringSubmatch(f); m != nil {
-				t = m[1] + ": " + t
-			}
-			out[f] = t
+		}
+		out := make(map[string]outline, len(files))
+		for i, o := range p.outline.All(p.repo, files, outlineOf) {
+			out[files[i]] = o
 		}
 		return out
 	})
+}
+
+func outlineOf(f, text string) outline {
+	if !strings.HasSuffix(f, ".md") {
+		return outline{script: script(text)}
+	}
+	o := outline{front: readFront(text), heading: heading(text), about: firstParagraph(text), words: len(strings.Fields(text))}
+	switch name := path.Base(f); {
+	case name == "tasks.md":
+		for i, s := range strings.Split(text, "\n") {
+			if m := taskLine.FindStringSubmatch(s); m != nil {
+				o.tasks = append(o.tasks, Task{m[1] != " ", m[2], i + 1})
+			}
+		}
+	case o.title(f) == "Diary" || strings.Contains(name, "diary"):
+		o.steps = steps(f, text)
+	}
+	return o
+}
+
+func (o outline) title(f string) string {
+	return first(o.front.values["Title"], o.heading, path.Base(f))
+}
+
+// title is that of a text among all others: with its ticket, if it has one.
+func (p *Project) title(f string) string {
+	t := p.outlined()[f].title(f)
+	if m := inTicket.FindStringSubmatch(f); m != nil {
+		return m[1] + ": " + t
+	}
+	return t
 }
 
 func (p *Project) mentioned(all []spot) []Mention {
@@ -257,7 +321,7 @@ func (p *Project) mentioned(all []spot) []Mention {
 		if !ok {
 			i = len(out)
 			at[s.path] = i
-			out = append(out, Mention{s.path, first(p.allTitles()[s.path], s.path), []int{}})
+			out = append(out, Mention{s.path, p.title(s.path), []int{}})
 		}
 		out[i][2] = append(out[i][2].([]int), s.line)
 	}
@@ -337,8 +401,8 @@ func (p *Project) tickets() []Ticket {
 }
 
 // script gives the first sentence of a script: name.py — what it does.
-func (p *Project) script(f string) string {
-	lines := strings.Split(p.repo.Read(f, ""), "\n")
+func script(text string) string {
+	lines := strings.Split(text, "\n")
 	top := []string{}
 	for _, s := range lines[min(1, len(lines)):min(8, len(lines))] {
 		top = append(top, strings.TrimSpace(strings.TrimLeft(s, "# ")))
@@ -350,18 +414,15 @@ func (p *Project) script(f string) string {
 }
 
 func (p *Project) ticket(index string, files []string) *Ticket {
-	f, base := readFront(p.repo.Read(index, "")).values, strings.TrimSuffix(index, "index.md")
+	all, base := p.outlined(), strings.TrimSuffix(index, "index.md")
+	f := all[index].front.values
 	if f["Ticket"] == "" {
 		return nil
 	}
 	t := &Ticket{ID: f["Ticket"], Title: first(f["Title"], f["Ticket"]), Status: f["Status"], About: f["Summary"],
 		Base: base, Index: index, Docs: []Doc{}, Scripts: []Script{}, Sources: []Doc{},
 		Related: map[string]string{}, Steps: []Step{}, Tasks: []Task{}}
-	for i, s := range strings.Split(p.repo.Read(base+"tasks.md", ""), "\n") {
-		if m := taskLine.FindStringSubmatch(s); m != nil {
-			t.Tasks = append(t.Tasks, Task{m[1] != " ", m[2], i + 1})
-		}
-	}
+	t.Tasks = append(t.Tasks, all[base+"tasks.md"].tasks...)
 	for _, q := range files {
 		if !strings.HasPrefix(q, base) || q == index {
 			continue
@@ -369,16 +430,15 @@ func (p *Project) ticket(index string, files []string) *Ticket {
 		part, _, _ := strings.Cut(q[len(base):], "/")
 		name := path.Base(q)
 		if part == "scripts" {
-			t.Scripts = append(t.Scripts, Script{q, p.script(q)})
+			t.Scripts = append(t.Scripts, Script{q, all[q].script})
 			continue
 		}
 		d := Doc{Path: q, Title: name}
 		if strings.HasSuffix(q, ".md") {
-			text := p.repo.Read(q, "")
-			g := readFront(text)
-			d.Title = first(g.values["Title"], heading(text), name)
-			d.Kind, d.About, d.Words = g.values["DocType"], g.values["Summary"], len(strings.Fields(text))
-			for _, r := range g.records["RelatedFiles"] {
+			o := all[q]
+			d.Title = o.title(q)
+			d.Kind, d.About, d.Words = o.front.values["DocType"], o.front.values["Summary"], o.words
+			for _, r := range o.front.records["RelatedFiles"] {
 				if x := strings.ReplaceAll(r["Path"], "repo://", ""); x != "" {
 					if _, ok := t.Related[x]; !ok {
 						t.Related[x] = r["Note"]
@@ -386,7 +446,7 @@ func (p *Project) ticket(index string, files []string) *Ticket {
 				}
 			}
 			if d.Title == "Diary" || strings.Contains(name, "diary") {
-				t.Steps = steps(q, text)
+				t.Steps = o.steps
 			}
 		}
 		switch {

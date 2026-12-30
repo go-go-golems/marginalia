@@ -34,6 +34,8 @@ collections:                    # texts for a reader, in this order
 source:
   first: [boot, nucleus]        # folders that come first in the list
   apart: [reader]               # a text means their names only if it mentions the folder
+  only: [boot, nucleus]         # names come only from this code; default: from all
+  without: ["**/vendor"]        # and never from here
 facets:
   - {id: x86, label: x86}
   - {id: arm, label: Arm}
@@ -52,5 +54,10 @@ In patterns, `*` stays within a folder and `**` does not. If a file fits several
 
 A line `<!-- arm -->` in a text begins a part for the facet `arm`. It ends at the next such line, or at
 `<!-- both -->`.
+
+`only` and `without` say which code is **indexed**: whose names have cards and links. All other files are still listed, open and take comments. A
+pattern that fits a folder stands for everything in it, and `without` wins over `only`. Texts in `without` do not appear under "Explained in".
+Without a setting, `without` is `["**/vendor", "**/third_party", "**/node_modules"]`; an empty list turns that off. In a large repository, index
+your own code only: the first page then comes sooner, and less memory is needed.
 
 `marginalia config` shows what is in force and how many files each pattern finds.

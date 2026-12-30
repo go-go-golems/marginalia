@@ -28,6 +28,9 @@ Go's type checker, clang and [SCIP](https://github.com/scip-code/scip) indexers,
 small command of your own can do it: [the one for Python](examples/python-names) has about 100 lines. Without any of them, the text is searched, which finds
 fewer links.
 
+Libraries in `vendor/` and similar folders have no such links, and a setting limits them to your own code. So a large repository stays quick: with 14,457
+files, 1,323 of them indexed, a page takes about half a second after a source file has changed.
+
 ### Several people in one text
 
 Everybody has a name and a colour. You see where the others point and what they select. People can also talk without the
@@ -136,6 +139,9 @@ collections:
     files: handbook/[0-9][0-9]-*.md
     milestone: lab-        # lab 2 talks about the source at the tag lab-02
     home: true
+source:
+  only: [boot, nucleus]    # names come only from this code; default: from all
+  without: ["**/vendor"]   # and never from here
 names:                     # who tells what a name means
   - files: "**/*.go"
     use: go
@@ -143,6 +149,7 @@ names:                     # who tells what a name means
     command: [tools/python-names]
 ```
 
+- In a large repository, set `source.only` first. `marginalia config` shows the number of files as `indexed code`.
 - All keys: `marginalia help configuration` ([as a file](pkg/doc/configuration.md))
 - Names in more languages: `marginalia help name-sources` ([as a file](pkg/doc/name-sources.md))
 
