@@ -11,7 +11,7 @@
 - [x] The pages: Now, Works, Plan, a work with its views and rounds, a paper
 - [x] Copies of both real studios: right pictures, and how long a page takes
 - [x] Help pages and README
-- [ ] Report for the vault, reviewed by DeepSeek
+- [x] Report for the vault, reviewed by DeepSeek
 
 ## Later, after the first real use
 

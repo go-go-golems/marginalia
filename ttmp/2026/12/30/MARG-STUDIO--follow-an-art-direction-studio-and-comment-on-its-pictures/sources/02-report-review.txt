@@ -1,0 +1,131 @@
+I read the draft as a newcomer, without the code or the ticket. Below is my review as requested: reconstruction, traces, provenance, first steps, and then the places where I had to guess, quoted.
+
+## What problem it solves, in my words
+
+Marginalia is a browser view of a git repository where people leave comments beside text and files. A *studio* is a separate program (the *desk*) that watches an agent-run 3D project: an art director agent writes briefs, artist agents change code and render pictures into a gallery, and the desk records all of it in a SQLite database and serves its own page.
+
+The report is about two specific gaps, not about the whole studio system:
+
+1. **The desk's forms were not used.** The database shows 274 change-log entries, none by the human owner. The owner was writing to the art director in the terminal and pasting screenshots. So the first deliverable is *comments attached to a place in a picture* in Marginalia itself, with the place expressed so it can be re-found when the picture is replaced.
+2. **The pictures change while you look at them.** Round 9 and round 12 of the same camera position are two files, and you want to know whether "this rock is too bright" still applies. So Marginalia has to read `studio.db` while the desk writes it, notice changes without being misled by its own reads, and push updates to an open page.
+
+The mechanism for a comment is: fraction-of-width/height rectangle + hash of the file as it was + a small JPEG cutout of the area, saved as a *file* (so an agent can open it), with the hash and cutout taken from **one** read of the image. The mechanism for watching the database is: a *stamp* built from size+mtime of `studio.db` and `studio.db-wal` only, taken **before** reading, polled every 400 ms, pushed over an open connection.
+
+## A normal use, traced
+
+Reading the draft end to end as one sequence:
+
+1. Owner opens the work `evening`, view `2290:-90`, round 9, and drags a frame around the bright rock. The page sends `[0.12, 0.26, 0.17, 0.26]` plus text.
+2. Marginalia's server reads the file once (`seen, at.Seen = b, picture.Hash(b)`), stores hash/area/text in `comments.db`, and writes `.marginalia/areas/2382a2.jpg`.
+3. The art director runs `marginalia comments wait`, gets the block with `work: evening`, the picture path and dimensions, pixel bounds, and the cutout path. It opens the cutout (it was not present when the frame was drawn), decides a direction, and runs a **studio command** (not a Marginalia command) to start/continue an artist.
+4. The art director replies with `marginalia comments reply 2382a2`; the answer appears beside the picture.
+5. The artist changes code and renders round 12; the desk appends to `studio.db` and copies the new picture into `gallery/evening/…`. The answer to "does the remark still apply" is visual: the frame is overlaid at the same fractional position on round 12, and rounds are navigable with arrow keys under the same large picture.
+6. Meanwhile the open Marginalia page has a connection; the server's stamp changed, it sends a message, the page asks what is new and loads the new round.
+
+The important boundary is step 3: the comment goes to the *art director*, never directly to an artist, and no HTTP request to Marginalia starts any process. That is a deliberate safety line because `marginalia serve --network` is unauthenticated on a LAN.
+
+## A failure, traced
+
+The one I understood best is the loading/listening gap. Page loads state A. The desk writes a round, state is now B. Page opens the subscription. First message arrives, handler asks the server for state, gets B, and because `was` was empty it records B as *known* — while the page still displays A. So the change is invisible until some later change makes a different state appear. The report says this affected comments and files too, not only studios.
+
+The fix is one line: at the first message, seed `was` with the state the page was loaded with (`was ??= stateThatThePageWasLoadedWith()`). The deterministic test holds the connection back, writes a round, then releases it — reproducing the gap every time. It failed before the fix.
+
+The second failure worth tracing is the oscillation from watching a read-only database: `mode=ro` prevents data changes but the first read still creates `-shm` and `-wal` and later reads update `-shm`'s mtime. A stamp over all three would then flip on every poll forever. The report's own experiment shows the exact times and sizes.
+
+## What actually ran vs. what remains proposed
+
+Evidence in the draft, as stated:
+
+- **Ran:** the SQLite WAL observation (SQLite 3.45.1 on Linux, with exact sizes/mtimes); the `cp` vs `.backup` finding (16 pictures were only in the WAL); the 10 ms full read of the larger studio (2,142 pictures, 349 rounds); the view-counts (1,768/1,824 and 313/315); the 274 change-log entries with 0 from the owner; `marginalia comments wait` output; browser timings (0.5 s for a view, ~1 s for 13 pictures/4.3 MB); the deterministic gap test failing before and passing after the fix; a migration test from schema v3 to v4.
+- **Still open / not demonstrated:** any real use by a studio; whether an art director can turn these comments into good directions; whether the owner will write comments at all (the 274-entry history is explicitly a warning); tracking what became of a comment; "more like this"; reading an artist session. Also, the branch was only on the author's machine when written.
+
+So the honest status is: built and tested against copies plus a synthetic live studio; not yet used in production by a real studio.
+
+## What I would try first
+
+1. The SQLite snippet in "Try it" — no build needed, and it's the one claim that can be checked in a minute (`sqlite3 a.db "pragma journal_mode=wal; …"`, then `ls -l --time-style=full-iso a.db*` before/after `mode=ro`).
+2. If I had the repo: build `task/studio`, serve a repo with one PNG, draw a frame, then run `marginalia comments pending` (and separately `comments wait`, to learn the difference) and confirm the cutout file exists.
+3. Probe the exclusions: an SVG, a WebP, and a JPEG with an EXIF orientation tag — they should yield an area in percent and no cutout.
+4. Replace the PNG after commenting and confirm the page reports the change and shows the cutout.
+5. Run the gap test repeatedly — and run all browser tests together, since the report says it only failed under concurrency.
+
+## Where I had to guess or jump ahead
+
+Quotes are from the draft; my interpretation and what I needed earlier follow each.
+
+> "A comment on source code is easy to store: a path, a line number, and the text of the line. When the file changes, a program looks for the old text and finds the new line."
+
+That opening sounds slightly contradictory: if it stores a line number, why search for old text? I took it to mean "stores a path, a line hint, and the text, then re-anchors by text." It would help to say that the line number is only a hint and the text is the anchor, or drop "line number" from the list.
+
+> "In the two studios that existed, it had 274 entries: 207 from the art director, 67 from the desk itself, and none from the owner."
+
+"It" is grammatically ambiguous: the desk, the database, or the page. Earlier the desk was described as copying pictures, writing a database, and serving a page. I inferred that the database has a change log, and those 274 entries are log rows attributed to actors. I needed a sentence naming that log when the desk was introduced.
+
+> "The page shows a picture smaller than it is, and does not have to convert."
+
+Convert *what*? I think "convert coordinates between display size and original pixels," but the sentence stops before the object. One clause would remove the guess.
+
+> "Before I designed the page, I counted how often a picture has such a relative"
+
+"Relative" is doing a lot of work here. I took it to mean "another picture in a different round showing the same view," which the percentages (97 %, 99 %) then support. I needed the term defined in the round/view paragraph, since it is the justification for ordering the page by view.
+
+> "The hash says *that* something is different, and the cutout says *what it was*."
+
+A subtlety I only worked out from the closing section: the hash is of the whole file, so it flags any change to that file — but a new round is a *different file*, so it never triggers in the gallery, where files are never rewritten. The dashed frame on round 12 is the fraction overlay, not a hash mismatch. This distinction should be stated where the hash is introduced, otherwise "if the file has another hash later, the page can say that it has changed" made me expect round 12 to look like a hash mismatch, which it isn't.
+
+> "The number of a comment is inside of its frame" / "it covered the '1' to which a comment referred" / "above the frame"
+
+This row of the table is the one I could not reconstruct at all. I understand the fix is to draw the comment's number badge *above* the frame instead of inside it. I do not know what the "1" is — a number painted in the picture (e.g. a round number or label), or a label the page itself rendered, or something the artist drew. "Inside of" is also awkward. I needed a sentence here (or in the cutout section) explaining what "1" refers to, because the claim "I noticed it only when I read the frame's content" depends on it.
+
+> "The next change repairs it."
+
+I read "it" as "the missed change": a later change moves the stamp, triggers a reload, and that reload picks up the earlier change too. But the sentence sits after "same size have the same stamp," so it could refer to the stamp collision. Name the referent.
+
+> "`cp studio.db copy.db` succeeds and gives a valid database, without everything that is still in the WAL. In the first studio this was 16 pictures."
+
+I take "this" to mean "the missing content", i.e. 16 pictures existed only in the WAL and were absent from the copy. It reads slightly as if 16 pictures is the size of the WAL copy. Small rephrase.
+
+> "Its cause was in the test: it waited for an element that also exists while a comment is still being written."
+
+I do not know which element, or why waiting for it makes the test fail. From "A repetition or a longer limit would have hidden both" I infer the test proceeded on a transient element and then mis-observed the real state. Since the paragraph's point is that failure messages of the two tests were indistinguishable, a concrete "it matched the text-editor placeholder instead of the saved comment" would make it land. As written I only get the moral, not the mechanism.
+
+> "no copies" / "a view with 12 rounds is there in half a second, its 13 pictures (4.3 MB) in one second"
+
+The design row says smaller copies "might be needed"; the verdict is "no copies." I had to infer this means the browser downloads full-size images and that the timings were taken on a same-computer setup (the report does say this just before the table). Fine, but "no copies" would be clearer as "full-size images only; measured fast enough on localhost."
+
+> "An artist's session cannot be read. They are listed in the ticket and should wait for the first real use."
+
+"They" refers to the left-out features two sentences earlier, not to sessions. The nearest plural noun is "sessions" or "features" is absent from the previous sentence. Rewrite as "These features are listed in the ticket."
+
+> "the scripts that count views and pauses"
+
+"Views" I know. "Pauses" was never mentioned; I would guess gaps between studio write activity, or the time between page load and subscription. Define it when named.
+
+> `marginalia comments wait` vs `marginalia comments pending`
+
+Both appear: `wait` as the agent's blocking command, `pending` in "Try it." A newcomer cannot tell whether `pending` is non-blocking, lists all, or is an alias. One sentence in "Try it" would settle it.
+
+> "A program of that project, the *desk*…"
+
+Also: "studio" itself is never explicitly defined. I assembled from the roles paragraph that a studio is one watched art-direction project, that `evening` is a *work* inside it, and that a *view* is a fixed camera position whose pictures recur per round. That hierarchy (studio → work → view → round-picture) is load-bearing (the page is ordered by view, the door is per studio) but is only implicit. I would put one sentence of hierarchy near the top.
+
+## Unseen figures
+
+Three image assets are referenced and I cannot see them, so every visual claim about them is unverified for me:
+
+- `_assets/marginalia-studio-round-9.jpg` — the large round-9 screenshot with the solid frame, the bright rock, and the row of twelve round thumbnails. I cannot confirm the frame placement, that it hides nothing, or the "1" mentioned in the table.
+- `_assets/marginalia-studio-cutout.jpg` — the cutout with the double white/black border. The claim that the border is *outside* the area and hides nothing of it is asserted in the caption and text; I cannot check it.
+- `_assets/marginalia-studio-round-12.jpg` — the round-12 screenshot with a dashed frame at the same place. I cannot verify the rock is still bright or that the frame lands on it.
+
+The two Mermaid diagrams (flow) and (sequence) are in text and I could read them; they matched my reconstruction, including the crucial "nothing to compare with, so B counts as known" note. The figure captions themselves are good and self-contained, so if the images are unavailable to a reader, the prose still carries the argument — except for the "1" row, which depends entirely on the picture.
+
+## Overall
+
+The draft is strongest where it is honest: the WAL experiment, the "was already there and I only saw it when reading the frame's content" admission, the distinction between what was tested on copies and what a real studio has not yet done, and the closing three rules (keep what somebody saw; measure what your own looking changes; mind the load/listen gap). The main repair for a newcomer is a short glossary/hierarchy (studio → work → view → round, plus spec) near the top, explicit hash-scope and coordinate-order sentences, and a little more detail on the "1" and the second flaky test.
+
+<summary>
+This turn: Reviewed the Marginalia report as a newcomer developer: reconstructed problem/mechanism, traced normal use and two failures, separated validated from proposed, suggested first experiments, and quoted ten-plus confusing passages with interpretation and missing earlier context; flagged three unseen image figures.
+Session so far: Single-turn review; no files modified.
+Issues: Area coordinate order, hash scope vs. different-round files, "studio" hierarchy, the "1" badge row, "pauses", `comments pending` vs `wait`, and the second flaky test's mechanism are under-explained; three referenced images not visible to me.
+Next steps: Author could add a brief glossary, clarify those passages, and optionally attach or embed the three figures.
+</summary>

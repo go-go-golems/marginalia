@@ -266,7 +266,7 @@ The guidebook tells an agent how to read a comment on a picture, and what an art
 **User prompt (verbatim):** see Step 1
 **Assistant interpretation:** Step 8 of the plan in the guide.
 **Inferred user intent:** see Step 1
-**Commit (code):** the commit "Help for comments on pictures and for studios"
+**Commit (code):** b7fbd34 — "Help for comments on pictures and for studios"
 
 ### What I did
 - `pkg/doc/guidebook.md`: "A comment on a picture", "You are the art director of a studio", and a warning that all programs on one `comments.db` have to be replaced together.
@@ -298,6 +298,49 @@ The guidebook tells an agent how to read a comment on a picture, and what an art
 
 ### Code review instructions
 - `marginalia help guidebook`, `marginalia help configuration`
+
+### Technical details
+- N/A
+
+## Step 6: Report for the vault
+
+The report explains the two parts to somebody who knows neither Marginalia nor the studios. It is built around what I had believed and what turned out differently.
+
+### Prompt Context
+**User prompt (verbatim):** see Step 1
+**Assistant interpretation:** A textbook-style report without analogies, one review by DeepSeek, then commit and push the vault.
+**Inferred user intent:** The knowledge should outlive this ticket.
+**Commit (code):** N/A in this repository. The report is in the vault `go-go-parc`, `Projects/2026/12/30/PROJECT REPORT - Marginalia - Pointing at a place in a picture that somebody is still changing.md`.
+
+### What I did
+- Three figures from the copy of the first studio, with a comment that I wrote for them.
+- One review (`sources/02-report-review.txt`), one revision. Then I looked at the report in Marginalia itself, with its figures and diagrams.
+
+### Why
+- The branch is not pushed. So "Try it" begins with an experiment that needs only `sqlite3`.
+
+### What worked
+- The experiment was made for the report and says more than my notes: the time of `-shm` changes with each reading only while no other program has the database open. With a writer it stayed as it was. A watcher that includes `-shm` can therefore seem correct in a test with a writer.
+
+### What didn't work
+- The first call of the review was empty with exit code 0, for the third time in two tickets. The second one worked.
+- In the draft the hash seemed to explain how a comment gets to a later round. It does not: each round has new files. The reviewer had expected a wrong thing in round 12.
+- The first diagram went from left to right and was too small to read.
+
+### What I learned
+- N/A
+
+### What was tricky to build
+- N/A
+
+### What warrants a second pair of eyes
+- N/A
+
+### What should be done in the future
+- After a push of this branch, the report could link to the code.
+
+### Code review instructions
+- N/A
 
 ### Technical details
 - N/A
