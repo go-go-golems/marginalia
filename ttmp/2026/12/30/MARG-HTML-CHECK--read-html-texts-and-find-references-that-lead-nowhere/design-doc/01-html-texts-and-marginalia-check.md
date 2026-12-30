@@ -8,12 +8,22 @@ Topics:
 DocType: design-doc
 Intent: long-term
 Owners: []
-RelatedFiles: []
+RelatedFiles:
+    - Path: repo://pkg/check/check.go
+      Note: When a reference is dead
+    - Path: repo://pkg/htmltext/write.go
+      Note: What of an HTML file may stay
+    - Path: repo://pkg/links/links.go
+      Note: Where a reference leads
+    - Path: repo://web/src/text/htmlblock.ts
+      Note: Links in HTML blocks
+    - Path: repo://web/src/text/references.json
+      Note: Examples for Go and the page
 ExternalSources: []
-Summary: "HTML files as texts with comments and links, and a command that lists references that lead nowhere"
+Summary: HTML files as texts with comments and links, and a command that lists references that lead nowhere
 LastUpdated: 2026-12-30T13:30:14.361094791-05:00
-WhatFor: "Understand the parts of Marginalia that matter for this, and what is built in which order"
-WhenToUse: "Before changing how texts are read or how links are found"
+WhatFor: Understand the parts of Marginalia that matter for this, and what is built in which order
+WhenToUse: Before changing how texts are read or how links are found
 ---
 
 # HTML texts and `marginalia check`
@@ -444,6 +454,18 @@ Each step can be tried alone and gets a commit.
 | Does `check` report correct texts? | Read all findings in two real repositories |
 
 The second and third row are properties that hold for every file. They are tested on all chapters and not on one example. The book cannot be published, so the repository has a small chapter with the same constructions, `pkg/htmltext/testdata/`, and the test on the book reads its folder from an environment variable.
+
+## What was built differently
+
+The plan above is as it was before the code. Three things changed while it was built; the diary has the details.
+
+- **Git's history decides what is dead.** "No source file has this word" reported 52 names in the book, all of them functions of Linux
+  that the text explains correctly. A name or a path is now reported if the repository *had* it once and has it no more. A path is also
+  reported if the folder for it exists here and the file does not. All 52 were gone, and so was a path of Linux that begins with `arch/`.
+- **A text at a tag is compared with the tag and with today.** A path that came later is no mistake.
+- **The shared examples are in `web/src/text/references.json`.** The page is built in a container that gets only `web/`, so a test there
+  cannot read a file outside of it.
+- **The rows have `path` and `line`** instead of one column `place`.
 
 ## Risks and open points
 
