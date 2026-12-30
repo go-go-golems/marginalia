@@ -22,6 +22,13 @@ export const addMenu =
         ...w.config.collections
           .filter(c => c.about && !c.home)
           .map(c => item(c.name, listURL(c))),
+        ...(w.config.studio
+          ? [
+              item('Studio', '/studio'),
+              item('Works of the studio', '/studio/works'),
+              item('Plan of the studio', '/studio/plan'),
+            ]
+          : []),
         item('Tickets', '/tickets'),
         item('Diary', '/diary'),
         item('Commits', '/commits'),

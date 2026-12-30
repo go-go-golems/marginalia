@@ -73,3 +73,37 @@ test('labels tell two files of the same name apart', () => {
   expect(label('/src/boot/main.c').small).toBe('');
   expect(label('/src/boot/main.c', ['user/main.c']).small).toBe('boot');
 });
+test('pictures and rounds of the studio are places in the page of a work', () => {
+  const studio = { ...world, config: { ...config, studio: true } },
+    at = (url: string) => {
+      const a = parse(url, studio);
+      return a && a.key + a.hash;
+    };
+  expect(parse('/studio', studio)?.kind).toBe('studio');
+  expect(parse('/studio/plan', studio)).toMatchObject({ page: 'plan' });
+  expect(at('/studio/picture/evening/12-r1-a.jpg')).toBe(
+    '/studio/work/evening#p-12-r1-a.jpg',
+  );
+  expect(at('/studio/round/director/first%20look')).toBe(
+    '/studio/work/director#r-first%20look',
+  );
+  // a comment on a picture is a closer place than the picture
+  expect(at('/studio/picture/evening/12-r1-a.jpg#t-ab12')).toBe(
+    '/studio/work/evening#t-ab12',
+  );
+  expect(at('/studio/paper/evening/brief-1')).toBe(
+    '/studio/paper/evening/brief-1',
+  );
+  for (const no of ['/studio/paper/evening', '/studio/work', '/studio/x/y'])
+    expect(parse(no, studio), no).toBeNull();
+  expect(parse('/studio', world)).toBeNull();
+  const label = (url: string) => {
+    const l = labelOf(parse(url, studio)!, studio);
+    return [l.label, l.small];
+  };
+  expect(label('/studio/paper/evening/notes-2')).toEqual([
+    'Notes 2',
+    'evening',
+  ]);
+  expect(label('/studio/paper/evening/brief-1')).toEqual(['Brief', 'evening']);
+});

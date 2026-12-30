@@ -50,7 +50,7 @@ func (c Collection) Page() string {
 }
 
 // taken are the beginnings of other addresses. A name like that goes below /texts/.
-var taken = strings.Fields("src doc name ticket commit tickets diary commits comments notes api assets picture texts")
+var taken = strings.Fields("src doc name ticket commit tickets diary commits comments notes api assets picture texts studio gallery")
 
 var (
 	unword = regexp.MustCompile(`\W+$`) // the page makes its addresses with the same rule
@@ -199,6 +199,8 @@ type Config struct {
 	CompileCommands string       `yaml:"compile_commands" json:"-"`
 	Names           []NameSource `yaml:"names" json:"-"`
 	Check           Check        `yaml:"check" json:"-"`
+	// The folder of an art direction studio, with studio.db and gallery/.
+	Studio string `yaml:"studio" json:"-"`
 }
 
 // FindRoot gives the top of the repository that contains a folder.

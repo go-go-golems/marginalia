@@ -2,7 +2,7 @@
 // failed save, and that the text around it is drawn again.
 import { type FormEvent, type KeyboardEvent, useState } from 'react';
 import { why } from '../api/client.ts';
-import { type Draft, drafts, type On } from '../state/drafts.ts';
+import { type Draft, drafts, type Thing } from '../state/drafts.ts';
 import { useServer } from '../state/selectors.ts';
 import { useApp, useSend } from '../state/store.ts';
 import { save } from './actions.ts';
@@ -15,7 +15,7 @@ export function Composer({
 }: {
   draftKey: string;
   name: string; // what the button says
-  on?: On | null; // the lines as they are now
+  on?: Thing | null; // with its lines as they are now
 }) {
   const send = useSend(),
     draft = useApp(s => s.drafts[draftKey]),
@@ -121,7 +121,7 @@ export const OnWords = ({ words }: { words: string }) => (
 export function NewThread(props: {
   draftKey: string;
   name: string;
-  on?: On | null;
+  on?: Thing | null;
 }) {
   return (
     <section className="thread fresh">

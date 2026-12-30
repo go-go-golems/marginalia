@@ -10,26 +10,52 @@ import { type Address, lastPart } from '../navigation/address.ts';
 import { scrollTo, viewAround } from '../navigation/arrive.ts';
 import { open } from '../navigation/open.ts';
 import { Go } from '../shell/Html.tsx';
-import { locate, type On } from '../state/drafts.ts';
+import { linesOf, locate, type On } from '../state/drafts.ts';
 import { prefs } from '../state/prefs.ts';
 import { useServer, useWorld } from '../state/selectors.ts';
 import { useApp, useSend } from '../state/store.ts';
 import { highlight, langOf } from '../text/highlight.ts';
 import { isOld, isText, milestoneName, rawURL, srcURL } from '../text/world.ts';
 import { Failed } from './Failed.tsx';
-import { Frame, Toggle } from './Frame.tsx';
+import { Frame, type Side, Toggle } from './Frame.tsx';
+import { isPicture, PictureFile } from './PictureFile.tsx';
 import { useArrival, type ViewProps, whileActive } from './useView.ts';
 
 type File = Extract<Address, { kind: 'file' }>;
 export function FileView({ address, active }: ViewProps<File>) {
   const { path, at } = address,
     base = useApp(s => s.prefs.base),
-    file = api.useFileQuery(whileActive(active, { path, at, base }));
+    file = api.useFileQuery(whileActive(active, { path, at, base })),
+    [asText, setAsText] = useState(false);
   useArrival(address.key, !!file.data);
   if (file.error && !file.data) return <Failed error={file.error} />;
-  return file.data ? (
-    <Source f={file.data} view={address.key} active={active} />
-  ) : null;
+  if (!file.data) return null;
+  const f = file.data,
+    // an SVG is both
+    other = path.endsWith('.svg') && (
+      <Toggle name="Source" on={asText} set={setAsText} />
+    ),
+    side =
+      f.mentions.length || f.outline?.length
+        ? { name: 'Outline', children: <Outline f={f} /> }
+        : null;
+  return isPicture(path) && !asText ? (
+    <PictureFile
+      f={f}
+      active={active}
+      side={side}
+      tools={
+        <>
+          <Version f={f} />
+          {other}
+        </>
+      }
+    />
+  ) : (
+    <Source f={f} view={address.key} active={active} side={side}>
+      {other}
+    </Source>
+  );
 }
 
 type Range = [first: number, last: number];
@@ -43,10 +69,14 @@ function Source({
   f,
   view,
   active,
+  side,
+  children,
 }: {
   f: FileAnswer;
   view: string;
   active: boolean;
+  side: Side | null;
+  children: React.ReactNode; // more tools
 }) {
   const world = useWorld(),
     send = useSend(),
@@ -64,7 +94,7 @@ function Source({
     ),
     key = `line:${view}`,
     draft = useApp(s => s.drafts[key]),
-    begun = draft && 'on' in draft ? draft.on : null,
+    begun = linesOf(draft),
     on = useMemo(() => {
       if (!begun) return null;
       const [line, end] = locate(lines, begun);
@@ -87,12 +117,13 @@ function Source({
       folder={f.path.slice(0, -name.length)}
       active={active}
       version={f.text}
-      tools={<Tools f={f} last={lines.length} />}
-      side={
-        f.mentions.length || f.outline?.length
-          ? { name: 'Outline', children: <Outline f={f} /> }
-          : null
+      tools={
+        <>
+          <Tools f={f} last={lines.length} />
+          {children}
+        </>
       }
+      side={side}
     >
       {f.threads
         .filter(t => !t.at)
@@ -276,10 +307,32 @@ const Line = memo(function Line({
   );
 });
 
+// the file as it is now, or as it was at a milestone
+function Version({ f }: { f: FileAnswer }) {
+  const world = useWorld(),
+    send = useSend(),
+    { tags } = useServer();
+  if (isOld(world, f.path) || !tags.length) return null;
+  return (
+    <select
+      className={'btn' + (f.at ? ' then' : '')}
+      aria-label="Which version of the file"
+      value={f.at}
+      onChange={e => send(open(rawURL(world, f.path, 0, 0, e.target.value)))}
+    >
+      <option value="">as it is now</option>
+      {tags.map(t => (
+        <option key={t} value={t}>
+          as of {milestoneName(world, t)}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 function Tools({ f, last }: { f: FileAnswer; last: number }) {
   const world = useWorld(),
     send = useSend(),
-    { tags } = useServer(),
     { wrap, removed } = useApp(s => s.prefs),
     ours = !isOld(world, f.path);
   const next = (e: React.MouseEvent) => {
@@ -293,23 +346,7 @@ function Tools({ f, last }: { f: FileAnswer; last: number }) {
   };
   return (
     <>
-      {ours && tags.length > 0 && (
-        <select
-          className={'btn' + (f.at ? ' then' : '')}
-          aria-label="Which version of the file"
-          value={f.at}
-          onChange={e =>
-            send(open(rawURL(world, f.path, 0, 0, e.target.value)))
-          }
-        >
-          <option value="">as it is now</option>
-          {tags.map(t => (
-            <option key={t} value={t}>
-              as of {milestoneName(world, t)}
-            </option>
-          ))}
-        </select>
-      )}
+      <Version f={f} />
       {f.hunks.length > 0 && (
         <>
           <Toggle

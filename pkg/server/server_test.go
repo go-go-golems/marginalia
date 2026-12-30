@@ -4,6 +4,10 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/png"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -49,6 +53,11 @@ func git(t *testing.T, dir string, words ...string) {
 
 func start(t *testing.T, network ...string) fixture {
 	t.Helper()
+	return startWith(t, settings, network...)
+}
+
+func startWith(t *testing.T, settings string, network ...string) fixture {
+	t.Helper()
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
 	top := t.TempDir()
@@ -58,6 +67,8 @@ func start(t *testing.T, network ...string) fixture {
 		"repo/glossary.yaml":    "CR3: {url: 'https://example.com/#3', from: Manual, about: Tables.}\n",
 		"repo/labs/01-start.md": "# Lab 1: Start\n\nIt calls `start()` in a.py and <b>old_thing()</b>.\n",
 		"repo/a.py":             "def start():\n    pass\n",
+		"repo/a.png":            aPicture(t, color.RGBA{200, 0, 0, 255}),
+		"repo/b.svg":            "<svg xmlns='http://www.w3.org/2000/svg'/>",
 		"before/old.c":          "int old_thing(void) {\n    return 1;\n}\n",
 	} {
 		full := filepath.Join(top, p)
@@ -324,4 +335,87 @@ func TestEvents(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(f.root, "a.py"), []byte("changed\n"), 0o600))
 	require.Contains(t, next(c), `"tree"`)
 	stop()
+}
+
+// red, or another colour with the same size
+func aPicture(t *testing.T, c color.Color) string {
+	t.Helper()
+	p := image.NewRGBA(image.Rect(0, 0, 400, 200))
+	draw.Draw(p, p.Bounds(), image.NewUniform(c), image.Point{}, draw.Src)
+	var b strings.Builder
+	require.NoError(t, png.Encode(&b, p))
+	return b.String()
+}
+
+func TestPicture(t *testing.T) {
+	f := start(t)
+	var made struct{ ID string }
+	send := func(body string) *httptest.ResponseRecorder {
+		return f.do(request{path: "/api/threads", body: body, cookie: ann})
+	}
+	f.ok(request{path: "/api/threads", cookie: ann, body: `{"path":"a.png","text":"this edge","area":[0.1,0.2,0.3,0.4]}`}, &made)
+	edge := made.ID
+	f.ok(request{path: "/api/threads", cookie: ann, body: `{"path":"a.png","text":"all of it"}`}, nil)
+	f.ok(request{path: "/api/threads", cookie: ann, body: `{"path":"b.svg","text":"a drawing","area":[0.1,0.2,0.3,0.4]}`}, nil)
+	for _, wrong := range []string{
+		`{"path":"a.png","text":"x","area":[0.9,0.2,0.3,0.4]}`,
+		`{"path":"a.png","text":"x","area":[0.1,0.2,0,0]}`,
+		`{"path":"a.py","text":"x","area":[0.1,0.2,0.3,0.4]}`,
+		`{"text":"x","area":[0.1,0.2,0.3,0.4]}`,
+	} {
+		require.Equal(t, 400, send(wrong).Code, wrong)
+	}
+	require.Equal(t, 404, send(`{"text":"x","url":"/tickets"}`).Code, "a comment is not a bookmark")
+
+	type answer struct {
+		Threads []struct {
+			Area          *[4]float64
+			Exact, Cutout bool
+		}
+	}
+	read := func(path string) answer {
+		var a answer
+		f.ok(request{path: "/api/file?path=" + path, cookie: bob}, &a)
+		return a
+	}
+	was := read("a.png").Threads
+	require.Len(t, was, 2)
+	require.Equal(t, [4]float64{0.1, 0.2, 0.3, 0.4}, *was[0].Area)
+	require.True(t, was[0].Exact && was[0].Cutout && was[1].Exact && !was[1].Cutout)
+	require.False(t, read("b.svg").Threads[0].Cutout)
+	red := f.do(request{path: "/api/threads/" + edge + "/area"})
+	require.Equal(t, "image/jpeg", red.Header().Get("Content-Type"))
+
+	require.NoError(t, os.WriteFile(filepath.Join(f.root, "a.png"), []byte(aPicture(t, color.RGBA{0, 0, 200, 255})), 0o600))
+	now := read("a.png").Threads
+	require.False(t, now[0].Exact || now[1].Exact)
+	require.Equal(t, red.Body.Bytes(), f.do(request{path: "/api/threads/" + edge + "/area"}).Body.Bytes(), "as it was")
+
+	// what somebody notes for themselves is not for others
+	f.ok(request{path: "/api/threads", cookie: ann, body: `{"kind":"note","path":"a.png","text":"mine","area":[0,0,1,1]}`}, &made)
+	require.Equal(t, 200, f.do(request{path: "/api/threads/" + made.ID + "/area", cookie: ann}).Code)
+	require.Equal(t, 404, f.do(request{path: "/api/threads/" + made.ID + "/area", cookie: bob}).Code)
+	require.Equal(t, 404, f.do(request{path: "/api/threads/..%2fx/area", cookie: ann}).Code)
+}
+
+// The earlier project stays on this computer, and so does what is quoted from it.
+func TestCommentsOnTheEarlierProject(t *testing.T) {
+	f := start(t, "f.local")
+	away := request{host: "f.local:8767", from: "192.168.0.5:4000", cookie: bob}
+	var made struct{ ID string }
+	f.ok(request{path: "/api/threads", cookie: ann,
+		body: `{"path":"before/old.c","text":"why?","line":1,"end":1,"quote":["int old_thing(void) {"]}`}, &made)
+	require.NoError(t, f.store.SaveCutout(made.ID, []byte("jpeg"))) // as of a picture
+	require.NoError(t, f.store.Say(context.Background(), made.ID, comments.Draft{Text: "Because.", Author: comments.LLM}))
+	for _, path := range []string{"/api/threads", "/api/state"} {
+		away.path = path
+		require.Contains(t, f.do(request{path: path}).Body.String(), "before/old.c", path)
+		require.NotRegexp(t, "before/|old_thing", f.do(away).Body.String(), path)
+	}
+	area := "/api/threads/" + made.ID + "/area"
+	require.Equal(t, 200, f.do(request{path: area}).Code)
+	away.path = area
+	require.Equal(t, 404, f.do(away).Code)
+	away.path, away.body = "/api/threads/"+made.ID+"/message", `{"text":"and?"}`
+	require.Equal(t, 404, f.do(away).Code)
 }

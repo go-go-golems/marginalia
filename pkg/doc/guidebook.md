@@ -162,6 +162,44 @@ What does `map()` do if a part of the file is empty? It gets 0 bytes then.
 - `to the other people and not to you` is behind a message for which the reader took away the tick "Ask LLM". It is there so that you
   understand the rest. Do not answer it.
 
+### A comment on a picture
+
+A comment can be on a picture, or on a place in it:
+
+```
+=== 5a21c0  docs/scene.png
+    picture:  /home/ann/sample/docs/scene.png  (1434 x 896)
+    the area: from 610,240 to 820,395 in it
+    cut out:  /home/ann/sample/.marginalia/areas/5a21c0.jpg
+--- READER (Ann), 2026-12-30 16:09
+This is much too bright.
+```
+
+Look at the picture first, and at `cut out`: it is the place as it was when the comment was written, with a frame around it. The area is in
+pixels from the top left. `It has changed since this was written` means that the picture has been made anew. The cutout is still the old one.
+
+### You are the art director of a studio
+
+If the repository has a studio (`marginalia help configuration`), comments can also be on its works. They come to you and not to the artist,
+who does not know of Marginalia:
+
+```
+=== 7b03fe  The last sun on the bones: 2175, round 12
+    page:     /studio/picture/evening/17984-r12-2175.jpg
+    work:     evening
+    picture:  /srv/art/gallery/evening/17984-r12-2175.jpg  (1434 x 896)
+    the area: from 610,240 to 820,395 in it
+    cut out:  /home/ann/sample/.marginalia/areas/7b03fe.jpg
+--- READER (Ann), 2026-12-30 16:09
+This is much too bright.
+```
+
+1. Look at the picture and at the cutout. Decide what follows: it is one more opinion, and you know the brief.
+2. Tell the artist of `work:` with the studio's own command, in your words. Give them the cutout along if the command takes a picture.
+3. Answer here what you have told them, or why you leave it as it is.
+
+If the artist has finished, a new task may be needed. Say so in the answer.
+
 ### Reading before answering
 
 A line and its surroundings are rarely enough. Look at the file, and at who uses the name:
@@ -265,6 +303,8 @@ Addresses that you can give to a person, after `http://127.0.0.1:8767`:
 | `/doc/docs/design.md#section-name` | a section of a document |
 | `/ticket/ID`, `/commit/HASH` | a ticket, a commit |
 | `/comments` | all comments |
+| `/src/docs/scene.png` | a picture |
+| `/studio/work/ID`, `/studio/round/ID/12` | a work of the studio, one of its rounds |
 
 ## Output for programs
 
@@ -285,6 +325,9 @@ Everything that people wrote is in `comments.db`, in the folder `.marginalia/` o
 is no other copy.
 
 - Do not delete, move or edit it. Use the commands.
+- The folder `areas` beside it has a small picture for each comment on a place in a picture.
+- A newer Marginalia may change the form of the file at its first start, and an older one cannot read it then. If several programs use one
+  file, such as a server and a waiting `comments wait`, replace all of them together.
 - For a test, make a repository of your own, or a clone. A clone has no comments.
 - A `git clean -x` or a removed worktree takes it along. Copy it elsewhere first.
 
@@ -304,6 +347,7 @@ is no other copy.
 | No name in a file is a link | The file is not indexed: it is in `vendor`, or outside of `source.only` | `marginalia config` |
 | Names are found "by searching the text" | No permission, or a source has failed | `marginalia names check`, then `marginalia help name-sources` |
 | Links change shortly after the start | The sources have finished | Nothing |
+| The page "Studio" is empty | The folder has no `studio.db` yet, or the setting names another one | `marginalia config` |
 | The page looks old after a new build | The server still runs the old program | Start the server again |
 
 ## See Also

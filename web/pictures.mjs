@@ -1,12 +1,15 @@
 // Takes the pictures of the README. It writes comments, so give it a copy of a
 // repository, with a server that runs there:
 //   node pictures.mjs http://127.0.0.1:8770 COPY-OF-GLIMMUNG-OS ../docs/images
+// MARGINALIA names another program than dist/marginalia.
 import { execFileSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
 
 const [at, cwd, to] = process.argv.slice(2),
-  program = resolve(import.meta.dirname, '../dist/marginalia'),
+  program =
+    process.env.MARGINALIA ??
+    resolve(import.meta.dirname, '../dist/marginalia'),
   run = (words, input) =>
     execFileSync(program, words, { cwd, input, encoding: 'utf8' }),
   browser = await chromium.launch();
@@ -98,6 +101,27 @@ await bob.mouse.move(next.x + 420, next.y + 14, { steps: 8 });
 await bob.mouse.up();
 await card.locator('.flag').first().waitFor();
 await save(card, 'people');
+
+// a place in a picture
+const eye = await person(1100, 880);
+await eye.goto(at + '/src/handbook/pictures/09-held.png');
+await eye.locator('.stage img').waitFor();
+await eye.waitForTimeout(300); // the picture has its size
+const frame = await eye.locator('.stage').boundingBox(),
+  go = (x, y) =>
+    eye.mouse.move(frame.x + frame.width * x, frame.y + frame.height * y, {
+      steps: 4,
+    });
+await go(0.515, 0.23);
+await eye.mouse.down();
+await go(0.985, 0.375);
+await eye.mouse.up();
+await eye
+  .locator('.write textarea')
+  .fill('Which of these has called which? The list should say so.');
+await eye.locator('.write .primary').click();
+await eye.locator('.thread.waiting').waitFor();
+await save(eye, 'picture');
 
 // the work, in the dark
 const dark = await person(1100, 620, { colorScheme: 'dark' });

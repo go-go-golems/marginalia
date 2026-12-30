@@ -31,12 +31,12 @@ function inline(s: string, ctx: Context, old: boolean, inLink = false): string {
       if (name) return keep(note(name, words, ctx));
       if (code) return keep(`<code>${links(code.slice(1, -1), true)}</code>`);
       if (bare) return keep(anchor(target(bare, ctx), esc(bare)));
-      const shown = m[0] === '!' && picture(url, ctx);
-      return keep(
-        shown
-          ? `<img src="${esc(shown)}" alt="${esc(text)}" loading="lazy">`
-          : anchor(target(url, ctx), inline(text, ctx, old, true)),
-      );
+      const shown = m[0] === '!' && picture(url, ctx),
+        img = `<img src="${esc(shown)}" alt="${esc(text)}" loading="lazy">`;
+      if (!shown)
+        return keep(anchor(target(url, ctx), inline(text, ctx, old, true)));
+      // one that is pressed opens, and there one can comment on a part of it
+      return keep(inLink ? img : anchor(target(url, ctx), img));
     });
   return links(cut, false)
     .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
@@ -273,7 +273,7 @@ function partHTML(b: Block, ctx: Context, join: boolean): string {
   }
   // a picture alone is a figure, and the text in the brackets its caption
   const alone = /^!\[([^\]]+)\]\([^()\s]+\)$/.exec(b.text.trim());
-  if (alone && one(b.text).startsWith('<img'))
+  if (alone && /^(<a [^>]*>)?<img/.test(one(b.text)))
     return tag(
       'figure',
       {},

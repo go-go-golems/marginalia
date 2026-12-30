@@ -113,7 +113,8 @@ function About({ t, where }: { t: Thread; where?: boolean }) {
   const w = useWorld(),
     place = t.path
       ? lastPart(t.path) + (t.line ? ':' + t.line : '')
-      : (t.title ?? t.url);
+      : (t.title ?? t.url),
+    changed = t.exact === false;
   return (
     <>
       {where && place && (
@@ -121,11 +122,21 @@ function About({ t, where }: { t: Thread; where?: boolean }) {
           {place}
         </Go>
       )}
-      {t.exact === false && (
+      {changed && !!t.line && (
         <div className="was">
           <b>These lines have changed since. They were:</b>
           {t.quote?.join('\n')}
         </div>
+      )}
+      {changed && !t.line && (
+        <div className="was">
+          <b>
+            This picture has changed since.{t.cutout && ' This is how it was:'}
+          </b>
+        </div>
+      )}
+      {t.cutout && (changed || where) && (
+        <img className="cutout" src={`/api/threads/${t.id}/area`} alt="" />
       )}
       {t.sel && <OnWords words={t.sel} />}
     </>

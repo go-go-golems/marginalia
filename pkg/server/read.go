@@ -11,6 +11,7 @@ import (
 	"github.com/go-go-golems/marginalia/pkg/config"
 	"github.com/go-go-golems/marginalia/pkg/htmltext"
 	"github.com/go-go-golems/marginalia/pkg/names"
+	"github.com/go-go-golems/marginalia/pkg/picture"
 	"github.com/go-go-golems/marginalia/pkg/project"
 	"github.com/go-go-golems/marginalia/pkg/repo"
 	"github.com/pkg/errors"
@@ -61,7 +62,8 @@ func (s *Server) getConfig(_ *http.Request, who asker) (any, error) {
 		config.Config
 		Milestone string   `json:"milestone"`
 		Glossary  Glossary `json:"glossary"`
-	}{c, c.Milestone(), s.glossary}, nil
+		Studio    bool     `json:"studio"`
+	}{c, c.Milestone(), s.glossary, s.studio != nil}, nil
 }
 
 // ---- comments, as somebody may see them
@@ -75,6 +77,7 @@ type thread struct {
 	comments.Thread
 	Messages []message              `json:"messages"`
 	Meaning  map[string]names.Brief `json:"meaning"`
+	Cutout   bool                   `json:"cutout"` // one can see what the area was like
 }
 
 // located has the place of its lines now.
@@ -85,18 +88,27 @@ type located struct {
 	Exact bool `json:"exact"`
 }
 
+// withheld: the earlier project is only shown on this computer, and a comment on it has
+// some of its lines.
+func (s *Server) withheld(t comments.Thread, who asker) bool {
+	return !who.local && t.Path != nil && s.old(*t.Path)
+}
+
 // visible gives the threads that this person may see. A note belongs to its author.
 // One without a person is from before, and stays on this computer.
 func (s *Server) visible(ctx context.Context, who asker) ([]thread, error) {
 	all, err := s.store.Threads(ctx, "")
 	out := []thread{}
 	for _, t := range all {
+		if s.withheld(t, who) {
+			continue
+		}
 		if t.Kind != comments.Comment {
 			if p := t.Messages[0].Person; (p == nil && !who.local) || (p != nil && *p != who.id) {
 				continue
 			}
 		}
-		v := thread{Thread: t}
+		v := thread{Thread: t, Cutout: t.Area != nil && s.store.HasCutout(t.ID)}
 		for _, m := range t.Messages {
 			v.Messages = append(v.Messages, message{m, who.id != "" && m.Person != nil && *m.Person == who.id})
 		}
@@ -153,6 +165,17 @@ type sourceAnswer struct {
 	names.File
 }
 
+// locate says where a thread is in the lines of today, or whether its picture is still
+// the one that was seen.
+func locate(t thread, lines []string, hash string) located {
+	l := located{thread: t, Exact: t.Seen == nil || *t.Seen == hash}
+	if t.Line != nil {
+		first, last, exact := t.Locate(lines)
+		l.At, l.To, l.Exact = &first, &last, exact
+	}
+	return l
+}
+
 func (s *Server) getFile(r *http.Request, who asker) (any, error) {
 	ctx, q := r.Context(), r.URL.Query()
 	p, at, base := q.Get("path"), q.Get("at"), s.repo.CommitOK(q.Get("base"))
@@ -172,18 +195,18 @@ func (s *Server) getFile(r *http.Request, who asker) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	now := s.names.Of("")
+	now, hash := s.names.Of(""), ""
+	if isPicture(p) {
+		if b, err := s.repo.Bytes(p, at); err == nil {
+			hash = picture.Hash(b)
+		}
+	}
 	for _, t := range ts {
 		if t.Path == nil || *t.Path != p {
 			continue
 		}
 		meant(&t, now)
-		l := located{thread: t, Exact: true}
-		if t.Line != nil {
-			first, last, exact := t.Locate(lines)
-			l.At, l.To, l.Exact = &first, &last, exact
-		}
-		a.Threads = append(a.Threads, l)
+		a.Threads = append(a.Threads, locate(t, lines, hash))
 	}
 	if !s.old(p) {
 		a.Mentions = s.project.OfFile(p)
@@ -272,14 +295,18 @@ type answered struct {
 	ID     string  `json:"id"`
 	Thread string  `json:"thread"`
 	Path   *string `json:"path"`
+	URL    *string `json:"url"`
+	Title  *string `json:"title"`
 	Line   *int    `json:"line"`
 	TS     float64 `json:"ts"`
 }
 
 type queued struct {
-	ID   string  `json:"id"`
-	Path *string `json:"path"`
-	Text string  `json:"text"`
+	ID    string  `json:"id"`
+	Path  *string `json:"path"`
+	URL   *string `json:"url"`
+	Title *string `json:"title"`
+	Text  string  `json:"text"`
 }
 
 type state struct {
@@ -326,6 +353,9 @@ func (s *Server) getState(r *http.Request, who asker) (any, error) {
 		return nil, err
 	}
 	for _, t := range ts {
+		if s.withheld(t, who) {
+			continue
+		}
 		if t.Path != nil {
 			n := out.Threads[*t.Path]
 			if !t.Resolved {
@@ -341,12 +371,12 @@ func (s *Server) getState(r *http.Request, who asker) (any, error) {
 			if m.Author == comments.Reader {
 				asked = m.Text
 			} else {
-				out.Answers = append(out.Answers, answered{t.ID + ":" + itoa(m.ID), t.ID, t.Path, t.Line, m.TS})
+				out.Answers = append(out.Answers, answered{t.ID + ":" + itoa(m.ID), t.ID, t.Path, t.URL, t.Title, t.Line, m.TS})
 			}
 		}
 		if t.Waiting {
 			out.Waiting++
-			out.Queue = append(out.Queue, queued{t.ID, t.Path, cut(asked, 120)})
+			out.Queue = append(out.Queue, queued{t.ID, t.Path, t.URL, t.Title, cut(asked, 120)})
 		}
 	}
 	if who.id != "" {

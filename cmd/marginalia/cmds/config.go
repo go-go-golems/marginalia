@@ -15,6 +15,7 @@ import (
 	"github.com/go-go-golems/marginalia/pkg/names"
 	"github.com/go-go-golems/marginalia/pkg/project"
 	"github.com/go-go-golems/marginalia/pkg/repo"
+	"github.com/go-go-golems/marginalia/pkg/studio"
 )
 
 type ConfigCommand struct{ *cmds.CommandDescription }
@@ -68,6 +69,11 @@ func (c *ConfigCommand) RunIntoGlazeProcessor(ctx context.Context, v *values.Val
 	}
 	if m := k.Milestone(); m != "" {
 		if err := row("milestones", m, len(r.Tags()), "tags"); err != nil {
+			return err
+		}
+	}
+	if k.Studio != "" {
+		if err := studioRow(ctx, k, row); err != nil {
 			return err
 		}
 	}
@@ -131,4 +137,24 @@ func where(c project.Collection, k *config.Config, all []string, tickets bool) s
 		notes = append(notes, "the bar has a page "+c.Name+" already, of the tickets: choose another name")
 	}
 	return strings.Join(notes, "; ")
+}
+
+// studioRow says whether the studio can be read, because its database belongs to another
+// program.
+func studioRow(ctx context.Context, k *config.Config, row func(name, value string, files int, note string) error) error {
+	s := studio.Open(k.Path(k.Studio))
+	a, err := s.Now(ctx)
+	switch {
+	case err != nil:
+		return row("studio", s.Folder, 0, err.Error())
+	case !a.There:
+		return row("studio", s.Folder, 0, "there is no studio.db yet")
+	}
+	n := 0
+	for _, w := range a.Works {
+		for _, r := range w.Rounds {
+			n += len(r.Pictures)
+		}
+	}
+	return row("studio", s.Folder, n, fmt.Sprintf("pictures of %d works, and it is /studio", len(a.Works)))
 }

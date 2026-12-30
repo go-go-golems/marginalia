@@ -1,15 +1,22 @@
 // What is being written. A draft is here and not in its field, so that a text can be
 // drawn again while somebody writes on it. It is only given up by the person.
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
+import type { Area } from '../api/types.ts';
 
-// the lines that a comment is about, with their text: they may move
-export interface On {
-  path: string;
+// what a comment is about: a file or a page, and perhaps a part of it
+export interface Thing {
+  path?: string;
+  at?: string;
+  url?: string;
+  sel?: string; // some words
+  area?: Area; // of a picture
+}
+// some lines of it, with their text: they may move
+export interface On extends Thing {
   at: string;
   line: number;
   end: number;
   quote: string[];
-  sel?: string; // some words of them
 }
 interface Common {
   key: string;
@@ -18,7 +25,7 @@ interface Common {
 }
 export type Draft = Common &
   (
-    | { kind: 'comment' | 'note'; on: On | null } // null: on nothing special
+    | { kind: 'comment' | 'note'; on: Thing | null } // null: on nothing special
     | { kind: 'reply'; thread: string }
     | { kind: 'edit'; thread: string; message: number; note: boolean }
   );
@@ -56,6 +63,10 @@ const slice = createSlice({
 });
 export const drafts = slice.actions;
 export const draftsReducer = slice.reducer;
+
+// the lines that a draft is on, if it is on lines
+export const linesOf = (d: Draft | undefined): On | null =>
+  d && 'on' in d && d.on && 'line' in d.on ? (d.on as On) : null;
 
 // Where the lines of a draft are now: the nearest place with the same text, or else
 // the old numbers.

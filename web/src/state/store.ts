@@ -9,6 +9,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { api } from '../api/client.ts';
 import { dockReducer, restored, saved } from '../dock/slice.ts';
 import { cardReducer } from './card.ts';
+import { looksReducer } from './looks.ts';
 import { type Draft, draftsReducer } from './drafts.ts';
 import { peopleReducer } from './people.ts';
 import { prefsReducer, usual } from './prefs.ts';
@@ -23,6 +24,7 @@ const reducer = combineReducers({
   seen: seenReducer,
   people: peopleReducer,
   card: cardReducer,
+  looks: looksReducer,
 });
 export type RootState = ReturnType<typeof reducer>;
 

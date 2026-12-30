@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/go-go-golems/marginalia/pkg/comments"
+	"github.com/go-go-golems/marginalia/pkg/picture"
 	"github.com/go-go-golems/marginalia/pkg/presence"
 	"github.com/pkg/errors"
 )
@@ -56,6 +57,7 @@ func (s *Server) postThread(r *http.Request, who asker) (any, error) {
 		Kind, Text, Path, At, Sel, URL, Title string
 		Line, End                             *int
 		Quote                                 []string
+		Area                                  *picture.Area
 		Ask                                   *bool
 	}
 	if err := s.read(r, &d); err != nil {
@@ -74,8 +76,26 @@ func (s *Server) postThread(r *http.Request, who asker) (any, error) {
 	if at.Commit == "" {
 		at.Commit = s.repo.Head()
 	}
-	if d.Path != "" && d.Line != nil {
-		at.Lines = s.repo.Lines(d.Path, d.At)
+	thing, err := s.find(r.Context(), d.URL)
+	if err != nil {
+		return nil, err
+	}
+	var on subject
+	switch {
+	case d.Path != "":
+		on = s.subject(d.Path, d.At)
+	case thing != nil: // its title is the one we know, and not one that was sent
+		at.URL, at.Title, on = thing.Address, thing.Title, s.thingSubject(thing)
+	case kind == comments.Note && d.URL != "":
+		if !ourPage.MatchString(d.URL) {
+			return nil, Wrong{http.StatusBadRequest, "This is not a page of ours."}
+		}
+		at.URL, at.Title = cut(d.URL, 500), cut(d.Title, 200)
+	case d.URL != "":
+		return nil, Wrong{http.StatusNotFound, "There is nothing to comment on at this address."}
+	}
+	if d.Line != nil && on.lines != nil {
+		at.Lines = on.lines()
 		if d.End == nil || *d.Line < 1 || *d.End < *d.Line || *d.End > len(at.Lines) {
 			return nil, Wrong{http.StatusBadRequest, "There are no such lines."}
 		}
@@ -85,15 +105,55 @@ func (s *Server) postThread(r *http.Request, who asker) (any, error) {
 				"These lines changed while you were writing. Select them again; your text is kept."}
 		}
 	}
-	if kind == comments.Note && d.Path == "" && d.URL != "" {
-		if !ourPage.MatchString(d.URL) {
-			return nil, Wrong{http.StatusBadRequest, "This is not a page of ours."}
+	var seen []byte // read once: the hash and the cutout have to be of the same picture
+	if on.picture != nil {
+		b, err := on.picture()
+		if err != nil {
+			return nil, errors.Wrap(err, "read a picture")
 		}
-		at.URL, at.Title = cut(d.URL, 500), cut(d.Title, 200)
+		seen, at.Seen = b, picture.Hash(b)
+	}
+	if d.Area != nil {
+		if seen == nil || !d.Area.Valid() {
+			return nil, Wrong{http.StatusBadRequest, "There is no such place in a picture."}
+		}
+		at.Area = d.Area
 	}
 	id, err := s.store.NewThread(r.Context(), kind, at, comments.Draft{Text: text, Author: comments.Reader,
 		Person: who.id, Ask: d.Ask == nil || *d.Ask})
+	if err == nil && d.Area != nil {
+		s.cutOut(id, seen, *d.Area)
+	}
 	return map[string]string{"id": id}, err
+}
+
+// A subject is what a thread can be on a part of: lines of a text, or a picture.
+type subject struct {
+	lines   func() []string
+	picture func() ([]byte, error)
+}
+
+func (s *Server) subject(path, at string) subject {
+	on := subject{lines: func() []string { return s.repo.Lines(path, at) }}
+	if isPicture(path) {
+		on.picture = func() ([]byte, error) { return s.repo.Bytes(path, at) }
+	}
+	return on
+}
+
+// cutOut keeps what an area was like. The comment is saved already and is worth more:
+// without a cutout it only says where in the picture something is.
+func (s *Server) cutOut(thread string, b []byte, a picture.Area) {
+	if _, ok := picture.Size(b); !ok {
+		return // an SVG, for example
+	}
+	c, err := picture.Cut(b, a)
+	if err == nil {
+		err = s.store.SaveCutout(thread, c)
+	}
+	if err != nil {
+		log.Warn().Err(err).Str("thread", thread).Msg("there is no cutout for this comment")
+	}
 }
 
 func (s *Server) postOnThread(r *http.Request, who asker) (any, error) {

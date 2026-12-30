@@ -23,6 +23,7 @@ const config = {
   earlier: { name: 'devloop' },
   milestone: 'lab-',
   collections: [],
+  studio: false,
   glossary: {
     CR2: manual('cr2'),
     CR3: manual('cr3'),
@@ -166,7 +167,7 @@ describe('Markdown', () => {
   });
   it('shows pictures and drawings', () => {
     expect(one('![A page, `ec`](docs/a.png)', { path: 'README.md' })).toBe(
-      '<figure><img src="/picture/docs/a.png" alt="A page, `ec`" loading="lazy"><figcaption>A page, <code>ec</code></figcaption></figure>',
+      '<figure><a href="/src/docs/a.png" data-in><img src="/picture/docs/a.png" alt="A page, `ec`" loading="lazy"></a><figcaption>A page, <code>ec</code></figcaption></figure>',
     );
     expect(one('```mermaid Who asks *whom*\nA->>B: <b>\n```')).toBe(
       '<figure class="drawn"><mermaid-picture><pre>A-&gt;&gt;B: &lt;b&gt;</pre></mermaid-picture><figcaption>Who asks <i>whom</i></figcaption></figure>',

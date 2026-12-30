@@ -18,6 +18,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"path"
 	"regexp"
 	"slices"
@@ -31,6 +32,7 @@ import (
 	"github.com/go-go-golems/marginalia/pkg/presence"
 	"github.com/go-go-golems/marginalia/pkg/project"
 	"github.com/go-go-golems/marginalia/pkg/repo"
+	"github.com/go-go-golems/marginalia/pkg/studio"
 	"github.com/pkg/errors"
 	"golang.org/x/sync/errgroup"
 )
@@ -42,8 +44,9 @@ type Server struct {
 	names    *names.Names
 	project  *project.Project
 	presence *presence.Presence
-	page     fs.FS    // the built page: index.html and assets/
-	network  []string // names under which other computers may ask
+	studio   *studio.Studio // or nil
+	page     fs.FS          // the built page: index.html and assets/
+	network  []string       // names under which other computers may ask
 	glossary Glossary
 	hub      *hub
 }
@@ -59,6 +62,9 @@ func New(ctx context.Context, c *config.Config, r *repo.Repo, s *comments.Store,
 	}
 	v := &Server{config: c, repo: r, store: s, names: names.New(c, r), project: project.New(c, r),
 		presence: presence.New(), page: page, glossary: g}
+	if c.Studio != "" {
+		v.studio = studio.Open(c.Path(c.Studio))
+	}
 	for _, n := range network {
 		v.network = append(v.network, strings.ToLower(n))
 	}
@@ -138,6 +144,9 @@ func (s *Server) Handler() http.Handler {
 		"GET /api/files":               s.getFiles,
 		"GET /api/threads":             s.getThreads,
 		"GET /api/commit":              s.getCommit,
+		"GET /api/studio":              s.getStudio,
+		"GET /api/studio/work":         s.getStudioWork,
+		"GET /api/studio/paper":        s.getStudioPaper,
 		"POST /api/threads":            s.postThread,
 		"POST /api/threads/{id}/{act}": s.postOnThread,
 		"POST /api/here":               s.postHere,
@@ -145,8 +154,10 @@ func (s *Server) Handler() http.Handler {
 	} {
 		m.HandleFunc(p, s.json(f))
 	}
+	m.HandleFunc("GET /api/threads/{id}/area", s.cutout)
 	m.HandleFunc("GET /api/events", s.events)
 	m.HandleFunc("GET /picture/{path...}", s.picture)
+	m.HandleFunc("GET /gallery/{path...}", s.gallery)
 	m.HandleFunc("GET /assets/", s.asset)
 	m.HandleFunc("GET /", s.index)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -268,19 +279,45 @@ func (s *Server) asksOld(r *http.Request) bool {
 var pictures = map[string]string{".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
 	".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml"}
 
+func isPicture(p string) bool { return pictures[strings.ToLower(path.Ext(p))] != "" }
+
+func noPicture(w http.ResponseWriter) {
+	send(w, http.StatusNotFound, map[string]string{"error": "There is no such picture."})
+}
+
 func (s *Server) picture(w http.ResponseWriter, r *http.Request) {
-	p := r.PathValue("path")
-	kind := pictures[path.Ext(p)]
-	if kind == "" || (s.old(p) && !local(r)) || !s.repo.Known(p, "") {
-		send(w, http.StatusNotFound, map[string]string{"error": "There is no such picture."})
+	p, at := r.PathValue("path"), r.URL.Query().Get("at")
+	if !isPicture(p) || (s.old(p) && !local(r)) || (at != "" && !s.repo.IsTag(at)) || !s.repo.Known(p, at) {
+		noPicture(w)
 		return
 	}
-	f, err := s.repo.Open(p, "")
+	f, err := s.repo.Open(p, at)
 	if err != nil {
-		send(w, http.StatusNotFound, map[string]string{"error": "There is no such picture."})
+		noPicture(w)
 		return
 	}
 	defer func() { _ = f.Close() }()
+	show(w, r, f, pictures[strings.ToLower(path.Ext(p))])
+}
+
+// cutout is what a comment was about, for a picture that has changed since.
+func (s *Server) cutout(w http.ResponseWriter, r *http.Request) {
+	ts, err := s.visible(r.Context(), s.who(r)) // a note belongs to its author
+	id := r.PathValue("id")
+	if err != nil || !slices.ContainsFunc(ts, func(t thread) bool { return t.ID == id }) {
+		noPicture(w)
+		return
+	}
+	f, err := s.store.OpenCutout(id)
+	if err != nil {
+		noPicture(w)
+		return
+	}
+	defer func() { _ = f.Close() }()
+	show(w, r, f, "image/jpeg")
+}
+
+func show(w http.ResponseWriter, r *http.Request, f *os.File, kind string) {
 	changed := time.Time{}
 	if i, err := f.Stat(); err == nil {
 		changed = i.ModTime()

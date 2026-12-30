@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/go-go-golems/marginalia/pkg/picture"
 	"github.com/pkg/errors"
 	_ "modernc.org/sqlite" // the driver
 )
@@ -27,7 +28,7 @@ const (
 	Comment = "comment"
 	Note    = "note" // to oneself. One without text is a bookmark
 	Colours = 8
-	version = 3
+	version = 4
 	around  = 3 // lines kept before and after the commented ones
 )
 
@@ -38,7 +39,9 @@ CREATE TABLE threads (
   url TEXT, title TEXT,                     -- another page
   sel TEXT,                                 -- the words that were selected
   quote TEXT, before TEXT, after TEXT,      -- the lines as they were, in JSON
-  "commit" TEXT, resolved INTEGER NOT NULL DEFAULT 0, ts REAL NOT NULL);
+  "commit" TEXT, resolved INTEGER NOT NULL DEFAULT 0, ts REAL NOT NULL,
+  area TEXT,                                -- a frame in a picture: [x, y, w, h], from 0 to 1
+  seen TEXT);                               -- the picture's hash as it was
 CREATE TABLE messages (
   id INTEGER PRIMARY KEY, thread TEXT NOT NULL REFERENCES threads(id),
   author TEXT NOT NULL,                     -- 'reader', or 'claude': the LLM
@@ -50,13 +53,23 @@ CREATE INDEX by_thread ON messages(thread);
 CREATE TABLE people (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, colour INTEGER NOT NULL,
   ts REAL NOT NULL);
-PRAGMA user_version = 3;
+PRAGMA user_version = 4;
+`
+
+// areas are new in format 4
+const areas = `
+ALTER TABLE threads ADD COLUMN area TEXT;
+ALTER TABLE threads ADD COLUMN seen TEXT;
+PRAGMA user_version = 4;
 `
 
 type Store struct {
 	Folder string
 	db     *sql.DB
 }
+
+// Area is a frame in a picture.
+type Area = picture.Area
 
 type Message struct {
 	ID     int64   `json:"id"`
@@ -77,6 +90,8 @@ type Thread struct {
 	End      *int      `json:"end"`
 	URL      *string   `json:"url"`
 	Title    *string   `json:"title"`
+	Area     *Area     `json:"area"`
+	Seen     *string   `json:"-"`
 	Sel      *string   `json:"sel"`
 	Quote    []string  `json:"quote"`
 	Before   []string  `json:"before"`
@@ -133,6 +148,9 @@ func (s *Store) prepare(ctx context.Context) error {
 				return err
 			}
 			return s.ignore()
+		case 3: // the file is the only copy of what people wrote, so it goes on
+			_, err := tx.ExecContext(ctx, areas)
+			return err
 		}
 		return errors.Errorf("has the format %d, and this program knows only %d", v, version)
 	})
@@ -205,7 +223,7 @@ func (s *Store) Threads(ctx context.Context, kind string) ([]Thread, error) {
 	// one statement reads one state of the file, and needs no lock for writing
 	rows, err := s.db.QueryContext(ctx, `
 SELECT t.id, t.kind, t.path, t.line, t.end, t.url, t.title, t.sel, t.quote, t.before,
-  t.after, t."commit", t.resolved, t.ts,
+  t.after, t."commit", t.resolved, t.ts, t.area, t.seen,
   m.id, m.author, m.text, m.ts, m.person, m.ask, p.name, p.colour
 FROM threads t JOIN messages m ON m.thread = t.id LEFT JOIN people p ON p.id = m.person
 WHERE NOT m.withdrawn AND (?1 = '' OR t.kind = ?1) ORDER BY t.ts, t.id, m.id`, kind)
@@ -217,14 +235,19 @@ WHERE NOT m.withdrawn AND (?1 = '' OR t.kind = ?1) ORDER BY t.ts, t.id, m.id`, k
 	for rows.Next() {
 		var t Thread
 		var m Message
-		var quote, before, after sql.NullString
+		var quote, before, after, area sql.NullString
 		if err := rows.Scan(&t.ID, &t.Kind, &t.Path, &t.Line, &t.End, &t.URL, &t.Title,
-			&t.Sel, &quote, &before, &after, &t.Commit, &t.Resolved, &t.TS,
+			&t.Sel, &quote, &before, &after, &t.Commit, &t.Resolved, &t.TS, &area, &t.Seen,
 			&m.ID, &m.Author, &m.Text, &m.TS, &m.Person, &m.Ask, &m.Name, &m.Colour); err != nil {
 			return nil, err
 		}
 		if len(out) == 0 || out[len(out)-1].ID != t.ID {
 			t.Quote, t.Before, t.After = list(quote), list(before), list(after)
+			if area.Valid {
+				if err := json.Unmarshal([]byte(area.String), &t.Area); err != nil {
+					return nil, errors.Wrapf(err, "the area of %s", t.ID)
+				}
+			}
 			out = append(out, t)
 		}
 		last := &out[len(out)-1]
@@ -289,6 +312,8 @@ type Place struct {
 	Path, URL, Title, Sel, Commit string
 	Line, End                     int // from 1; 0 for the file as a whole
 	Lines                         []string
+	Area                          *Area  // of a picture; nil for all of it
+	Seen                          string // the hash of the picture
 }
 
 func (s *Store) NewThread(ctx context.Context, kind string, at Place, d Draft) (string, error) {
@@ -317,11 +342,19 @@ func (s *Store) NewThread(ctx context.Context, kind string, at Place, d Draft) (
 		before = text(at.Lines[max(0, at.Line-1-around) : at.Line-1])
 		after = text(at.Lines[at.End:min(len(at.Lines), at.End+around)])
 	}
+	var area any
+	if at.Area != nil {
+		j, err := json.Marshal(at.Area)
+		if err != nil {
+			return "", err
+		}
+		area = string(j)
+	}
 	return id, s.do(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO threads
-(id, kind, path, line, end, url, title, sel, quote, before, after, "commit", ts)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, kind, null(at.Path), line, end, null(at.URL),
-			null(at.Title), null(at.Sel), quote, before, after, null(at.Commit), now())
+(id, kind, path, line, end, url, title, sel, quote, before, after, "commit", ts, area, seen)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, kind, null(at.Path), line, end, null(at.URL),
+			null(at.Title), null(at.Sel), quote, before, after, null(at.Commit), now(), area, null(at.Seen))
 		if err != nil {
 			return err
 		}
@@ -379,12 +412,47 @@ func (s *Store) EditNote(ctx context.Context, thread, text string) error {
 }
 
 func (s *Store) DeleteNote(ctx context.Context, thread string) error {
-	return s.do(ctx, func(tx *sql.Tx) error {
+	gone := int64(0) // a comment is not deleted, and keeps its cutout
+	err := s.do(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM messages WHERE thread =
 (SELECT id FROM threads WHERE id = ? AND kind = 'note')`, thread); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, "DELETE FROM threads WHERE id = ? AND kind = 'note'", thread)
+		done, err := tx.ExecContext(ctx, "DELETE FROM threads WHERE id = ? AND kind = 'note'", thread)
+		if err == nil {
+			gone, err = done.RowsAffected()
+		}
 		return err
 	})
+	if err != nil || gone == 0 {
+		return err
+	}
+	if err := os.Remove(s.Cutout(thread)); !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}
+
+// ---- what a picture was like
+
+// Cutout is the file with what a comment was about. It is a file, because an agent can
+// only look at files. There is none for a kind of picture that cannot be cut.
+func (s *Store) Cutout(thread string) string { return filepath.Join(s.Folder, "areas", thread+".jpg") }
+
+// OpenCutout opens it. The name of a thread cannot lead out of the folder.
+func (s *Store) OpenCutout(thread string) (*os.File, error) {
+	return os.OpenInRoot(filepath.Join(s.Folder, "areas"), thread+".jpg")
+}
+
+func (s *Store) HasCutout(thread string) bool {
+	_, err := os.Stat(s.Cutout(thread))
+	return err == nil
+}
+
+func (s *Store) SaveCutout(thread string, b []byte) error {
+	f := s.Cutout(thread)
+	if err := os.MkdirAll(filepath.Dir(f), 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(f, b, 0o600)
 }

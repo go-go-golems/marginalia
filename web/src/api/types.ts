@@ -29,6 +29,7 @@ export interface Config {
   earlier: { name: string } | null;
   milestone: string;
   glossary: Record<string, Entry>;
+  studio: boolean; // there are pages of an art direction studio
 }
 
 export interface Person {
@@ -36,10 +37,17 @@ export interface Person {
   name: string;
   colour: number;
 }
+// what a thread is on: a file, a page of ours, or nothing special
+export interface Whereabouts {
+  path: string | null;
+  url: string | null;
+  title: string | null;
+}
 export interface State {
   tree: string; // changes with the files, "comments" with the comments
   names: number; // changes when the server knows more about names
   comments: string;
+  studio: string; // changes when somebody works in the studio
   app: string; // changes with the page itself
   watching: boolean;
   doing: string[];
@@ -49,8 +57,8 @@ export interface State {
   head: string;
   changed: Record<string, [number | string, number | string]>;
   threads: Record<string, [open: number, waiting: number]>;
-  answers: { id: string; thread: string; path: string | null }[];
-  queue: { id: string; path: string | null; text: string }[];
+  answers: (Whereabouts & { id: string; thread: string })[];
+  queue: (Whereabouts & { id: string; text: string })[];
   waiting: number;
   me: Person | null;
 }
@@ -148,14 +156,15 @@ export interface Message {
   colour: number | null;
   mine: boolean;
 }
-export interface Thread {
+// a frame in a picture, as fractions of its width and height
+export type Area = [x: number, y: number, w: number, h: number];
+export interface Thread extends Whereabouts {
   id: string;
   kind: 'comment' | 'note';
-  path: string | null;
   line: number | null;
   end: number | null;
-  url: string | null;
-  title: string | null;
+  area: Area | null;
+  cutout: boolean; // the server has kept what the area was like
   sel: string | null;
   quote: string[] | null;
   resolved: boolean;
@@ -163,7 +172,7 @@ export interface Thread {
   ts: number;
   messages: Message[];
   meaning: Meaning;
-  // in a file: where its lines are now, and whether they are still the same
+  // in a file: where its lines are now, and whether they or the picture are the same
   at?: number | null;
   to?: number | null;
   exact?: boolean;
@@ -178,6 +187,7 @@ export type Change = [path: string, added: Count, removed: Count];
 export interface FileAnswer {
   path: string;
   at: string;
+  stamp: string; // changes with the file
   text: string;
   threads: Thread[];
   hunks: Hunk[];
@@ -206,4 +216,114 @@ export interface Place {
   point: Spot | null;
   from: Spot | null;
   to: Spot | null;
+}
+
+// ---- the studio. Its times are in milliseconds
+
+export type WorkState = 'director' | 'works' | 'waits' | 'taken' | 'aside';
+export interface Head {
+  id: string;
+  title: string;
+  who: string; // the artist, in words
+  persona: string;
+  model: string;
+  thinking: string;
+  chapter: string;
+  why: string;
+  seconds: number;
+  steps: number;
+  started: number;
+  ended: number;
+  state: WorkState;
+  sign: number; // when the last round or picture came
+}
+export interface Picture {
+  file: string; // in the gallery
+  name: string;
+  view: string; // what it shows, also in other rounds; empty for a sheet
+  sheet: boolean;
+  w: number;
+  h: number;
+  at: number;
+  text?: string;
+}
+export interface Round {
+  key: string;
+  n: number | null;
+  at: number;
+  note: string; // of the artist: what has changed
+  next: string; // and what comes then
+  said: string; // of the art director, for the owner
+  verdict: string;
+  follows: string;
+  about: string;
+  pictures: Picture[];
+  sounds: { file: string; label: string }[];
+}
+export interface WorkCard extends Head {
+  n: number;
+  pictures: number;
+  last: Picture | null;
+  words: string;
+  verdict: string;
+  open: number;
+}
+export interface Task {
+  id: number;
+  project: string;
+  title: string;
+  text: string;
+  why: string;
+  state: string;
+  persona: string;
+  work: string;
+  changed: number;
+}
+export interface Persona {
+  id: string;
+  name: string;
+  profession: string;
+  text: string;
+  looks: string;
+  hates: string;
+  model: string;
+  state: string;
+}
+export interface Chapter {
+  id: string;
+  name: string;
+  sentence: string;
+  state: string;
+}
+export interface Studio {
+  there: boolean;
+  changed: number; // when somebody has done something
+  works: WorkCard[];
+  latest: (Round & { work: string; title: string; more: number })[];
+  projects: { id: string; title: string; why: string; state: string }[];
+  tasks: Task[];
+  personas: Persona[];
+  chapters: Chapter[];
+  events: {
+    at: number;
+    task: number;
+    what: string;
+    text: string;
+    by: string;
+  }[];
+}
+export interface StudioWork extends Head {
+  rounds: Round[]; // in the order of time
+  papers: { id: string; kind: string; title: string; at: number }[];
+  decisions: { at: number; what: 'taken' | 'aside'; text: string }[];
+  place: Chapter | null;
+  tasks: Task[];
+  threads: Thread[];
+}
+export interface Paper extends FileAnswer {
+  url: string;
+  title: string;
+  work: string;
+  of: string; // the title of the work
+  pictures: Picture[];
 }

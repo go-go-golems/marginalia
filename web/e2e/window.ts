@@ -12,6 +12,7 @@ import {
 } from 'playwright';
 import { afterAll, afterEach, beforeAll, expect } from 'vitest';
 import { makeRepository } from './repository.ts';
+import { makeStudio } from './studio.ts';
 
 const BIN =
   process.env.MARGINALIA ??
@@ -25,9 +26,10 @@ const freePort = () =>
   });
 
 // REPO names another repository to look at. Its database is used then, so give
-// a copy.
-export function useWindow() {
+// a copy. studio: an art direction studio beside it.
+export function useWindow(with_: { studio?: boolean } = {}) {
   const own = process.env.REPO ? null : makeRepository(),
+    desk = own && with_.studio ? makeStudio(own.top) : null,
     repo = process.env.REPO ?? own!.repo,
     env = own
       ? {
@@ -68,6 +70,7 @@ export function useWindow() {
   afterAll(async () => {
     await browser?.close();
     server?.kill();
+    desk?.close();
     if (own) rmSync(own.top, { recursive: true, force: true });
   });
   afterEach(() => {
@@ -90,6 +93,7 @@ export function useWindow() {
     execFileSync(BIN, words, { cwd: repo, env, input, encoding: 'utf8' });
   return {
     repo,
+    desk: desk!,
     complaints,
     url: (u: string) => at + u,
     // a new person each time, who sees the page for the first time

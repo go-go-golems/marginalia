@@ -50,6 +50,7 @@ earlier:                        # a second one, only on this computer
   path: ~/code/devloop
 glossary: docs/glossary.yaml    # words with a link to a manual
 compile_commands: out/compile_commands.json
+studio: .studio                 # an art direction studio, see below
 check:
   without: ["reports/**"]       # texts of their time: marginalia check
 names:                          # see: marginalia help name-sources
@@ -92,6 +93,32 @@ comments, an outline and links to the source:
 them in `/tickets`, and the steps of their diaries in `/diary`. So call a diary of your own something else than "Diary".
 
 `marginalia texts` lists all of it in the reader's order.
+
+## Pictures
+
+Every picture of the repository (PNG, JPEG, GIF, WebP, SVG) opens as one, and needs no setting. A frame that is drawn on it says what a
+comment is about. The comment also keeps a copy of that place, in the folder `areas` beside `comments.db`, since a picture is often made anew.
+
+## A studio
+
+In an **art direction studio**, an art director lets several artists work, for example coding agents that build a scene. After each round of work
+an artist takes pictures, and the art director judges them. `studio` names the folder where the studio keeps this:
+
+| In the folder | What it is |
+|---|---|
+| `studio.db` | SQLite, with the tables `person`, `round`, `picture`, `paper`, `decision`, `project`, `task`, `persona`, `chapter`, `event`, and perhaps `sound` |
+| `gallery/` | the pictures and sounds that it names |
+
+The folder can be outside of the repository, and it need not exist yet. Marginalia only reads it, also while somebody writes there, and starts
+none of the studio's programs. With the setting, the bar has a page "Studio":
+
+- **Now**: who is at work, whose work waits, and the newest pictures.
+- **Works**: all of them. One work shows a picture large and the same view of its other rounds below it. The arrow keys go from round to round,
+  and with Shift through the pictures of one round. The names of the pictures say what belongs together: `r12-gate.jpg` and `r13-gate.jpg` are the
+  view `gate` in rounds 12 and 13.
+- **Plan**: the projects with their tasks, and the artists that can be asked.
+
+`pkg/studio/testdata/studio.sql` in Marginalia's source has the tables with an example.
 
 ## Folders of the source
 

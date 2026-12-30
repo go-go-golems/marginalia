@@ -14,6 +14,9 @@ import (
 	"github.com/go-go-golems/glazed/pkg/types"
 	"github.com/go-go-golems/marginalia/cmd/marginalia/cmds/common"
 	"github.com/go-go-golems/marginalia/pkg/comments"
+	"github.com/go-go-golems/marginalia/pkg/picture"
+	"github.com/go-go-golems/marginalia/pkg/repo"
+	"github.com/go-go-golems/marginalia/pkg/studio"
 	"github.com/pkg/errors"
 )
 
@@ -27,44 +30,53 @@ func deref[T any](p *T) T {
 	return *p
 }
 
-// where a thread is now
-func place(e *common.Env, t *comments.Thread) ([]string, int, int, bool) {
+// find gives what a thread of the studio is on, or nil when it is gone.
+func find(ctx context.Context, e *common.Env, t *comments.Thread) (*studio.Thing, error) {
+	if e.Studio == nil || t.URL == nil {
+		return nil, nil //nolint:nilnil // there is none, and that is no error
+	}
+	a, err := e.Studio.Now(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return a.Find(*t.URL), nil
+}
+
+// place says where a thread is now, in the lines of its file or of its paper.
+func place(e *common.Env, t *comments.Thread, on *studio.Thing) ([]string, int, int, bool) {
 	if t.Line == nil {
 		return nil, 0, 0, true
 	}
 	lines := []string{}
-	if e.Repo.Known(*t.Path, "") {
+	switch {
+	case on != nil && on.Paper != nil:
+		lines = repo.Split(on.Paper.Body)
+	case t.Path != nil && e.Repo.Known(*t.Path, ""):
 		lines = e.Repo.Lines(*t.Path, "")
 	}
 	a, b, exact := t.Locate(lines)
 	return lines, a, b, exact
 }
 
-// write a thread with its lines, for somebody who has only this text
-func write(w io.Writer, e *common.Env, t *comments.Thread) error {
+type sayer func(format string, args ...any)
+
+// write a thread with what it is on, for somebody who has only this text
+func write(ctx context.Context, w io.Writer, e *common.Env, t *comments.Thread) error {
 	var b strings.Builder
 	say := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
-	if lines, first, last, exact := place(e, t); t.Line != nil {
-		was := ""
-		if !exact {
-			was = fmt.Sprintf("  (changed since; it was %d-%d)", *t.Line, *t.End)
-		}
-		say("=== %s  %s:%d-%d%s", t.ID, *t.Path, first, last, was)
-		if !exact {
-			for _, s := range t.Quote {
-				say("  was | %s", s)
-			}
-		}
-		for i := max(1, first-shown); i <= min(len(lines), last+shown); i++ {
-			mark := " "
-			if first <= i && i <= last {
-				mark = ">"
-			}
-			say("%s%5d | %s", mark, i, lines[i-1])
-		}
-	} else if t.Path != nil {
+	switch {
+	case t.URL != nil:
+		on, err := find(ctx, e, t)
+		inStudio(say, e, t, on, err)
+	case t.Line != nil:
+		writeLines(say, e, t, nil, *t.Path)
+	case t.Path != nil:
 		say("=== %s  %s", t.ID, *t.Path)
-	} else {
+		if t.Seen != nil {
+			b, err := e.Repo.Bytes(*t.Path, "")
+			seen(say, e, t, e.Repo.Full(*t.Path, ""), b, err)
+		}
+	default:
 		say("=== %s  (a general question)", t.ID)
 	}
 	if t.Sel != nil {
@@ -89,10 +101,92 @@ func write(w io.Writer, e *common.Env, t *comments.Thread) error {
 	return err
 }
 
+// writeLines shows the lines that a thread is on, and some around them.
+func writeLines(say sayer, e *common.Env, t *comments.Thread, on *studio.Thing, name string) {
+	lines, first, last, exact := place(e, t, on)
+	was := ""
+	if !exact {
+		was = fmt.Sprintf("  (changed since; it was %d-%d)", *t.Line, *t.End)
+	}
+	say("=== %s  %s:%d-%d%s", t.ID, name, first, last, was)
+	if !exact {
+		for _, s := range t.Quote {
+			say("  was | %s", s)
+		}
+	}
+	for i := max(1, first-shown); i <= min(len(lines), last+shown); i++ {
+		mark := " "
+		if first <= i && i <= last {
+			mark = ">"
+		}
+		say("%s%5d | %s", mark, i, lines[i-1])
+	}
+}
+
+// inStudio is for the art director: they have to know whose work it is, because it is
+// they who tell the artist.
+func inStudio(say sayer, e *common.Env, t *comments.Thread, on *studio.Thing, err error) {
+	if t.Line != nil {
+		writeLines(say, e, t, on, deref(t.Title))
+	} else {
+		say("=== %s  %s", t.ID, deref(t.Title))
+	}
+	say("    page:     %s", *t.URL)
+	switch {
+	case err != nil:
+		say("    The studio cannot be read: %v", err)
+		return
+	case on == nil:
+		say("    This is no longer in the studio.")
+		return
+	}
+	say("    work:     %s", on.Work.ID)
+	if on.Picture != nil && t.Seen != nil {
+		file := e.Studio.Place(on.Picture.File)
+		b, err := e.Studio.Bytes(on.Picture.File)
+		seen(say, e, t, file, b, err)
+	}
+}
+
+// seen tells where a picture is, and which part of it is meant. It says so in files,
+// because an agent can look at those.
+func seen(say sayer, e *common.Env, t *comments.Thread, file string, b []byte, err error) {
+	changed := err != nil || picture.Hash(b) != *t.Seen
+	size, known := picture.Size(b)
+	switch {
+	case err != nil:
+		say("    picture:  %s, which is gone", file)
+	case known:
+		say("    picture:  %s  (%d x %d)", file, size.X, size.Y)
+	default:
+		say("    picture:  %s", file)
+	}
+	if changed && err == nil {
+		say("              It has changed since this was written.")
+	}
+	if t.Area == nil {
+		return
+	}
+	if a := *t.Area; known && !changed {
+		r := a.In(size)
+		say("    the area: from %d,%d to %d,%d in it", r.Min.X, r.Min.Y, r.Max.X, r.Max.Y)
+	} else {
+		say("    the area: %.0f %% from the left, %.0f %% from the top, %.0f %% wide, %.0f %% high",
+			100*a[0], 100*a[1], 100*a[2], 100*a[3])
+	}
+	if e.Store.HasCutout(t.ID) {
+		say("    cut out:  %s", e.Store.Cutout(t.ID))
+	}
+}
+
 func rows(ctx context.Context, e *common.Env, ts []comments.Thread, gp middlewares.Processor) error {
 	for i := range ts {
 		t := &ts[i]
-		_, first, last, exact := place(e, t)
+		on, err := find(ctx, e, t)
+		if err != nil {
+			return err
+		}
+		_, first, last, exact := place(e, t, on)
 		state := "answered"
 		switch {
 		case t.Resolved:
@@ -105,6 +199,7 @@ func rows(ctx context.Context, e *common.Env, ts []comments.Thread, gp middlewar
 		end := t.Messages[len(t.Messages)-1]
 		if err := gp.AddRow(ctx, types.NewRow(
 			types.MRP("id", t.ID), types.MRP("state", state), types.MRP("path", deref(t.Path)),
+			types.MRP("url", deref(t.URL)), types.MRP("title", deref(t.Title)),
 			types.MRP("line", first), types.MRP("end", last), types.MRP("exact", exact),
 			types.MRP("messages", len(t.Messages)), types.MRP("name", deref(end.Name)),
 			types.MRP("when", time.UnixMilli(int64(end.TS*1000)).Format(time.RFC3339)),
@@ -225,7 +320,7 @@ func (c *pending) RunIntoWriter(ctx context.Context, v *values.Values, w io.Writ
 		return err
 	}
 	for i := range ts {
-		if err := write(w, e, &ts[i]); err != nil {
+		if err := write(ctx, w, e, &ts[i]); err != nil {
 			return err
 		}
 	}
@@ -279,7 +374,7 @@ func (c *show) RunIntoWriter(ctx context.Context, v *values.Values, w io.Writer)
 	if err != nil {
 		return err
 	}
-	return write(w, e, t)
+	return write(ctx, w, e, t)
 }
 
 func (c *show) RunIntoGlazeProcessor(ctx context.Context, v *values.Values, gp middlewares.Processor) error {

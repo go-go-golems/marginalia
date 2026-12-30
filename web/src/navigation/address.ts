@@ -15,6 +15,7 @@ const PLAIN = {
   '/notes': 'My notes',
 } as const;
 export type PlainURL = keyof typeof PLAIN;
+const STUDIO = { now: 'Studio', works: 'Works', plan: 'Plan' } as const;
 
 interface Common {
   key: string; // the address without the place in it: one view for each
@@ -29,6 +30,9 @@ export type Address = Common &
     | { kind: 'doc'; path: string }
     | { kind: 'file'; path: string; at: string }
     | { kind: 'name'; id: string; at: string }
+    | { kind: 'studio'; page: keyof typeof STUDIO }
+    | { kind: 'work'; id: string }
+    | { kind: 'paper'; id: string; paper: string }
   );
 
 const decode = (s: string) => {
@@ -38,6 +42,34 @@ const decode = (s: string) => {
     return s;
   }
 };
+// A picture and a round are places in the page of their work.
+function inStudio(u: URL): Address | null {
+  const [page = 'now', id = '', name = ''] = u.pathname
+      .split('/')
+      .slice(2)
+      .map(decode),
+    here = { key: u.pathname, hash: u.hash };
+  switch (page) {
+    case 'now':
+    case 'works':
+    case 'plan':
+      return id ? null : { ...here, kind: 'studio', page };
+    case 'work':
+    case 'picture':
+    case 'round':
+      return id
+        ? {
+            key: '/studio/work/' + encodeURIComponent(id),
+            hash: u.hash || (name && `#${page[0]}-${encodeURIComponent(name)}`),
+            kind: 'work',
+            id,
+          }
+        : null;
+    case 'paper':
+      return name ? { ...here, kind: 'paper', id, paper: name } : null;
+  }
+  return null;
+}
 export function parse(url: string, w: World): Address | null {
   const u = new URL(url, 'http://here'),
     p = decode(u.pathname),
@@ -51,6 +83,7 @@ export function parse(url: string, w: World): Address | null {
   if (p === '/') return { ...here, kind: 'home' };
   if (Object.hasOwn(PLAIN, p))
     return { ...here, kind: 'plain', page: p as PlainURL };
+  if (w.config.studio && /^\/studio(\/|$)/.test(p)) return inStudio(u);
   const list = w.config.collections.find(c => listURL(c) === u.pathname);
   if (list) return { ...here, kind: 'list', name: list.name };
   const text = w.paths.get(u.pathname);
@@ -105,6 +138,19 @@ export function labelOf(a: Address, w: World, others: string[] = []): Label {
         a.at && milestoneName(w, a.at),
         a.id,
       );
+    case 'studio':
+      return named(STUDIO[a.page]);
+    case 'work':
+      return named(a.id);
+    case 'paper': {
+      const [, kind = a.paper, n] = /^(.+?)-(\d+)$/.exec(a.paper) ?? [];
+      return named(
+        kind[0]!.toUpperCase() +
+          kind.slice(1) +
+          (n && n !== '1' ? ' ' + n : ''),
+        a.id,
+      );
+    }
   }
   const own = a.kind === 'doc' ? w.texts.get(a.path) : undefined;
   if (own?.of.one && own.text.n !== null)

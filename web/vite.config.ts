@@ -10,6 +10,7 @@ export default defineConfig({
     proxy: {
       '/api': 'http://127.0.0.1:8768',
       '/picture': 'http://127.0.0.1:8768',
+      '/gallery': 'http://127.0.0.1:8768',
     },
   },
   // the library that draws diagrams is large, and is loaded with the first diagram
