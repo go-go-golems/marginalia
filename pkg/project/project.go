@@ -53,7 +53,8 @@ func (p *Project) Work() Work {
 	return p.work.Get(p.repo, func() Work { return Work{p.collections(), p.tickets()} })
 }
 
-var numbered = regexp.MustCompile(`^(\d+)[-_ .]`)
+// numbered is a text such as 02-memory.md. A year is no such number.
+var numbered = regexp.MustCompile(`^(\d{1,3})[-_ .]`)
 
 // collection gives the place of the first collection that has the file, or -1.
 func (p *Project) collection(file string) int {
@@ -87,7 +88,7 @@ func (p *Project) collections() []Collection {
 	}
 	for _, f := range p.repo.Files("") {
 		i := p.collection(f)
-		if i < 0 || !strings.HasSuffix(f, ".md") {
+		if i < 0 || !config.IsText(f) {
 			continue
 		}
 		o, name := p.outlined()[f], strings.TrimSuffix(path.Base(f), ".md")
@@ -101,6 +102,9 @@ func (p *Project) collections() []Collection {
 			t.N = &n
 		}
 		out[i].Texts = append(out[i].Texts, t)
+	}
+	for _, c := range out { // in the order of the patterns, and by path within one
+		slices.SortStableFunc(c.Texts, func(a, b Text) int { return c.Files.Place(a.Path) - c.Files.Place(b.Path) })
 	}
 	return out
 }
@@ -135,7 +139,10 @@ func (p *Project) beside(f string) bool {
 		return true
 	}
 	for _, c := range p.config.Collections {
-		if dir, _, ok := strings.Cut(c.Files, "/"); ok && dir == top {
+		if slices.ContainsFunc(c.Files, func(one string) bool {
+			dir, _, ok := strings.Cut(one, "/")
+			return ok && dir == top
+		}) {
 			return true
 		}
 	}
@@ -380,6 +387,9 @@ type Ticket struct {
 	Tasks   []Task            `json:"tasks"`
 }
 
+// TicketFiles says in words what ticketIndex looks for.
+const TicketFiles = "ttmp/<date>/<folder>/index.md with `Ticket:`"
+
 var (
 	ticketIndex = regexp.MustCompile(`^ttmp/\d.*/index\.md$`)
 	scriptLine  = regexp.MustCompile(`[\w.-]+ — (.+?[.?:])(?:\s|$)`)
@@ -424,8 +434,8 @@ func (p *Project) ticket(index string, files []string) *Ticket {
 		Related: map[string]string{}, Steps: []Step{}, Tasks: []Task{}}
 	t.Tasks = append(t.Tasks, all[base+"tasks.md"].tasks...)
 	for _, q := range files {
-		if !strings.HasPrefix(q, base) || q == index {
-			continue
+		if !strings.HasPrefix(q, base) || q == index || strings.Contains(q[len(base)-1:], "/.") {
+			continue // the last ones are what a tool keeps for itself
 		}
 		part, _, _ := strings.Cut(q[len(base):], "/")
 		name := path.Base(q)

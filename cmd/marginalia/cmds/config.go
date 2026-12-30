@@ -2,6 +2,9 @@ package cmds
 
 import (
 	"context"
+	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/go-go-golems/glazed/pkg/cmds"
 	"github.com/go-go-golems/glazed/pkg/cmds/values"
@@ -10,6 +13,7 @@ import (
 	"github.com/go-go-golems/marginalia/cmd/marginalia/cmds/common"
 	"github.com/go-go-golems/marginalia/pkg/config"
 	"github.com/go-go-golems/marginalia/pkg/names"
+	"github.com/go-go-golems/marginalia/pkg/project"
 	"github.com/go-go-golems/marginalia/pkg/repo"
 )
 
@@ -19,8 +23,9 @@ var _ cmds.GlazeCommand = &ConfigCommand{}
 
 func NewConfigCommand() *ConfigCommand {
 	return &ConfigCommand{cmds.NewCommandDescription("config",
-		cmds.WithShort("Show the settings of a repository, and how many files they find"),
-		cmds.WithLong("The settings are in "+config.Name+" at the top of the repository. See: marginalia help configuration"),
+		cmds.WithShort("Show the settings of a repository, what they find, and where the page shows it"),
+		cmds.WithLong("The settings are in "+config.Name+" at the top of the repository. For a collection, "+
+			"`files` counts its texts:\nonly Markdown is shown as a text. See: marginalia help configuration"),
 		cmds.WithFlags(common.RepoFlag()),
 	)}
 }
@@ -34,39 +39,35 @@ func (c *ConfigCommand) RunIntoGlazeProcessor(ctx context.Context, v *values.Val
 	if err != nil {
 		return err
 	}
-	row := func(name, value string, files int) error {
+	row := func(name, value string, files int, note string) error {
 		return gp.AddRow(ctx, types.NewRow(types.MRP("setting", name), types.MRP("value", value),
-			types.MRP("files", files)))
+			types.MRP("files", files), types.MRP("note", note)))
 	}
 	from := "defaults, because there is no " + config.Name
 	if k.Found {
 		from = k.Path(config.Name)
 	}
 	all := r.Files("")
-	if err := row("from", from, len(all)); err != nil {
+	if err := row("from", from, len(all), "in the repository"); err != nil {
 		return err
 	}
-	if err := row("title", k.Title, 0); err != nil {
+	if err := row("title", k.Title, 0, ""); err != nil {
 		return err
 	}
-	if err := row("data", k.Path(k.Data), 0); err != nil {
+	if err := row("data", k.Path(k.Data), 0, "comments.db is here, without another copy"); err != nil {
 		return err
 	}
-	taken := map[string]bool{}
-	for _, x := range k.Collections {
-		n := 0
-		for _, p := range all {
-			if !taken[p] && x.Has(p) {
-				taken[p] = true
-				n++
-			}
-		}
-		if err := row("collection "+x.Name, x.Files, n); err != nil {
+	work := project.New(k, r).Work()
+	for _, c := range work.Collections {
+		if err := row("collection "+c.Name, c.Files.String(), len(c.Texts), where(c, k, all, len(work.Tickets) > 0)); err != nil {
 			return err
 		}
 	}
+	if err := row("tickets", project.TicketFiles, len(work.Tickets), "/tickets, and their diaries are /diary"); err != nil {
+		return err
+	}
 	if m := k.Milestone(); m != "" {
-		if err := row("milestones", m, len(r.Tags())); err != nil {
+		if err := row("milestones", m, len(r.Tags()), "tags"); err != nil {
 			return err
 		}
 	}
@@ -77,16 +78,52 @@ func (c *ConfigCommand) RunIntoGlazeProcessor(ctx context.Context, v *values.Val
 		patterns []string
 	}{{"source only", k.Source.Only}, {"source without", k.Source.Without}} {
 		for _, p := range s.patterns {
-			if err := row(s.name, p, config.Count(p, all)); err != nil {
+			if err := row(s.name, p, config.Count(p, all), ""); err != nil {
 				return err
 			}
 		}
 	}
-	if err := row("indexed code", "files whose names have cards", len(n.Paths(""))); err != nil {
+	if err := row("indexed code", "files whose names have cards", len(n.Paths("")), ""); err != nil {
 		return err
 	}
+	note := "may not run, so names are searched in the text: marginalia names allow"
+	if k.Allowed() {
+		note = "may run"
+	}
+	for i, c := range n.Counts("") {
+		if err := row("names "+k.Names[i].Use, k.Names[i].Files, c, note); err != nil {
+			return err
+		}
+	}
 	if k.Earlier != nil {
-		return row("earlier "+k.Earlier.Name, k.Path(k.Earlier.Path), len(r.OldFiles()))
+		return row("earlier "+k.Earlier.Name, k.Path(k.Earlier.Path), len(r.OldFiles()), "only on this computer")
 	}
 	return nil
+}
+
+// where says how a reader comes to a collection, and what may be missing there.
+func where(c project.Collection, k *config.Config, all []string, tickets bool) string {
+	notes := []string{}
+	switch {
+	case c.Home:
+		notes = append(notes, "one by one on the first page")
+	case c.Page() == "":
+		notes = append(notes, "only in the list of files, because it has no `about`")
+	default:
+		notes = append(notes, c.Page())
+	}
+	other := 0
+	for _, p := range all {
+		first := slices.IndexFunc(k.Collections, func(x config.Collection) bool { return x.Has(p) })
+		if first >= 0 && k.Collections[first].Name == c.Name && !config.IsText(p) {
+			other++
+		}
+	}
+	if other > 0 {
+		notes = append(notes, fmt.Sprintf("%d other files fit, but only .md is shown as a text", other))
+	}
+	if n := strings.ToLower(c.Name); tickets && c.Page() != "" && (n == "diary" || n == "tickets") {
+		notes = append(notes, "the bar has a page "+c.Name+" already, of the tickets: choose another name")
+	}
+	return strings.Join(notes, "; ")
 }

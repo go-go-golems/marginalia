@@ -89,8 +89,11 @@ func TestBackground(t *testing.T) {
 		require.Empty(t, f.n.Of("").File("b.moo").Links)
 	}
 	require.Equal(t, v, f.n.Version())
+	require.Equal(t, []int{2}, f.n.Counts(""))
+	require.Equal(t, []Progress{{f.c.Names[0], 0, 2}}, f.n.Progress(""))
 	f.write("go", "")
 	x := f.complete()
+	require.Empty(t, f.n.Progress(""))
 	require.Greater(t, f.n.Version(), v)
 	require.Equal(t, 1, f.started())
 	require.Equal(t, [][4]any{{1, 1, 0, false}}, x.File("b.moo").Links)
@@ -200,4 +203,36 @@ func TestLeftOutButRead(t *testing.T) {
 	_, err = n.Complete(context.Background(), "")
 	require.NoError(t, err)
 	require.Equal(t, was+1, f.started())
+}
+
+// Another program, or the same one later, need not run the source again.
+func TestKeptOnDisk(t *testing.T) {
+	f := start(t)
+	require.NoError(t, f.c.Allow(true))
+	f.write("go", "")
+	links := f.complete().File("b.moo").Links
+	require.Len(t, links, 1)
+	later := func(anew bool) fixture {
+		r, err := repo.New(f.c)
+		require.NoError(t, err)
+		g := f
+		if g.n = New(f.c, r); anew {
+			g.n.Anew()
+		}
+		t.Cleanup(g.n.Close)
+		return g
+	}
+	require.Equal(t, links, later(false).complete().File("b.moo").Links)
+	require.Equal(t, 1, f.started())
+	later(true).complete()
+	require.Equal(t, 2, f.started(), "names check really checks")
+	require.NoError(t, f.c.Allow(false))
+	require.Empty(t, later(false).complete().order, "without permission they do not count")
+	require.NoError(t, f.c.Allow(true))
+	f.write("b.moo", "add 2 and more\n")
+	later(false).complete()
+	require.Equal(t, 3, f.started(), "a file has changed")
+	f.write("teller", teller+"# a new version\n")
+	later(false).complete()
+	require.Equal(t, 4, f.started(), "the program has changed")
 }

@@ -84,6 +84,9 @@ func (c *Clang) Read(ctx context.Context, in source.Input) (*source.Facts, error
 		}
 		g.Go(func() error {
 			out[i] = compiled{key, compile(ctx, root, j.folder, j.args)}
+			if in.Did != nil {
+				in.Did()
+			}
 			return ctx.Err()
 		})
 	}

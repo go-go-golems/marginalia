@@ -43,7 +43,7 @@ export function useWindow() {
     server: ReturnType<typeof spawn>;
 
   beforeAll(async () => {
-    if (own) execFileSync(BIN, ['names', 'allow'], { cwd: repo, env });
+    if (own) execFileSync(BIN, ['names', 'allow', '--yes'], { cwd: repo, env });
     const port = await freePort();
     at = 'http://127.0.0.1:' + port;
     server = spawn(BIN, ['serve', '--port', String(port)], {

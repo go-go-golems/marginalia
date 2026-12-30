@@ -11,6 +11,7 @@ const labs = {
     facet: '',
     milestone: 'lab-',
     home: true,
+    address: '/',
   },
   reports = {
     ...labs,
@@ -18,6 +19,7 @@ const labs = {
     about: 'What we know.',
     milestone: '',
     home: false,
+    address: '/reports',
   },
   config = {
     title: 'Sample',

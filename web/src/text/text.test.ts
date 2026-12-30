@@ -40,7 +40,7 @@ const text = (path: string, n: number) => ({
   tag: '',
   words: 0,
 });
-const list = { files: '', about: '', facet: '', home: false };
+const list = { files: '', about: '', facet: '', home: false, address: '' };
 const lists: TextList[] = [
   {
     ...list,

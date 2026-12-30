@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"strings"
+	"time"
 
 	"github.com/go-go-golems/glazed/pkg/cmds"
 	"github.com/go-go-golems/glazed/pkg/cmds/fields"
@@ -13,7 +15,9 @@ import (
 	"github.com/go-go-golems/glazed/pkg/types"
 	"github.com/go-go-golems/marginalia/cmd/marginalia/cmds/common"
 	"github.com/go-go-golems/marginalia/pkg/config"
+	"github.com/go-go-golems/marginalia/pkg/names"
 	"github.com/pkg/errors"
+	"golang.org/x/sync/errgroup"
 )
 
 // ---- check
@@ -35,14 +39,16 @@ func (c *check) RunIntoGlazeProcessor(ctx context.Context, v *values.Values, gp 
 		return err
 	}
 	if !k.Allowed() {
-		return errors.New("nothing may run in this repository yet: see `marginalia names allow`")
+		return errors.New("nothing may run in this repository yet, and names are found by searching the text.\n" +
+			"`marginalia names allow` shows what would run. Whether it may is for the user to decide")
 	}
 	n, err := index(v)
 	if err != nil {
 		return err
 	}
 	defer n.Close()
-	if _, err := n.Complete(ctx, ""); err != nil {
+	n.Anew()
+	if _, err := watch(ctx, n); err != nil {
 		return err
 	}
 	for _, r := range n.Reports("") {
@@ -63,23 +69,56 @@ func (c *check) RunIntoGlazeProcessor(ctx context.Context, v *values.Values, gp 
 	return nil
 }
 
+// watch waits for the sources, and says from time to time how far they are.
+func watch(ctx context.Context, n *names.Names) (*names.Index, error) {
+	var x *names.Index
+	ctx, stop := context.WithCancel(ctx)
+	g, ctx := errgroup.WithContext(ctx)
+	g.Go(func() error {
+		defer stop()
+		var err error
+		x, err = n.Complete(ctx, "")
+		return err
+	})
+	g.Go(func() error {
+		t := time.NewTicker(5 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-t.C:
+				for _, p := range n.Progress("") {
+					fmt.Fprintf(os.Stderr, "%s has read %d of %d files\n", p.Use, p.Done, p.Count)
+				}
+			}
+		}
+	})
+	err := g.Wait()
+	return x, err
+}
+
 // ---- allow
 
 type allow struct{ *cmds.CommandDescription }
 
 func newAllow() *allow {
 	return &allow{cmds.NewCommandDescription("allow",
-		cmds.WithShort("Let Marginalia run the programs that find the names of this repository"),
-		cmds.WithLong("They are started when a file has changed and a page is open. Without this permission nothing runs,\n"+
-			"and names are found by searching the text. It is written in your own configuration folder, and it\n"+
-			"ends when the settings for names in "+config.Name+" change. See: marginalia help name-sources"),
+		cmds.WithShort("Show which programs would find the names of this repository, and allow them with --yes"),
+		cmds.WithLong("Without --yes it only shows them. With it, they are started when a file has changed and a page is\n"+
+			"open. This is for the user to decide: they are programs that the repository names. Without the\n"+
+			"permission nothing runs, and names are found by searching the text. It is written in your own\n"+
+			"configuration folder, and it ends when the settings for names in "+config.Name+" change.\n"+
+			"See: marginalia help name-sources"),
 		cmds.WithFlags(common.RepoFlag(),
+			fields.New("yes", fields.TypeBool, fields.WithDefault(false), fields.WithHelp("Give the permission")),
 			fields.New("remove", fields.TypeBool, fields.WithDefault(false), fields.WithHelp("Take the permission away"))),
 	)}
 }
 
 func (c *allow) RunIntoWriter(_ context.Context, v *values.Values, w io.Writer) error {
 	s := &struct {
+		Yes    bool `glazed:"yes"`
 		Remove bool `glazed:"remove"`
 	}{}
 	if err := common.Decode(v, s); err != nil {
@@ -89,17 +128,37 @@ func (c *allow) RunIntoWriter(_ context.Context, v *values.Values, w io.Writer) 
 	if err != nil {
 		return err
 	}
-	if err := k.Allow(!s.Remove); err != nil {
-		return err
+	if s.Yes && s.Remove {
+		return errors.New("--yes gives the permission and --remove takes it away: choose one")
+	}
+	if s.Yes || s.Remove {
+		if err := k.Allow(s.Yes); err != nil {
+			return err
+		}
 	}
 	if s.Remove {
 		_, err = fmt.Fprintf(w, "%s: nothing may run any more\n", k.Root)
 		return errors.Wrap(err, "write")
 	}
+	n, err := index(v)
+	if err != nil {
+		return err
+	}
+	defer n.Close()
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s: these may run now\n", k.Root)
-	for _, n := range k.Names {
-		fmt.Fprintf(&b, "  %-6s %-28s %s\n", n.Use, n.Files, runs(n))
+	says := "these would run, but may not yet"
+	if k.Allowed() {
+		says = "these may run"
+	}
+	fmt.Fprintf(&b, "%s: %s\n", k.Root, says)
+	for i, c := range n.Counts("") {
+		s := k.Names[i]
+		fmt.Fprintf(&b, "  %-6s %-20s %5d files   %s\n", s.Use, s.Files, c, runs(s))
+	}
+	if k.Allowed() {
+		b.WriteString("To take this away: marginalia names allow --remove\n")
+	} else {
+		b.WriteString("Nothing has changed. If the user agrees: marginalia names allow --yes\n")
 	}
 	_, err = io.WriteString(w, b.String())
 	return errors.Wrap(err, "write")

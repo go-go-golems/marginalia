@@ -14,8 +14,17 @@ import (
 
 func NewRootCommand(version string) (*cobra.Command, error) {
 	root := &cobra.Command{
-		Use:           "marginalia",
-		Short:         "Read a repository's texts and source together, and talk about them beside the text",
+		Use:   "marginalia",
+		Short: "Read a repository's texts and source together, and talk about them beside the text",
+		Long: `Marginalia shows a git repository in the browser: its texts, its tickets and its source, with
+comments beside the text. People use the page, and a coding agent uses these commands.
+
+    marginalia help guidebook        for an agent: set it up, serve it, answer comments
+    marginalia help configuration    which texts there are, and what else can be set
+
+    marginalia config                what is set, and what it finds in this repository
+    marginalia texts                 what a reader finds on the page, in order
+    marginalia serve                 the page, for as long as this command runs`,
 		Version:       version,
 		SilenceUsage:  true,
 		SilenceErrors: true,
@@ -41,7 +50,7 @@ func NewRootCommand(version string) (*cobra.Command, error) {
 		return nil, err
 	}
 	root.AddCommand(talk, lookup)
-	if err := common.Add(root, NewServeCommand(), NewConfigCommand(), NewDoingCommand()); err != nil {
+	if err := common.Add(root, NewServeCommand(), NewConfigCommand(), NewTextsCommand(), NewDoingCommand()); err != nil {
 		return nil, err
 	}
 	return root, nil

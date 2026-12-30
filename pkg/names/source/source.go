@@ -24,6 +24,7 @@ type Input struct {
 	All   []string                   // every file that is shown, sorted
 	Lines func(path string) []string // the text of one, or nil
 	Stamp func(path string) string   // changes with the file
+	Did   func()                     // one more file is done, for those who wait; can be nil
 }
 
 // Facts are what a source has found.

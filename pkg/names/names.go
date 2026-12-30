@@ -29,6 +29,7 @@ type Names struct {
 	turns   chan struct{} // so many sources run at once
 	version atomic.Uint64
 	allowed atomic.Bool // when somebody last asked for the version
+	anew    atomic.Bool // what is kept on disk does not count
 
 	mu   sync.Mutex
 	was  map[slot]*reading
@@ -52,6 +53,9 @@ func New(c *config.Config, r *repo.Repo) *Names {
 	n.allowed.Store(c.Allowed())
 	return n
 }
+
+// Anew makes every source read again, also if nothing has changed since the last time.
+func (n *Names) Anew() { n.anew.Store(true) }
 
 // Close stops the sources that are running, and waits for their end.
 func (n *Names) Close() {

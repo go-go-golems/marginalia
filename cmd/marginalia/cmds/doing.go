@@ -2,6 +2,7 @@ package cmds
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/go-go-golems/glazed/pkg/cmds"
 	"github.com/go-go-golems/glazed/pkg/cmds/fields"
@@ -37,5 +38,16 @@ func (c *DoingCommand) Run(ctx context.Context, v *values.Values) error {
 		return err
 	}
 	defer e.Close()
-	return e.Store.SetDoing(s.Tasks)
+	if err := e.Store.SetDoing(s.Tasks); err != nil {
+		return err
+	}
+	if len(s.Tasks) == 0 {
+		fmt.Println("the page shows no task any more")
+		return nil
+	}
+	fmt.Println("the page shows now: " + s.Tasks[0])
+	for _, t := range s.Tasks[1:] {
+		fmt.Println("              next: " + t)
+	}
+	return nil
 }
