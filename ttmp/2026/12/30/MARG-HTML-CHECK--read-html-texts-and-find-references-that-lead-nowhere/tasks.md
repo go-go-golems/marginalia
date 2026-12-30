@@ -10,4 +10,4 @@
 - [x] `marginalia check`
 - [x] A real book, and the findings of `check` in two repositories
 - [x] Help pages and README
-- [ ] Report for the vault, reviewed by DeepSeek
+- [x] Report for the vault, reviewed by DeepSeek
