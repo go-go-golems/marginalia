@@ -150,6 +150,34 @@ test('the page follows the artist, but not away from what one writes', async () 
     .waitFor();
 });
 
+test('a new round leaves alone what one writes about a round, and an answer', async () => {
+  const p = await w.open('/studio/work/mist');
+  await p.locator('.stage img').waitFor();
+  w.desk.round('mist', 5, '190', 'Thinner now.');
+  await p.locator('.round', { hasText: 'Thinner now.' }).waitFor();
+  await p.getByRole('button', { name: 'Comment on this round' }).click();
+  await p.keyboard.type('Too th');
+  w.desk.round('mist', 6, '190', 'Thicker again.');
+  await p.locator('.row', { hasText: 'Thicker again.' }).waitFor();
+  await p.keyboard.type('in.');
+  expect(await p.locator('.write textarea').inputValue()).toBe('Too thin.');
+  expect(await stage(p)).toContain('-r5-190.jpg');
+  await p.keyboard.press('Control+Enter');
+
+  // nothing is being written any more, so the page follows again
+  await p.locator('.round', { hasText: 'Thicker again.' }).waitFor();
+  await p.getByRole('button', { name: 'Comment on this round' }).click();
+  await p.keyboard.type('Better.');
+  await p.keyboard.press('Control+Enter');
+  const said = p.locator('.round details.thread', { hasText: 'Better.' });
+  await said.getByRole('button', { name: 'Reply' }).click();
+  await p.keyboard.type('Much bet');
+  w.desk.round('mist', 7, '190', 'The last one.');
+  await p.locator('.row', { hasText: 'The last one.' }).waitFor();
+  await p.keyboard.type('ter.');
+  expect(await said.locator('textarea').inputValue()).toBe('Much better.');
+});
+
 test('what happens before the page listens is not missed', async () => {
   const p = await w.open('/');
   let listen = () => {};

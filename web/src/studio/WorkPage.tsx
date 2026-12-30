@@ -33,6 +33,7 @@ import {
   viewName,
   viewsOf,
   workURL,
+  writtenOn,
 } from './shots.ts';
 
 const at = (ms: number) => when(ms / 1000);
@@ -43,16 +44,16 @@ const comments = (n: number) => n > 0 && plural(n, 'comment');
 export function WorkPage({ w, focused }: { w: StudioWork; focused: boolean }) {
   const send = useSend(),
     look = useApp(s => s.looks[w.id]),
-    // whoever writes about a picture keeps it, even when a newer one comes
-    begun = useApp(
-      s =>
-        Object.keys(s.drafts)
-          .map(k => targetOf(k.replace(/^picture:/, '')))
-          .find(x => x.kind === 'picture' && x.work === w.id)?.name,
+    begun = targetOf(
+      useApp(s => writtenOn(Object.values(s.drafts), w)) ?? null,
     ),
     shown = pick(
       w.rounds,
-      look ?? ((begun && lookAt(w.rounds, { file: begun })) || undefined),
+      look ??
+        lookAt(w.rounds, {
+          [begun.kind === 'picture' ? 'file' : 'round']: begun.name,
+        }) ??
+        undefined,
     ),
     views = viewsOf(w.rounds),
     view =

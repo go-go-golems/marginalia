@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import type { Picture, Round, Thread } from '../api/types.ts';
+import type { Picture, Round, StudioWork, Thread } from '../api/types.ts';
+import type { Draft } from '../state/drafts.ts';
 import {
   lookAt,
   pick,
@@ -8,6 +9,7 @@ import {
   targetOf,
   threadsOn,
   viewsOf,
+  writtenOn,
 } from './shots.ts';
 
 const picture = (file: string, view: string): Picture => ({
@@ -66,6 +68,21 @@ test('the names in an address', () => {
   expect(threadsOn([t], 'picture', '5-r2-a:b@c.jpg')).toEqual([t]);
   expect(threadsOn([t], 'work')).toEqual([]);
   expect(targetOf(null).kind).toBe('');
+});
+test('what somebody writes about, and not what they write elsewhere', () => {
+  const on = (url: string | null) =>
+      ({ kind: 'comment', on: url ? { url } : null }) as Draft,
+    reply = { kind: 'reply', thread: 't1' } as Draft,
+    w = {
+      id: 'evening',
+      threads: [{ id: 't1', url: '/studio/round/evening/2' }],
+    } as StudioWork;
+  expect(writtenOn([on('/studio/round/evening/1')], w)).toMatch(/1$/);
+  expect(writtenOn([on('/studio/picture/evening/a.jpg')], w)).toMatch(/a.jpg$/);
+  expect(writtenOn([on(null), reply], w)).toBe('/studio/round/evening/2');
+  const others = ['/studio/round/mist/1', '/studio/work/evening', '/studio'];
+  expect(writtenOn(others.map(on), w)).toBeUndefined();
+  expect(writtenOn([reply], { ...w, threads: [] })).toBeUndefined();
 });
 test('the names of rounds', () => {
   expect(roundName(one)).toBe('Round 1');

@@ -1,5 +1,6 @@
 // The pictures of a work, put in order: by what they show, and by round.
-import type { Picture, Round, Thread } from '../api/types.ts';
+import type { Picture, Round, StudioWork, Thread } from '../api/types.ts';
+import type { Draft } from '../state/drafts.ts';
 import type { Look } from '../state/looks.ts';
 
 export const fileOf = (p: Picture) => p.file.slice(p.file.lastIndexOf('/') + 1);
@@ -30,6 +31,18 @@ export const threadsOn = (all: Thread[], kind: string, name = '') =>
     const x = targetOf(t.url);
     return x.kind === kind && x.name === name;
   });
+
+// The picture or round that somebody is writing about, also when they answer. The page
+// shows it only while it is the chosen one, so a newer one must not take its place.
+export const writtenOn = (drafts: Draft[], w: StudioWork) =>
+  drafts
+    .map(d =>
+      'thread' in d ? w.threads.find(t => t.id === d.thread)?.url : d.on?.url,
+    )
+    .find(url => {
+      const { kind, work } = targetOf(url ?? null);
+      return work === w.id && (kind === 'picture' || kind === 'round');
+    });
 
 export const roundName = (r: Round) =>
   r.n !== null
