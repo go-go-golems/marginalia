@@ -36,6 +36,12 @@ export interface Person {
   name: string;
   colour: number;
 }
+// what a thread is on: a file, a page of ours, or nothing special
+export interface Whereabouts {
+  path: string | null;
+  url: string | null;
+  title: string | null;
+}
 export interface State {
   tree: string; // changes with the files, "comments" with the comments
   names: number; // changes when the server knows more about names
@@ -49,8 +55,8 @@ export interface State {
   head: string;
   changed: Record<string, [number | string, number | string]>;
   threads: Record<string, [open: number, waiting: number]>;
-  answers: { id: string; thread: string; path: string | null }[];
-  queue: { id: string; path: string | null; text: string }[];
+  answers: (Whereabouts & { id: string; thread: string })[];
+  queue: (Whereabouts & { id: string; text: string })[];
   waiting: number;
   me: Person | null;
 }
@@ -148,14 +154,15 @@ export interface Message {
   colour: number | null;
   mine: boolean;
 }
-export interface Thread {
+// a frame in a picture, as fractions of its width and height
+export type Area = [x: number, y: number, w: number, h: number];
+export interface Thread extends Whereabouts {
   id: string;
   kind: 'comment' | 'note';
-  path: string | null;
   line: number | null;
   end: number | null;
-  url: string | null;
-  title: string | null;
+  area: Area | null;
+  cutout: boolean; // the server has kept what the area was like
   sel: string | null;
   quote: string[] | null;
   resolved: boolean;
@@ -163,7 +170,7 @@ export interface Thread {
   ts: number;
   messages: Message[];
   meaning: Meaning;
-  // in a file: where its lines are now, and whether they are still the same
+  // in a file: where its lines are now, and whether they or the picture are the same
   at?: number | null;
   to?: number | null;
   exact?: boolean;
@@ -178,6 +185,7 @@ export type Change = [path: string, added: Count, removed: Count];
 export interface FileAnswer {
   path: string;
   at: string;
+  stamp: string; // changes with the file
   text: string;
   threads: Thread[];
   hunks: Hunk[];

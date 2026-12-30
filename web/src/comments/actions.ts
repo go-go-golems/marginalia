@@ -8,7 +8,7 @@ import {
   type Beginning,
   type Draft,
   drafts,
-  type On,
+  type Thing,
 } from '../state/drafts.ts';
 import { prefs } from '../state/prefs.ts';
 import type { Thunk } from '../state/store.ts';
@@ -23,7 +23,7 @@ export const begin =
     flushSync(() => send(drafts.begun(d)));
     field(d.key)?.focus({ preventScroll: true });
   };
-export const beginOn = (key: string, on: On, note = false) =>
+export const beginOn = (key: string, on: Thing, note = false) =>
   begin({ key, kind: note ? 'note' : 'comment', on });
 export const replyKey = (t: Thread) => 'reply:' + t.id;
 export const editKey = (t: Thread, m: Message) => `edit:${t.id}:${m.id}`;
@@ -41,10 +41,10 @@ export const edit = (t: Thread, m: Message) =>
   });
 
 const { start, act, me } = api.endpoints;
-// Save a draft. on: its lines as they are now. It throws if that fails, and the
+// Save a draft. on: what it is about, with its lines as they are now. It throws if that fails, and the
 // draft stays.
 export const save =
-  (d: Draft, on: On | null, name = ''): Thunk<Promise<void>> =>
+  (d: Draft, on: Thing | null, name = ''): Thunk<Promise<void>> =>
   async send => {
     const text = d.text.trim(),
       { ask } = d;

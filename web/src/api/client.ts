@@ -2,6 +2,7 @@
 // of date.
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
 import type {
+  Area,
   Brief,
   Commit,
   Config,
@@ -27,7 +28,8 @@ export interface NewThread {
   end?: number;
   quote?: string[];
   sel?: string;
-  url?: string; // a bookmark of a page that is not a file
+  area?: Area;
+  url?: string; // a page that is not a file
   title?: string;
 }
 export interface OnThread {

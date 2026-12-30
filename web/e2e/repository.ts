@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { png } from './png.ts';
 
 const settings = `title: Sample
 lead: A small kernel, in three steps.
@@ -139,7 +140,7 @@ that has nothing to do with it.
 
 A list has every free page.
 `;
-const files: Record<string, string> = {
+const files: Record<string, string | Buffer> = {
   'repo/.marginalia.yaml': settings,
   'repo/glossary.yaml': `CR3:
   url: "https://example.com/manual.pdf#page=3219"
@@ -154,6 +155,11 @@ const files: Record<string, string> = {
   'repo/farm/main.moo': 'say add 1 2\n',
   'repo/docs/README.md':
     '# How to work\n\nRead the labs in order.\n\nThen build.\n\n## With foo--bar\n\nOne.\n\n## This & that\n\nTwo.\n',
+  'repo/docs/pictures.md':
+    '# Pictures\n\n![A box on a wall](box.png)\n\nBefore ![small](box.png) and after.\n',
+  'repo/docs/box.png': png([600, 400], [40, 60, 110], [150, 100, 120, 80]),
+  'repo/docs/line.svg':
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 60" width="90" height="60">\n<path d="M0 0L90 60" stroke="red"/>\n</svg>\n',
   'repo/arm/01-start.md': '# Start on Arm\n\nIt begins in EL2.\n',
   'repo/reports/01-first.md': '# The first report\n\nIt worked.\n',
   'repo/book/ch2.html': chapter2,
@@ -192,7 +198,7 @@ const git = (dir: string, ...words: string[]) =>
 export function makeRepository() {
   const top = mkdtempSync(join(tmpdir(), 'marginalia-')),
     repo = join(top, 'repo'),
-    write = (some: Record<string, string>) => {
+    write = (some: Record<string, string | Buffer>) => {
       for (const [p, text] of Object.entries(some)) {
         mkdirSync(dirname(join(top, p)), { recursive: true });
         writeFileSync(join(top, p), text);

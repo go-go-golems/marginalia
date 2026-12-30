@@ -10,7 +10,7 @@ import { textMenu } from '../comments/textMenu.ts';
 import { type Address, lastPart } from '../navigation/address.ts';
 import { open } from '../navigation/open.ts';
 import { Go, Html } from '../shell/Html.tsx';
-import { type Draft, locate, type On } from '../state/drafts.ts';
+import { type Draft, linesOf, locate, type On } from '../state/drafts.ts';
 import { prefs } from '../state/prefs.ts';
 import { useWorld } from '../state/selectors.ts';
 import { useApp, useSend } from '../state/store.ts';
@@ -338,10 +338,10 @@ function Heading({ p, html }: { p: Part; html: string }) {
   );
 }
 
-const onDoc = (d: Draft, path: string): d is Draft & { on: On } =>
-  (d.kind === 'comment' || d.kind === 'note') &&
-  d.on?.path === path &&
-  d.key.startsWith('doc:');
+const onDoc = (d: Draft, path: string) => {
+  const on = linesOf(d);
+  return on?.path === path && d.key.startsWith('doc:') ? on : null;
+};
 // The unsent comments on this block. The text may have changed since they were
 // begun, so their place is looked up each time.
 function Drafts({
@@ -357,10 +357,11 @@ function Drafts({
 }) {
   const all = useApp(s => s.drafts);
   return Object.values(all).map(d => {
-    if (!onDoc(d, path)) return null;
-    const [line, end] = locate(lines, d.on);
+    const was = onDoc(d, path);
+    if (!was) return null;
+    const [line, end] = locate(lines, was);
     if (end < block.a || (end > block.b && !last)) return null;
-    const on = { ...d.on, line, end, quote: lines.slice(line - 1, end) };
+    const on = { ...was, line, end, quote: lines.slice(line - 1, end) };
     return (
       <NewThread
         key={d.key}
