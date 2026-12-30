@@ -124,7 +124,11 @@ export function Stage({
             <button
               type="button"
               key={t.id}
-              className={'mark' + (t.exact === false ? ' other' : '')}
+              className={
+                'mark' +
+                (t.exact === false ? ' other' : '') +
+                (t.area![1] < 0.05 ? ' top' : '')
+              }
               style={placeOf(t.area!)}
               title={t.messages[0]!.text}
               onClick={go(t)}

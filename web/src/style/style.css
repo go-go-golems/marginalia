@@ -1701,13 +1701,18 @@ label.ask {
 }
 .mark b {
   position: absolute;
-  top: -2px;
-  left: -2px;
+  bottom: 100%; /* above the frame, since what is in it shall be seen */
+  left: -3px;
   min-width: 17px;
   padding: 0 4px;
   background: #fff;
   color: #000;
   font: 600 11px/17px var(--sans);
+  box-shadow: 0 0 0 1px #000a;
+}
+.mark.top b {
+  bottom: auto;
+  top: 100%;
 }
 .below {
   display: flex;

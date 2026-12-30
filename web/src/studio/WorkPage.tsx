@@ -218,7 +218,8 @@ function OneView({
         on={{ url: pictureURL(w.id, picture) }}
       >
         <b>
-          {view.name}, {roundName(round).toLowerCase()}
+          {view.name}
+          {view.name !== round.key && ', ' + roundName(round).toLowerCase()}
         </b>
         <small>{at(picture.at)}</small>
         {others.length > 0 && (
@@ -337,7 +338,9 @@ function On({ on, threads }: { on: Thing; threads: Thread[] }) {
 function TheRound({ w, round: r, picture }: { w: StudioWork } & Shown) {
   const send = useSend(),
     url = roundURL(w.id, r),
-    key = 'about:' + url;
+    key = 'about:' + url,
+    // these rounds have the pictures that the art director has taken
+    artist = w.state === 'director' ? 'The art director' : 'The artist';
   const menu = (e: MouseEvent<HTMLElement>) => {
     const s = getSelection(),
       sel = s?.toString().trim();
@@ -375,8 +378,8 @@ function TheRound({ w, round: r, picture }: { w: StudioWork } & Shown) {
         </button>
       </h2>
       <div className="said-both" onContextMenu={menu}>
-        <Say by="The artist" text={r.note} />
-        <Say by="The artist, about what comes next" text={r.next} />
+        <Say by={artist} text={r.note} />
+        <Say by={artist + ', about what comes next'} text={r.next} />
         <Say by="The art director" text={r.said} />
         <Say by="The art director’s judgement" text={r.verdict} />
         <Say by="What follows from it" text={r.follows} />

@@ -51,6 +51,19 @@ marginalia: 2 references in 9 texts lead nowhere
 
 It asks git's history whether the repository ever had a name. So a text may mention functions of other projects.
 
+### Pictures
+
+Press a picture in a text, or open one from the list of files. Draw a frame on it and write what you mean: the agent gets the file, the place in
+pixels, and a small picture of what is in the frame. When the picture is made anew, the comment still shows what it was about.
+
+![A frame on a picture, and a comment below it](docs/images/picture.png)
+
+### A studio at work
+
+Some projects have an art director and artists, all of them agents, who build something in rounds and take pictures of it. With one setting,
+Marginalia shows such a studio: who is at work, what is new, and each view through all rounds, one key press apart. A comment on a picture, on the
+words of a round or on a brief goes to the art director, who decides what the artist will hear. Marginalia only reads the studio's database.
+
 ### Several people in one text
 
 Everybody has a name and a colour. You see where the others point and what they select. People can also talk without the
@@ -179,6 +192,7 @@ names:                     # who tells what a name means
     command: [tools/python-names]
 ```
 
+- `studio: .studio` names the folder of an art direction studio.
 - In a large repository, set `source.only` first. `marginalia config` shows the number of files as `indexed code`.
 - All keys: `marginalia help configuration` ([as a file](pkg/doc/configuration.md))
 - Names in more languages: `marginalia help name-sources` ([as a file](pkg/doc/name-sources.md))
