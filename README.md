@@ -31,6 +31,26 @@ fewer links.
 Libraries in `vendor/` and similar folders have no such links, and a setting limits them to your own code. So a large repository stays quick: with 14,457
 files, 1,323 of them indexed, a page takes about half a second after a source file has changed.
 
+### Texts in Markdown and in HTML
+
+A book whose chapters are HTML files reads like any other text here: comments on each paragraph, an outline, links to the source, and
+drawings in their own colours. Scripts in it never run, so an interactive figure shows only its caption.
+
+### Texts that stay true
+
+`marginalia check` lists what a reader could follow into nothing: files, lines, headings and names that are gone. It ends with an error if
+there are any, so an agent or a build can use it.
+
+```console
+$ marginalia check docs --format csv
+kind,path,line,written,problem
+line,docs/boot.md,14,boot/image.c:912,boot/image.c has 340 lines
+name,docs/boot.md,22,map_all,the source has this word no more
+marginalia: 2 references in 9 texts lead nowhere
+```
+
+It asks git's history whether the repository ever had a name. So a text may mention functions of other projects.
+
 ### Several people in one text
 
 Everybody has a name and a colour. You see where the others point and what they select. People can also talk without the
@@ -108,7 +128,7 @@ For the comments, put this into the repository's `AGENTS.md` or `CLAUDE.md`:
 ```markdown
 Readers comment on this repository with Marginalia. Run `marginalia help guidebook` once. Then keep
 `marginalia comments wait` running in the background. It ends when somebody asks: answer with
-`marginalia comments reply ID`, and start it again.
+`marginalia comments reply ID`, and start it again. After a change to code or texts, call `marginalia check`.
 ```
 
 The agent only has to be able to run commands. The guidebook (`marginalia help guidebook`, [as a file](pkg/doc/guidebook.md)) is written for the agent. It has
@@ -146,6 +166,9 @@ collections:
     files: handbook/[0-9][0-9]-*.md
     milestone: lab-        # lab 2 talks about the source at the tag lab-02
     home: true
+  - name: Book
+    files: book/ch*.html
+    style: book/book.css   # colours for the drawings in it
 source:
   only: [boot, nucleus]    # names come only from this code; default: from all
   without: ["**/vendor"]   # and never from here
@@ -185,6 +208,9 @@ pkg/names             what the names in the source mean: the index, and when sou
 pkg/names/source      what a source has to give; clang, golang, scip and lines are four
 pkg/project           collections, tickets, diaries, commits
 pkg/comments          the database, and finding a comment's lines again
+pkg/htmltext          an HTML file as blocks, with only what may stay
+pkg/links             where a reference leads; web/src/text has the same rule
+pkg/check             references that lead nowhere
 pkg/presence          who is here
 pkg/server            HTTP
 web/src/text          Markdown and source as HTML; knows neither React nor the server
