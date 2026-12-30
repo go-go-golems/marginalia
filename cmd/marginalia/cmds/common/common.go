@@ -15,6 +15,7 @@ import (
 	"github.com/go-go-golems/marginalia/pkg/comments"
 	"github.com/go-go-golems/marginalia/pkg/config"
 	"github.com/go-go-golems/marginalia/pkg/repo"
+	"github.com/go-go-golems/marginalia/pkg/studio"
 	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 )
@@ -51,6 +52,7 @@ type Env struct {
 	Config *config.Config
 	Repo   *repo.Repo
 	Store  *comments.Store
+	Studio *studio.Studio // or nil
 }
 
 func Open(ctx context.Context, v *values.Values) (*Env, error) {
@@ -66,7 +68,11 @@ func Open(ctx context.Context, v *values.Values) (*Env, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Env{c, r, s}, nil
+	e := &Env{Config: c, Repo: r, Store: s}
+	if c.Studio != "" {
+		e.Studio = studio.Open(c.Path(c.Studio))
+	}
+	return e, nil
 }
 
 func (e *Env) Close() { _ = e.Store.Close() }

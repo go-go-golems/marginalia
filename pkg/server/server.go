@@ -32,6 +32,7 @@ import (
 	"github.com/go-go-golems/marginalia/pkg/presence"
 	"github.com/go-go-golems/marginalia/pkg/project"
 	"github.com/go-go-golems/marginalia/pkg/repo"
+	"github.com/go-go-golems/marginalia/pkg/studio"
 	"github.com/pkg/errors"
 	"golang.org/x/sync/errgroup"
 )
@@ -43,8 +44,9 @@ type Server struct {
 	names    *names.Names
 	project  *project.Project
 	presence *presence.Presence
-	page     fs.FS    // the built page: index.html and assets/
-	network  []string // names under which other computers may ask
+	studio   *studio.Studio // or nil
+	page     fs.FS          // the built page: index.html and assets/
+	network  []string       // names under which other computers may ask
 	glossary Glossary
 	hub      *hub
 }
@@ -60,6 +62,9 @@ func New(ctx context.Context, c *config.Config, r *repo.Repo, s *comments.Store,
 	}
 	v := &Server{config: c, repo: r, store: s, names: names.New(c, r), project: project.New(c, r),
 		presence: presence.New(), page: page, glossary: g}
+	if c.Studio != "" {
+		v.studio = studio.Open(c.Path(c.Studio))
+	}
 	for _, n := range network {
 		v.network = append(v.network, strings.ToLower(n))
 	}
@@ -139,6 +144,9 @@ func (s *Server) Handler() http.Handler {
 		"GET /api/files":               s.getFiles,
 		"GET /api/threads":             s.getThreads,
 		"GET /api/commit":              s.getCommit,
+		"GET /api/studio":              s.getStudio,
+		"GET /api/studio/work":         s.getStudioWork,
+		"GET /api/studio/paper":        s.getStudioPaper,
 		"POST /api/threads":            s.postThread,
 		"POST /api/threads/{id}/{act}": s.postOnThread,
 		"POST /api/here":               s.postHere,
@@ -149,6 +157,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /api/threads/{id}/area", s.cutout)
 	m.HandleFunc("GET /api/events", s.events)
 	m.HandleFunc("GET /picture/{path...}", s.picture)
+	m.HandleFunc("GET /gallery/{path...}", s.gallery)
 	m.HandleFunc("GET /assets/", s.asset)
 	m.HandleFunc("GET /", s.index)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

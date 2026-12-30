@@ -62,7 +62,8 @@ func (s *Server) getConfig(_ *http.Request, who asker) (any, error) {
 		config.Config
 		Milestone string   `json:"milestone"`
 		Glossary  Glossary `json:"glossary"`
-	}{c, c.Milestone(), s.glossary}, nil
+		Studio    bool     `json:"studio"`
+	}{c, c.Milestone(), s.glossary, s.studio != nil}, nil
 }
 
 // ---- comments, as somebody may see them
@@ -155,6 +156,17 @@ type sourceAnswer struct {
 	names.File
 }
 
+// locate says where a thread is in the lines of today, or whether its picture is still
+// the one that was seen.
+func locate(t thread, lines []string, hash string) located {
+	l := located{thread: t, Exact: t.Seen == nil || *t.Seen == hash}
+	if t.Line != nil {
+		first, last, exact := t.Locate(lines)
+		l.At, l.To, l.Exact = &first, &last, exact
+	}
+	return l
+}
+
 func (s *Server) getFile(r *http.Request, who asker) (any, error) {
 	ctx, q := r.Context(), r.URL.Query()
 	p, at, base := q.Get("path"), q.Get("at"), s.repo.CommitOK(q.Get("base"))
@@ -185,12 +197,7 @@ func (s *Server) getFile(r *http.Request, who asker) (any, error) {
 			continue
 		}
 		meant(&t, now)
-		l := located{thread: t, Exact: t.Seen == nil || *t.Seen == hash}
-		if t.Line != nil {
-			first, last, exact := t.Locate(lines)
-			l.At, l.To, l.Exact = &first, &last, exact
-		}
-		a.Threads = append(a.Threads, l)
+		a.Threads = append(a.Threads, locate(t, lines, hash))
 	}
 	if !s.old(p) {
 		a.Mentions = s.project.OfFile(p)

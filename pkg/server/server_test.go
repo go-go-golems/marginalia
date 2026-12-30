@@ -53,6 +53,11 @@ func git(t *testing.T, dir string, words ...string) {
 
 func start(t *testing.T, network ...string) fixture {
 	t.Helper()
+	return startWith(t, settings, network...)
+}
+
+func startWith(t *testing.T, settings string, network ...string) fixture {
+	t.Helper()
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
 	top := t.TempDir()

@@ -76,10 +76,16 @@ func (s *Server) postThread(r *http.Request, who asker) (any, error) {
 	if at.Commit == "" {
 		at.Commit = s.repo.Head()
 	}
+	thing, err := s.find(r.Context(), d.URL)
+	if err != nil {
+		return nil, err
+	}
 	var on subject
 	switch {
 	case d.Path != "":
 		on = s.subject(d.Path, d.At)
+	case thing != nil: // its title is the one we know, and not one that was sent
+		at.URL, at.Title, on = thing.Address, thing.Title, s.thingSubject(thing)
 	case kind == comments.Note && d.URL != "":
 		if !ourPage.MatchString(d.URL) {
 			return nil, Wrong{http.StatusBadRequest, "This is not a page of ours."}

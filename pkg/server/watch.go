@@ -22,6 +22,7 @@ type Pulse struct {
 	Tree     string   `json:"tree"`
 	Comments string   `json:"comments"`
 	Names    uint64   `json:"names"` // changes when more is known about them
+	Studio   string   `json:"studio"`
 	Watching bool     `json:"watching"`
 	Doing    []string `json:"doing"`
 	App      string   `json:"app"`
@@ -98,7 +99,11 @@ func (h *hub) latest() (Pulse, <-chan struct{}) {
 
 func (s *Server) pulse(_ context.Context, changes string) Pulse {
 	// SQLite's counter begins anew with this program, the file's stamp does not
-	return Pulse{Tree: s.repo.StampAll(), Names: s.names.Version(), Comments: changes + "-" + repo.StampOf(s.store.File()),
+	news := ""
+	if s.studio != nil {
+		news = s.studio.Stamp()
+	}
+	return Pulse{Studio: news, Tree: s.repo.StampAll(), Names: s.names.Version(), Comments: changes + "-" + repo.StampOf(s.store.File()),
 		Watching: s.store.Watched(), Doing: s.store.Doing(), App: s.appStamp()}
 }
 
