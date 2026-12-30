@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/bmatcuk/doublestar/v4"
@@ -57,6 +58,39 @@ type Source struct {
 	// Folders that are not what the texts are about, such as tools. A text means a
 	// name from there only if it mentions the folder.
 	Apart []string `yaml:"apart" json:"apart"`
+	// Patterns for the code whose names are indexed. A folder stands for all in it.
+	Only    []string `yaml:"only" json:"-"`
+	Without []string `yaml:"without" json:"-"`
+}
+
+// foreign are the usual folders for other people's code.
+var foreign = []string{"**/vendor", "**/third_party", "**/node_modules"}
+
+// Foreign says whether a file belongs to a library or something else that is left out:
+// neither its names nor its texts explain anything here.
+func (c *Config) Foreign(path string) bool { return within(c.Source.Without, path) }
+
+// Indexed says whether the names in a file of code are ours to know.
+func (c *Config) Indexed(path string) bool {
+	return (len(c.Source.Only) == 0 || within(c.Source.Only, path)) && !c.Foreign(path)
+}
+
+// Count says how many of these files a pattern of Only or Without fits.
+func Count(pattern string, paths []string) int {
+	n := 0
+	for _, p := range paths {
+		if within([]string{pattern}, p) {
+			n++
+		}
+	}
+	return n
+}
+
+func within(patterns []string, path string) bool {
+	return slices.ContainsFunc(patterns, func(p string) bool {
+		ok, _ := doublestar.Match(strings.TrimSuffix(p, "/")+"/**", path)
+		return ok
+	})
 }
 
 // NameSource says who knows the names in some files. See: marginalia help name-sources
@@ -150,6 +184,9 @@ func Load(root string) (*Config, error) {
 	if c.Source.Apart == nil {
 		c.Source.Apart = []string{}
 	}
+	if c.Source.Without == nil { // an empty list turns it off
+		c.Source.Without = foreign
+	}
 	return c, c.check()
 }
 
@@ -175,6 +212,11 @@ func (c *Config) check() error {
 				return errors.Errorf("%s: only one collection can have milestones", Name)
 			}
 			milestone = k.Milestone
+		}
+	}
+	for _, p := range slices.Concat(c.Source.Only, c.Source.Without) {
+		if strings.Trim(p, "/") == "" || p[0] == '/' || strings.HasPrefix(p, "./") || !doublestar.ValidatePattern(p) {
+			return errors.Errorf("%s: %q is not a pattern for a path from the top of the repository", Name, p)
 		}
 	}
 	for _, n := range c.Names {

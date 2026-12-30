@@ -82,7 +82,7 @@ func (n *Names) facts(at string, all []string, stamp func(string) string) ([]tol
 	for i, s := range n.sources {
 		files, k := []string{}, strings.Builder{}
 		for _, p := range all {
-			mine := s.has(p)
+			mine := s.has(p) && n.config.Indexed(p)
 			if mine {
 				files = append(files, p)
 			}

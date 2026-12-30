@@ -93,6 +93,22 @@ func (n *Names) Complete(ctx context.Context, at string) (*Index, error) {
 	}
 }
 
+// known says whether something can tell the names of such a file.
+func (n *Names) known(p string) bool {
+	return Code(p) || slices.ContainsFunc(n.sources, func(s configured) bool { return s.has(p) })
+}
+
+// Paths gives the files that are indexed.
+func (n *Names) Paths(at string) []string {
+	out := []string{}
+	for _, p := range n.repo.Files(at) {
+		if n.known(p) && n.config.Indexed(p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 func (n *Names) now(at string) (*Index, bool) {
 	all := n.repo.Files(at)
 	stamps := make(map[string]string, len(all))
@@ -103,13 +119,12 @@ func (n *Names) now(at string) (*Index, bool) {
 		return stamps[p]
 	}
 	facts, key, busy := n.facts(at, all, stamp)
-	paths := []string{}
-	for _, p := range all {
-		if Code(p) || slices.ContainsFunc(n.sources, func(s configured) bool { return s.has(p) }) {
-			paths = append(paths, p)
-			key += p + stamp(p)
-		}
+	paths := n.Paths(at)
+	stamped := strings.Builder{}
+	for _, p := range paths {
+		stamped.WriteString(p + stamp(p))
 	}
+	key += stamped.String()
 	if k := n.kept[at]; k.x != nil && k.key == key {
 		return k.x, busy
 	}

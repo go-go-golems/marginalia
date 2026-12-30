@@ -9,6 +9,7 @@ import (
 	"github.com/go-go-golems/glazed/pkg/types"
 	"github.com/go-go-golems/marginalia/cmd/marginalia/cmds/common"
 	"github.com/go-go-golems/marginalia/pkg/config"
+	"github.com/go-go-golems/marginalia/pkg/names"
 	"github.com/go-go-golems/marginalia/pkg/repo"
 )
 
@@ -68,6 +69,21 @@ func (c *ConfigCommand) RunIntoGlazeProcessor(ctx context.Context, v *values.Val
 		if err := row("milestones", m, len(r.Tags())); err != nil {
 			return err
 		}
+	}
+	n := names.New(k, r)
+	defer n.Close()
+	for _, s := range []struct {
+		name     string
+		patterns []string
+	}{{"source only", k.Source.Only}, {"source without", k.Source.Without}} {
+		for _, p := range s.patterns {
+			if err := row(s.name, p, config.Count(p, all)); err != nil {
+				return err
+			}
+		}
+	}
+	if err := row("indexed code", "files whose names have cards", len(n.Paths(""))); err != nil {
+		return err
 	}
 	if k.Earlier != nil {
 		return row("earlier "+k.Earlier.Name, k.Path(k.Earlier.Path), len(r.OldFiles()))

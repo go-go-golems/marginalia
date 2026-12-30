@@ -168,7 +168,7 @@ func (p *Project) find() mentions {
 	ends, home, rest := map[string][]string{}, []string{}, []string{}
 	for _, f := range p.repo.Files("") {
 		ends[path.Base(f)] = append(ends[path.Base(f)], f)
-		if strings.HasSuffix(f, ".md") {
+		if strings.HasSuffix(f, ".md") && !p.config.Foreign(f) {
 			if i := p.collection(f); i >= 0 && p.config.Collections[i].Home {
 				home = append(home, f)
 			} else {
