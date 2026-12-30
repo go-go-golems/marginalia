@@ -212,6 +212,7 @@ is no other copy.
 | `there is nothing on standard input` | `reply` had no text | Give the text with `<<'END'` |
 | `wait` ends at once, again and again | A comment still waits | Answer all that it prints |
 | `map()` is no link | No file defines it, or it is new in a file that does not compile | `marginalia names find map` |
+| No name in a file is a link | The file is not indexed: it is in `vendor`, or outside of `source.only` | `marginalia config` |
 | Names are found "by searching the text" | No permission, or a source has failed | `marginalia names check`, then `marginalia help name-sources` |
 | Links change shortly after the start | The sources have finished | Nothing |
 | The page looks old after a new build | The server still runs the old program | Start the server again |

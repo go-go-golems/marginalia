@@ -195,3 +195,57 @@ each time, now for four files at once. After a change of a C file, a page of F12
 ### Technical details
 
 - A processor profile needs `net/http/pprof`. It was added with `go build -overlay`, so the repository has no trace of it.
+
+## Step 4: README, help and report
+
+The README names the settings, and so do the help pages. The report for the vault is written and reviewed.
+
+### Prompt Context
+
+**User prompt (verbatim):** "does docs / README need an update?"
+**User prompt (verbatim):** "the images in the README are broken btw", and later "nvm my browser glitched i guess"
+**Assistant interpretation:** Bring README and help up to date with this work; look at the pictures.
+**Inferred user intent:** Somebody new finds the settings.
+**Commit (code):** c2b0c1d — "Names: only changed files are read again, and four are joined at a time"
+
+### What I did
+
+- README: what is left out, and the two settings. Help: `configuration`, `name-sources`, and a row for "No name in a file is a link" in the guidebook.
+- Opened the README on GitHub in a browser without a window: all four pictures load.
+- Report, with DeepSeek's review (`scripts/03-report-review.sh`, `sources/report-review.txt`).
+
+### Why
+
+- The README had been written in another pull request, which was merged meanwhile. So `main` is merged into this branch.
+
+### What worked
+
+- N/A
+
+### What didn't work
+
+- The report said of the comparison of the 76 MB that it tests the keeping of results. It does not: both programs had just started. The review found the contradiction.
+
+### What I learned
+
+- The comparison after changes exists only for small repositories.
+
+### What was tricky to build
+
+- N/A
+
+### What warrants a second pair of eyes
+
+- N/A
+
+### What should be done in the future
+
+- Glimmung OS uses the new program only after a new build and a restart of its server.
+
+### Code review instructions
+
+- `marginalia help configuration`
+
+### Technical details
+
+- N/A

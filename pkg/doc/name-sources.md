@@ -51,6 +51,10 @@ names:
     command: [tools/python-names]
 ```
 
+A source gets only the files that are indexed (`source.only` and `source.without`, see `marginalia help configuration`). By default
+these are all but the ones in `vendor`, `third_party` and `node_modules`. It may still read others, such as the headers of a library, but
+names in them have no cards.
+
 An empty list, `names: []`, turns all of them off. If two sources read the same file, the first one is believed.
 Restart `marginalia serve` after a change of the settings.
 
