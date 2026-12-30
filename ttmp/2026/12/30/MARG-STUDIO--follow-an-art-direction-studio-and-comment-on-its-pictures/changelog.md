@@ -14,8 +14,8 @@ Comments on pictures, the reader for studios, its pages and the help are built a
 
 ### Related Files
 
-- /home/manuel/code/wesen/go-go-golems/marginalia/pkg/studio/studio.go — Reads studio.db
-- /home/manuel/code/wesen/go-go-golems/marginalia/web/src/studio/WorkPage.tsx — The page of a work
+- pkg/studio/studio.go — Reads studio.db
+- web/src/studio/WorkPage.tsx — The page of a work
 
 ## 2026-12-30
 
