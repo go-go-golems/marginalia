@@ -1,0 +1,107 @@
+// Takes the pictures of the README. It writes comments, so give it a copy of a
+// repository, with a server that runs there:
+//   node pictures.mjs http://127.0.0.1:8770 COPY-OF-GLIMMUNG-OS ../docs/images
+import { execFileSync } from 'node:child_process';
+import { join, resolve } from 'node:path';
+import { chromium } from 'playwright';
+
+const [at, cwd, to] = process.argv.slice(2),
+  program = resolve(import.meta.dirname, '../dist/marginalia'),
+  run = (words, input) =>
+    execFileSync(program, words, { cwd, input, encoding: 'utf8' }),
+  browser = await chromium.launch();
+
+async function person(width, height, more = {}) {
+  const c = await browser.newContext({
+      viewport: { width, height },
+      deviceScaleFactor: 1.5,
+      ...more,
+    }),
+    p = await c.newPage();
+  p.setDefaultTimeout(8000);
+  p.on('pageerror', e => console.log('error:', e.message));
+  return p;
+}
+async function save(p, name) {
+  await p.waitForTimeout(700); // what moves has arrived
+  await p.screenshot({ path: join(to, name + '.png') });
+  console.log(name);
+}
+async function call(p, name) {
+  await p.locator('#people .me').click();
+  await p.locator('.menu.who .field').fill(name);
+  await p.locator('.menu.who .primary').click();
+  await p.locator(`#people .me[title="You are ${name}"]`).waitFor();
+}
+const line = (p, n) => p.locator(`.view.file:not(.off) .ln[data-n="${n}"]`);
+
+// a text, its source, a question and the answer
+const ann = await person(1440, 860);
+await ann.goto(at + '/lab/01-initial-boot');
+await ann.locator('.blk.p').first().waitFor();
+await call(ann, 'Ann');
+await ann.locator('.prose a[href*="image.c"]').first().click();
+await line(ann, 1).waitFor();
+await ann.goto(at + '/src/boot/image.c');
+await ann.locator('.dtab[data-key*="at=lab-01"] .lbl').focus();
+await ann.keyboard.press('Delete'); // the link led to the state of lab 1
+await line(ann, 80).waitFor();
+await line(ann, 80).locator('.no').click();
+await ann
+  .locator('.write textarea')
+  .fill(
+    'What does `map()` do if a part of the file is empty? It gets 0 bytes then.',
+  );
+await ann.locator('.write .primary').click();
+await ann.locator('.thread.waiting').waitFor();
+const [asked] = JSON.parse(run(['comments', 'list', '--format', 'json']));
+run(
+  ['comments', 'reply', asked.id],
+  'Nothing: the loop ends before its first step. `map_image()` calls it once for each part, see boot/image.c:112.',
+);
+await ann.getByText('ends before its first step').waitFor();
+await line(ann, 70).evaluate(e => e.scrollIntoView({ block: 'start' }));
+await ann.mouse.move(700, 850);
+await save(ann, 'lab-and-source');
+
+// a name
+const card = await person(1100, 700);
+await card.goto(at + '/src/boot/image.c#L112');
+await line(card, 112).waitFor();
+await line(card, 110).evaluate(e => e.scrollIntoView({ block: 'start' }));
+await line(card, 112).locator('.nm', { hasText: /^map$/ }).click();
+await card.locator('#card').waitFor();
+await save(card, 'name');
+
+// two people: one selects, the other sees it
+const bob = await person(900, 700);
+for (const p of [bob, card]) {
+  await p.goto(at + '/lab/02-physical-memory');
+  await p.locator('.blk.p').first().waitFor();
+}
+await call(bob, 'Bob');
+await call(card, 'Eve');
+const words = bob.locator('.blk.p').first();
+await words.hover();
+await words.locator('.add').click();
+await bob
+  .locator('.write textarea')
+  .fill('Does the firmware need its memory again later?');
+const ask = bob.locator('.write .ask input');
+if (await ask.isChecked()) await ask.uncheck();
+await bob.locator('.write .primary').click();
+await card.locator('.msg', { hasText: 'Does the firmware' }).waitFor();
+const next = await bob.locator('.blk.p').nth(1).boundingBox();
+await bob.mouse.move(next.x + 40, next.y + 14);
+await bob.mouse.down();
+await bob.mouse.move(next.x + 420, next.y + 14, { steps: 8 });
+await bob.mouse.up();
+await card.locator('.flag').first().waitFor();
+await save(card, 'people');
+
+// the work, in the dark
+const dark = await person(1100, 620, { colorScheme: 'dark' });
+await dark.goto(at + '/tickets');
+await dark.locator('.page > *').first().waitFor();
+await save(dark, 'tickets');
+await browser.close();

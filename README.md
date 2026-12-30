@@ -1,52 +1,77 @@
 # Marginalia
 
-Read a repository's texts and source together, and talk about them beside the text. A person selects a line or a
-paragraph and asks. A coding agent, or another person, answers in the same place.
+**Read a repository's texts and source side by side, and ask about any line. Your coding agent answers right there.**
 
-![A lab at the left, the source it talks about at the right, with a question and its answer below a line](docs/images/lab-and-source.png)
+![A text at the left, the source it talks about at the right, and a question with its answer below a line](docs/images/lab-and-source.png)
 
-A coding agent writes more text and code than one can follow in a terminal. Questions about it have a place: this line,
-that paragraph. In a chat, the place has to be described again each time. Marginalia keeps the question at its line,
-shows it to the agent together with the lines around it, and finds the line again after the file has changed.
+A coding agent writes more text and code than one can follow in a terminal. Questions about it have a place: this line, that
+paragraph. In a chat, one has to describe the place again each time.
 
-## Features
+In Marginalia, you press the line and ask. The agent gets the question together with the lines around it, and its answer
+appears below the line. When the file changes, the question moves along with its line.
 
-- **Texts and source side by side.** Tabs and tiles can be dragged and split. `boot/image.c:90` and `map()` in a text are
-  links without any markup.
-- **Names.** Press one, and see its comment, its callers and every use. Go's type checker, clang and SCIP indexers (TypeScript and others) tell
-  what a name means, or a small command of your own for any other language. Without them, the text is searched.
-- **Comments** on lines, paragraphs or selected words, with answers that appear by themselves. Notes to oneself are private:
-  the agent's commands leave them out.
-- **Several people** in one document: names, colours, where the others point and what they select.
-- **Versions.** A text about an earlier state links to the source of that state, by git tag.
-- **The work itself:** tickets, tasks and diaries of [docmgr](https://github.com/go-go-golems/docmgr), commits, and what has changed.
-- **Everything stays here.** One program, one SQLite file, no account, and no request to another site.
+It is one program with one SQLite file. There is no account, and the page asks no other site for anything.
+
+[Quick start](#quick-start) · [With a coding agent](#with-a-coding-agent) · [Commands](#commands) · [Settings](#settings) ·
+[Privacy](#privacy-and-the-network) · [Development](#development)
+
+## What it does
+
+### Every name is a link
+
+Press a name, and see its comment, who calls it, what it calls, where it is used, and which texts explain it. `boot/image.c:90` and
+`map()` in a text or a comment are links, too, without any markup.
+
+![The card of the function map: its comment, its signature, its callers and the texts that explain it](docs/images/name.png)
+
+Go's type checker, clang and [SCIP](https://github.com/scip-code/scip) indexers, such as the one for TypeScript, tell what a name means. For another language, a
+small command of your own can do it: [the one for Python](examples/python-names) has about 100 lines. Without any of them, the text is searched, which finds
+fewer links.
+
+### Several people in one text
+
+Everybody has a name and a colour. You see where the others point and what they select. People can also talk without the
+agent: it is asked only if you want that, or write `@llm`.
+
+![Bob has commented on a paragraph and selects words in the next one](docs/images/people.png)
+
+Notes to yourself are private. The agent's commands leave them out.
+
+### The work around the code
+
+Tickets, tasks and diaries of [docmgr](https://github.com/go-go-golems/docmgr), commits, and what has changed since. A text about an earlier state
+of the source can link to exactly that state, by a git tag.
+
+![The list of tickets, in dark colours](docs/images/tickets.png)
+
+Tabs and tiles can be dragged, split and moved with the keyboard. `/` finds a file or a name.
 
 ## Installation
 
-From source, with the page inside. It needs Go and either Docker or Node with pnpm:
+There is no release yet. Build it from source, with Go and either Docker or Node with pnpm:
 
 ```bash
 git clone https://github.com/go-go-golems/marginalia
 cd marginalia
 make build                       # builds the page in a container
 BUILD_WEB_LOCAL=1 make build     # or with the pnpm of this computer
-./dist/marginalia --version
+cp dist/marginalia ~/.local/bin/ # or to another folder in your PATH
 ```
 
-`go install` gives a program without the page: its commands work, `serve` does not. There is no release yet.
+`go install` gives a program without the page: its commands work, `serve` does not.
 
 ## Quick start
 
 ```bash
 cd some/git/repository
+marginalia names allow           # optional: exact links, see below
 marginalia serve                 # http://127.0.0.1:8767
 ```
 
 Without settings, it shows the Markdown files at the top and in `docs/`, and all of the source. Press a line number, or the
 `+` beside a paragraph, and write a comment. Then, in another terminal:
 
-```bash
+```console
 $ marginalia comments pending
 === 2bfca5  boot/image.c:80-80
     78 | /* ---- page tables ---- */
@@ -65,6 +90,9 @@ END
 
 The answer appears in the browser at once.
 
+`marginalia names allow` lets clang, the `go` command or what the settings name run in this repository. Before that, Marginalia starts no program of a
+repository except git. `marginalia names check` shows what they find.
+
 ## With a coding agent
 
 Put this into the repository's `AGENTS.md` or `CLAUDE.md`:
@@ -75,8 +103,8 @@ Readers comment on this repository with Marginalia. Run `marginalia help guidebo
 `marginalia comments reply ID`, and start it again.
 ```
 
-The guidebook (`marginalia help guidebook`, [as a file](pkg/doc/guidebook.md)) has the whole loop, what to do with requests that
-change something, and how to write texts that link well.
+The agent only has to be able to run commands. The guidebook (`marginalia help guidebook`, [as a file](pkg/doc/guidebook.md)) is written for the agent. It has
+the whole loop, what to do with requests that change something, and how to write texts that link well.
 
 ## Commands
 
@@ -108,12 +136,15 @@ collections:
     files: handbook/[0-9][0-9]-*.md
     milestone: lab-        # lab 2 talks about the source at the tag lab-02
     home: true
+names:                     # who tells what a name means
+  - files: "**/*.go"
+    use: go
+  - files: "**/*.py"
+    command: [tools/python-names]
 ```
 
-All keys are in `marginalia help configuration` ([as a file](pkg/doc/configuration.md)).
-
-For exact links, run `marginalia names allow` once. Before that, Marginalia starts no program of a repository except git. How to add a language is in
-`marginalia help name-sources` ([as a file](pkg/doc/name-sources.md)).
+- All keys: `marginalia help configuration` ([as a file](pkg/doc/configuration.md))
+- Names in more languages: `marginalia help name-sources` ([as a file](pkg/doc/name-sources.md))
 
 ## Privacy and the network
 
@@ -130,9 +161,11 @@ make build test-browser          # a browser without a window, on a repository t
 make dev                         # the page while it is written, for a server on port 8768
 ```
 
+The server is Go with the standard library's HTTP. The page is TypeScript with React and Redux, and is built into the program.
+
 ```
 cmd/marginalia/cmds   the commands
-pkg/config            .marginalia.yaml
+pkg/config            .marginalia.yaml, and what the user has allowed
 pkg/repo              files, tags, changes: everything from git
 pkg/names             what the names in the source mean: the index, and when sources run
 pkg/names/source      what a source has to give; clang, golang, scip and lines are four
@@ -143,7 +176,10 @@ pkg/server            HTTP
 web/src/text          Markdown and source as HTML; knows neither React nor the server
 web/src/dock          tabs and tiles
 web/src/views, pages  what is in a tile
+web/pictures.mjs      takes the pictures of this page again
 ```
+
+The pictures show [Glimmung OS](https://github.com/go-go-golems/glimmung-os), an operating system for one laptop. Marginalia began as the page on which its labs are read.
 
 ## License
 
