@@ -14,6 +14,7 @@ import (
 	"github.com/go-go-golems/glazed/pkg/types"
 	"github.com/go-go-golems/marginalia/cmd/marginalia/cmds/common"
 	"github.com/go-go-golems/marginalia/pkg/comments"
+	"github.com/go-go-golems/marginalia/pkg/picture"
 	"github.com/pkg/errors"
 )
 
@@ -64,6 +65,10 @@ func write(w io.Writer, e *common.Env, t *comments.Thread) error {
 		}
 	} else if t.Path != nil {
 		say("=== %s  %s", t.ID, *t.Path)
+		if t.Seen != nil {
+			b, err := e.Repo.Bytes(*t.Path, "")
+			seen(say, e, t, e.Repo.Full(*t.Path, ""), b, err)
+		}
 	} else {
 		say("=== %s  (a general question)", t.ID)
 	}
@@ -87,6 +92,37 @@ func write(w io.Writer, e *common.Env, t *comments.Thread) error {
 	say("")
 	_, err := io.WriteString(w, b.String())
 	return err
+}
+
+// seen tells where a picture is, and which part of it is meant. It says so in files,
+// because an agent can look at those.
+func seen(say func(string, ...any), e *common.Env, t *comments.Thread, file string, b []byte, err error) {
+	changed := err != nil || picture.Hash(b) != *t.Seen
+	size, known := picture.Size(b)
+	switch {
+	case err != nil:
+		say("    picture:  %s, which is gone", file)
+	case known:
+		say("    picture:  %s  (%d x %d)", file, size.X, size.Y)
+	default:
+		say("    picture:  %s", file)
+	}
+	if changed && err == nil {
+		say("              It has changed since this was written.")
+	}
+	if t.Area == nil {
+		return
+	}
+	if a := *t.Area; known && !changed {
+		r := a.In(size)
+		say("    the area: from %d,%d to %d,%d in it", r.Min.X, r.Min.Y, r.Max.X, r.Max.Y)
+	} else {
+		say("    the area: %.0f %% from the left, %.0f %% from the top, %.0f %% wide, %.0f %% high",
+			100*a[0], 100*a[1], 100*a[2], 100*a[3])
+	}
+	if e.Store.HasCutout(t.ID) {
+		say("    cut out:  %s", e.Store.Cutout(t.ID))
+	}
 }
 
 func rows(ctx context.Context, e *common.Env, ts []comments.Thread, gp middlewares.Processor) error {

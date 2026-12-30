@@ -123,7 +123,8 @@ func (r *Repo) Full(path, at string) string { return filepath.Join(r.place(path,
 // Open opens a file. It cannot leave the repository's folder, whatever the path is.
 func (r *Repo) Open(path, at string) (*os.File, error) { return os.OpenInRoot(r.place(path, at)) }
 
-func (r *Repo) bytes(path, at string) ([]byte, error) {
+// Bytes gives a file as it is, also one that is no text.
+func (r *Repo) Bytes(path, at string) ([]byte, error) {
 	f, err := r.Open(path, at)
 	if err != nil {
 		return nil, err
@@ -133,7 +134,7 @@ func (r *Repo) bytes(path, at string) ([]byte, error) {
 }
 
 func (r *Repo) Read(path, at string) string {
-	b, err := r.bytes(path, at)
+	b, err := r.Bytes(path, at)
 	if err != nil {
 		return ""
 	}
@@ -362,7 +363,7 @@ func (r *Repo) Changed(base string) map[string][2]int {
 			if p == "" {
 				continue
 			}
-			if b, err := r.bytes(p, ""); err == nil {
+			if b, err := r.Bytes(p, ""); err == nil {
 				all[p] = [2]int{bytes.Count(b, []byte("\n")), 0}
 			}
 		}

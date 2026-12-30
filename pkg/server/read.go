@@ -11,6 +11,7 @@ import (
 	"github.com/go-go-golems/marginalia/pkg/config"
 	"github.com/go-go-golems/marginalia/pkg/htmltext"
 	"github.com/go-go-golems/marginalia/pkg/names"
+	"github.com/go-go-golems/marginalia/pkg/picture"
 	"github.com/go-go-golems/marginalia/pkg/project"
 	"github.com/go-go-golems/marginalia/pkg/repo"
 	"github.com/pkg/errors"
@@ -75,6 +76,7 @@ type thread struct {
 	comments.Thread
 	Messages []message              `json:"messages"`
 	Meaning  map[string]names.Brief `json:"meaning"`
+	Cutout   bool                   `json:"cutout"` // one can see what the area was like
 }
 
 // located has the place of its lines now.
@@ -96,7 +98,7 @@ func (s *Server) visible(ctx context.Context, who asker) ([]thread, error) {
 				continue
 			}
 		}
-		v := thread{Thread: t}
+		v := thread{Thread: t, Cutout: t.Area != nil && s.store.HasCutout(t.ID)}
 		for _, m := range t.Messages {
 			v.Messages = append(v.Messages, message{m, who.id != "" && m.Person != nil && *m.Person == who.id})
 		}
@@ -172,13 +174,18 @@ func (s *Server) getFile(r *http.Request, who asker) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	now := s.names.Of("")
+	now, hash := s.names.Of(""), ""
+	if isPicture(p) {
+		if b, err := s.repo.Bytes(p, at); err == nil {
+			hash = picture.Hash(b)
+		}
+	}
 	for _, t := range ts {
 		if t.Path == nil || *t.Path != p {
 			continue
 		}
 		meant(&t, now)
-		l := located{thread: t, Exact: true}
+		l := located{thread: t, Exact: t.Seen == nil || *t.Seen == hash}
 		if t.Line != nil {
 			first, last, exact := t.Locate(lines)
 			l.At, l.To, l.Exact = &first, &last, exact
@@ -272,14 +279,18 @@ type answered struct {
 	ID     string  `json:"id"`
 	Thread string  `json:"thread"`
 	Path   *string `json:"path"`
+	URL    *string `json:"url"`
+	Title  *string `json:"title"`
 	Line   *int    `json:"line"`
 	TS     float64 `json:"ts"`
 }
 
 type queued struct {
-	ID   string  `json:"id"`
-	Path *string `json:"path"`
-	Text string  `json:"text"`
+	ID    string  `json:"id"`
+	Path  *string `json:"path"`
+	URL   *string `json:"url"`
+	Title *string `json:"title"`
+	Text  string  `json:"text"`
 }
 
 type state struct {
@@ -341,12 +352,12 @@ func (s *Server) getState(r *http.Request, who asker) (any, error) {
 			if m.Author == comments.Reader {
 				asked = m.Text
 			} else {
-				out.Answers = append(out.Answers, answered{t.ID + ":" + itoa(m.ID), t.ID, t.Path, t.Line, m.TS})
+				out.Answers = append(out.Answers, answered{t.ID + ":" + itoa(m.ID), t.ID, t.Path, t.URL, t.Title, t.Line, m.TS})
 			}
 		}
 		if t.Waiting {
 			out.Waiting++
-			out.Queue = append(out.Queue, queued{t.ID, t.Path, cut(asked, 120)})
+			out.Queue = append(out.Queue, queued{t.ID, t.Path, t.URL, t.Title, cut(asked, 120)})
 		}
 	}
 	if who.id != "" {

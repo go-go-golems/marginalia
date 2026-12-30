@@ -2,6 +2,7 @@ package comments
 
 import (
 	"context"
+	"database/sql"
 	"os"
 	"path/filepath"
 	"strings"
@@ -208,4 +209,51 @@ func TestChanges(t *testing.T) {
 	other := open(t, f.Folder)
 	require.NoError(t, other.Resolve(f.ctx, id, true)) // the file keeps its size
 	require.NotEqual(t, b, stamp(), "changed by another program")
+}
+
+// The file is the only copy of what people wrote.
+func TestFormat3(t *testing.T) {
+	folder := t.TempDir()
+	old, err := os.ReadFile("testdata/format-3.sql")
+	require.NoError(t, err)
+	db, err := sql.Open("sqlite", filepath.Join(folder, "comments.db"))
+	require.NoError(t, err)
+	_, err = db.Exec(string(old))
+	require.NoError(t, err)
+	require.NoError(t, db.Close())
+	for range 2 { // the second time it is in the new format already
+		f := open(t, folder)
+		all, err := f.Threads(f.ctx, "")
+		require.NoError(t, err)
+		require.Len(t, all, 2)
+		c, note := all[0], all[1]
+		require.True(t, c.Resolved)
+		require.Equal(t, []string{"    pass"}, c.Quote)
+		require.Equal(t, []string{"def start():"}, c.Before)
+		require.Equal(t, "Ann", *c.Messages[0].Name)
+		require.Equal(t, "Because.", c.Messages[1].Text)
+		require.Len(t, c.Messages, 2)
+		require.Equal(t, "/tickets", *note.URL)
+		require.Nil(t, c.Area)
+		require.True(t, f.did(f.Withdraw(f.ctx, "c00001", 3, "aaaaaaaaaaaa", false)), "what was taken back is there, too")
+		require.True(t, f.did(f.Withdraw(f.ctx, "c00001", 3, "aaaaaaaaaaaa", true)))
+	}
+	f := open(t, folder)
+	id, err := f.NewThread(f.ctx, Comment, Place{Path: "a.png", Area: &Area{0.1, 0.2, 0.3, 0.4}, Seen: "hash"}, Draft{"here", Reader, "", true})
+	require.NoError(t, err)
+	require.Equal(t, Area{0.1, 0.2, 0.3, 0.4}, *f.one(id).Area)
+	require.Equal(t, "hash", *f.one(id).Seen)
+}
+
+func TestCutout(t *testing.T) {
+	f := open(t, t.TempDir())
+	c := f.ask("here", "", true)
+	note, err := f.NewThread(f.ctx, Note, Place{}, Draft{"here", Reader, "", false})
+	require.NoError(t, err)
+	for _, id := range []string{c, note} {
+		require.NoError(t, f.SaveCutout(id, []byte("jpeg")))
+		require.NoError(t, f.DeleteNote(f.ctx, id))
+	}
+	require.FileExists(t, f.Cutout(c), "a comment is not deleted")
+	require.NoFileExists(t, f.Cutout(note))
 }

@@ -95,7 +95,7 @@ func (k *PerFile[V]) All(r *Repo, paths []string, find func(path, text string) V
 			continue
 		}
 		g.Go(func() error {
-			b, err := r.bytes(p, "")
+			b, err := r.Bytes(p, "")
 			now[i], failed[i] = part[V]{stamp, find(p, tidy(b))}, err != nil
 			return nil
 		})

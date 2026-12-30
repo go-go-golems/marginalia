@@ -18,6 +18,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"path"
 	"regexp"
 	"slices"
@@ -145,6 +146,7 @@ func (s *Server) Handler() http.Handler {
 	} {
 		m.HandleFunc(p, s.json(f))
 	}
+	m.HandleFunc("GET /api/threads/{id}/area", s.cutout)
 	m.HandleFunc("GET /api/events", s.events)
 	m.HandleFunc("GET /picture/{path...}", s.picture)
 	m.HandleFunc("GET /assets/", s.asset)
@@ -268,19 +270,45 @@ func (s *Server) asksOld(r *http.Request) bool {
 var pictures = map[string]string{".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
 	".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml"}
 
+func isPicture(p string) bool { return pictures[strings.ToLower(path.Ext(p))] != "" }
+
+func noPicture(w http.ResponseWriter) {
+	send(w, http.StatusNotFound, map[string]string{"error": "There is no such picture."})
+}
+
 func (s *Server) picture(w http.ResponseWriter, r *http.Request) {
-	p := r.PathValue("path")
-	kind := pictures[path.Ext(p)]
-	if kind == "" || (s.old(p) && !local(r)) || !s.repo.Known(p, "") {
-		send(w, http.StatusNotFound, map[string]string{"error": "There is no such picture."})
+	p, at := r.PathValue("path"), r.URL.Query().Get("at")
+	if !isPicture(p) || (s.old(p) && !local(r)) || (at != "" && !s.repo.IsTag(at)) || !s.repo.Known(p, at) {
+		noPicture(w)
 		return
 	}
-	f, err := s.repo.Open(p, "")
+	f, err := s.repo.Open(p, at)
 	if err != nil {
-		send(w, http.StatusNotFound, map[string]string{"error": "There is no such picture."})
+		noPicture(w)
 		return
 	}
 	defer func() { _ = f.Close() }()
+	show(w, r, f, pictures[strings.ToLower(path.Ext(p))])
+}
+
+// cutout is what a comment was about, for a picture that has changed since.
+func (s *Server) cutout(w http.ResponseWriter, r *http.Request) {
+	ts, err := s.visible(r.Context(), s.who(r)) // a note belongs to its author
+	id := r.PathValue("id")
+	if err != nil || !slices.ContainsFunc(ts, func(t thread) bool { return t.ID == id }) {
+		noPicture(w)
+		return
+	}
+	f, err := os.Open(s.store.Cutout(id))
+	if err != nil {
+		noPicture(w)
+		return
+	}
+	defer func() { _ = f.Close() }()
+	show(w, r, f, "image/jpeg")
+}
+
+func show(w http.ResponseWriter, r *http.Request, f *os.File, kind string) {
 	changed := time.Time{}
 	if i, err := f.Stat(); err == nil {
 		changed = i.ModTime()
