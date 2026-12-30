@@ -28,12 +28,20 @@ a link, but it leaves out many: in Marginalia's own Go code about 30 of 100, and
 ## Try it
 
 ```bash
-marginalia names allow     # says what may run now
-marginalia names check     # runs it, and says what each source has found
+marginalia names allow        # shows what would run, changes nothing
+marginalia names allow --yes  # allows it: for the user to decide
+marginalia names check        # runs it, and says what each has found
 marginalia names show NAME
 ```
 
-Without `names allow`, nothing runs. See "Permission" below.
+Without the permission, nothing runs. See "Permission" below.
+
+What a source has found is kept in your cache folder, below `marginalia/names`. As long as no file, setting or program has changed, the
+server and the commands read it from there: for 361 C files that took 4 seconds instead of 66. `names check` always runs the sources.
+
+Its columns: `definitions` and `uses` are what the source has found. `wrong` counts places where the name does not stand; they are not used, and a source
+with many is broken. `unknown` counts uses without a definition, such as those of the C library: they are no links, and no reason to worry.
+The first run reads everything, so set `source.only` first if the repository holds code of others.
 
 ## Settings
 
@@ -46,7 +54,8 @@ names:
     use: go
   - files: "web/**/*.{ts,tsx}"
     use: scip
-    command: [web/node_modules/.bin/scip-typescript, index, --cwd, web, --output, "{out}"]
+    command: [web/node_modules/.bin/scip-typescript, index,
+              --cwd, web, --output, "{out}"]
   - files: "**/*.py"
     command: [tools/python-names]
 ```
@@ -85,8 +94,8 @@ The command runs at the top of the repository. It gets the paths of the files on
 object in a line, for each definition and each use:
 
 ```json
-{"def": "shop.Cart.add", "name": "add", "kind": "function", "path": "shop/cart.py", "line": 12, "col": 9, "last": 20, "of": "Cart"}
-{"use": "shop.Cart.add", "path": "shop/main.py", "line": 7, "col": 6, "call": true}
+{"def":"Cart.add","name":"add","kind":"function","path":"a.py","line":12}
+{"use":"Cart.add","path":"b.py","line":7,"col":6,"call":true}
 ```
 
 | Key | Meaning |
@@ -129,11 +138,11 @@ the better links when the source has finished. While a changed file has not been
 If a command fails, the server's log has the reason, and so has `names check`. It is started again when a file changes, or after a minute. The same holds for a source that
 could read only some files, for example because a library is missing.
 
-A page that is open notices `marginalia names allow` by itself.
+A page that is open notices the permission by itself.
 
 ## Permission
 
-A source is a program, and the repository says which one. So nothing runs before you have said `marginalia names allow` in that
+A source is a program, and the repository says which one. So nothing runs before you have said `marginalia names allow --yes` in that
 repository. This is written in your own configuration folder (`~/.config/marginalia/allowed.json` on Linux), where a repository cannot write. It holds for the
 present settings: if a `git pull` brings another command, names are searched as text again until you have looked.
 
@@ -145,7 +154,8 @@ It does not protect you from changes *inside* a program of the repository, such 
 | Problem | Cause | Solution |
 |---|---|---|
 | "Found by searching the text" on a name's page | No permission, no source for this file, or the source has failed | `marginalia names check` |
-| It worked before, and `names check` says that nothing may run | The settings for names have changed | Read them, then `marginalia names allow` |
+| It worked before, and `names check` says that nothing may run | The settings for names have changed | Read them, then `marginalia names allow --yes` |
+| go: `downloading go1.27.0 … toolchain not available` | A `go.mod` asks for a newer Go than this computer has, and Marginalia lets Go download nothing | Install that Go, or call `go version` once in that folder, which fetches it. Or leave Go out: a list `names:` with the other sources |
 | go: `could not import …` | A library is not on this computer | `go mod download` |
 | scip: `did not write its index` | `{out}` is at the wrong place in the command | Run the command by hand with a file name |
 | A method called through an interface has few callers | The call belongs to the method of the interface | Look at the interface's method |
