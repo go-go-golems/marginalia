@@ -203,3 +203,45 @@ folder, and two are addresses that only that project's own page understands.
 
 ### Technical details
 - It ends with exit code 1 if there are findings. Rows: `kind`, `path`, `line`, `written`, `problem`.
+
+## Step 5: Three findings of the review on GitHub
+
+Codex read the pull request and reported three mistakes. All were real, and each has a test now.
+
+### Prompt Context
+**User prompt (verbatim):** (see Step 1)
+**Assistant interpretation:** Look at the comments on the pull request, as asked for earlier ones.
+**Inferred user intent:** see Step 1
+**Commit (code):** 6ba181c — "Ignored files by their resolved path, places without words, and headings with --"
+
+### What I did
+- `Finding.missing` keeps the resolved path, and git is asked about that.
+- `<a id="part"></a>` before a heading gives its id to the next block.
+- A heading is looked up as it is written first, and with `--` as `-` only after that.
+
+### Why
+- N/A
+
+### What worked
+- All Go tests, lint, 72 page tests and 25 browser tests. The findings in both repositories are the same as before.
+
+### What didn't work
+- `git check-ignore -- ../out/api.html` refuses a path outside of the repository, and then answers for none of the others. So one such link would have brought back all ignored files.
+
+### What I learned
+- "Git ignores none of these" and "git refused to answer" look the same here, since `Repo.Git` gives nothing in both cases.
+
+### What was tricky to build
+- N/A
+
+### What warrants a second pair of eyes
+- N/A
+
+### What should be done in the future
+- N/A
+
+### Code review instructions
+- `go test ./pkg/check ./pkg/htmltext`, `make test-browser`
+
+### Technical details
+- N/A
