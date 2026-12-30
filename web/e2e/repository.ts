@@ -12,6 +12,7 @@ collections:
   - {name: Labs, one: Lab, files: "labs/[0-9][0-9]-*.md", milestone: lab-, home: true}
   - {name: Additional documents, files: "docs/**/*.md"}
   - {name: Labs on Arm, files: "arm/*.md", facet: arm}
+  - {name: Book, files: "book/*.html", about: Chapters in HTML., style: book/book.css}
   - {name: Reports, one: Report, files: "reports/*.md", about: What the work has shown.}
 facets: [{id: x86, label: x86}, {id: arm, label: Arm}]
 source: {first: [boot]}
@@ -35,6 +36,22 @@ for path in paths:
             place = {"path": path, "line": n, "col": m.start(2) + 1}
             what = {"def": "add", "name": "add", "kind": "function"} if m[1] else {"use": "add"}
             print(json.dumps(what | place))
+`;
+// a chapter that also tries to run something: any of it would be a complaint
+const chapter2 = `<article id="ch2">
+<h1>Page tables</h1>
+<p onclick="console.error('ran')">A loader calls <code>map_image()</code>, see
+<a href="#s2-2">faults</a>, <a href="#ch10">chapter 10</a> and <a href="javascript:console.error(1)">nothing</a>.</p>
+<script>console.error('ran')</script>
+<img src="x.png" onerror="console.error('ran')" alt="no such picture">
+<h2 id="s2-1">Entries</h2>
+<table><tr><th>Bit</th><th>Name</th></tr><tr><td>0</td><td>present &lt;b&gt;</td></tr></table>
+<figure id="f2-1"><svg viewBox="0 0 90 60" aria-label="A box" onload="console.error('ran')"><script>console.error('ran')</script>
+<rect class="ink" width="90" height="60"/></svg><figcaption>One box.</figcaption></figure>
+${Array.from({ length: 30 }, (_, i) => `<p>Paragraph ${i}.</p>`).join('\n')}
+<h2 id="s2-2">Faults</h2>
+<pre><code class="language-c">map_image(&amp;image);</code></pre>
+</article>
 `;
 const imageH = `/* image.h: puts a program's file into memory. */
 #pragma once
@@ -139,6 +156,10 @@ const files: Record<string, string> = {
     '# How to work\n\nRead the labs in order.\n\nThen build.\n',
   'repo/arm/01-start.md': '# Start on Arm\n\nIt begins in EL2.\n',
   'repo/reports/01-first.md': '# The first report\n\nIt worked.\n',
+  'repo/book/ch2.html': chapter2,
+  'repo/book/ch10.html':
+    '<article id="ch10"><h1>Memory</h1>\n<p>The last chapter.</p></article>\n',
+  'repo/book/book.css': '.ink { fill: #3366cc }\n',
   'before/loop.c': 'int old_loop(void) {\n    return 1;\n}\n',
 };
 const TICKET = 'repo/ttmp/2026/01/02/SAMPLE-ONE--a-first-ticket/',

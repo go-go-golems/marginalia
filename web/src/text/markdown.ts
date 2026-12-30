@@ -1,47 +1,12 @@
 // Markdown as HTML: the part of it that documents and comments use.
 import { langNamed, highlight } from './highlight.ts';
 import { esc, slug, tag } from './html.ts';
+import { htmlBlock } from './htmlblock.ts';
 import { linked, pick } from './links.ts';
+import { anchor, picture, target } from './target.ts';
 import { type Context, speaksOfOld, srcURL } from './world.ts';
 
 // ---- links
-type Target = { in: string } | { out: string } | null;
-// A page of ours, whatever computer it was copied from. 8767 is our usual port
-const OWN = /^(?:http:\/\/(?:127\.0\.0\.1|localhost):8767)?(\/(?![\/\\]).*)$/;
-// Where a link in a document leads: a relative one to a file of the repository
-function target(url: string, ctx: Context): Target {
-  const w = ctx.world,
-    own = OWN.exec(url);
-  if (own) return { in: own[1]! };
-  if (/^https?:\/\//.test(url)) return { out: url };
-  if (/^[\w+.-]+:/.test(url) || !ctx.path) return null;
-  const [path = '', hash = ''] = url.split('#'),
-    at = ctx.path.split('/').slice(0, -1);
-  if (!path) return { in: srcURL(w, ctx.path) + '#' + hash };
-  for (const x of path.split('/'))
-    if (x === '..') at.pop();
-    else if (x && x !== '.') at.push(x);
-  let p = at.join('/');
-  if (w.files.has(p + '/README.md')) p += '/README.md';
-  if (!w.files.has(p)) return null;
-  const l = /^L(\d+)(?:-L?(\d+))?$/.exec(hash);
-  return {
-    in: srcURL(w, p, l?.[1], l?.[2], ctx.at) + (hash && !l ? '#' + hash : ''),
-  };
-}
-const OUT = { target: '_blank', rel: 'noopener noreferrer' };
-const anchor = (t: Target, inner: string) =>
-  !t
-    ? inner
-    : 'in' in t
-      ? tag('a', { href: t.in, 'data-in': true }, inner)
-      : tag('a', { href: t.out, ...OUT }, inner);
-function picture(url: string, ctx: Context) {
-  const t = /\.(png|jpe?g|gif|webp|svg)$/i.test(url) && target(url, ctx);
-  return t && 'in' in t
-    ? t.in.replace(/^\/src\//, '/picture/').replace(/\?.*/, '')
-    : '';
-}
 // [[NOTE]] or [[NOTE|words]], as Obsidian writes it: a text that we have too
 function note(name: string, words: string | undefined, ctx: Context) {
   const own = name.split(' - ').pop()!,
@@ -99,12 +64,15 @@ export interface Block {
     | 'quote'
     | 'ul'
     | 'ol'
+    | 'figure' // only in HTML
     | 'p';
   a: number; // its first and last line
   b: number;
   text: string;
   info?: string; // what is written behind ```
   only?: string; // the facet that it is for
+  html?: string; // of an HTML text: harmless already, but without our links
+  ids?: string[]; // and places in it
 }
 // the lines between two --- at the top of a document: how many there are
 const frontLines = (ls: string[]) =>
@@ -314,6 +282,10 @@ function partHTML(b: Block, ctx: Context, join: boolean): string {
     );
   return `<${b.kind}>${one(b.text)}</${b.kind}>`;
 }
-export const blockHTML = (b: Block, ctx: Context) => partHTML(b, ctx, true);
+export const blockHTML = (b: Block, ctx: Context) => {
+  if (b.html === undefined) return partHTML(b, ctx, true);
+  return b.kind === 'h1' ? `<h1>${htmlBlock(b, ctx)}</h1>` : htmlBlock(b, ctx);
+};
 // what is inside a heading: the page adds an arrow for folding
-export const headingHTML = (b: Block, ctx: Context) => oneLine(b.text, ctx);
+export const headingHTML = (b: Block, ctx: Context) =>
+  b.html === undefined ? oneLine(b.text, ctx) : htmlBlock(b, ctx);

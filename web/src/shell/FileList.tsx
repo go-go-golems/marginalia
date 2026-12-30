@@ -200,7 +200,7 @@ function partOf(p: string, w: World) {
 // "01-initial-boot.md" is "1  initial boot"
 const textName = (p: string) =>
   lastPart(p)
-    .replace(/\.md$/, '')
+    .replace(/\.(md|html)$/, '')
     .replace(/^0?(\d+)-/, '$1  ')
     .replaceAll('-', ' ')
     .replace(/^README$/, 'overview');

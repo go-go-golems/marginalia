@@ -34,6 +34,8 @@ type Collection struct {
 	Milestone string `yaml:"milestone" json:"milestone"`
 	// The first page shows these texts one by one.
 	Home bool `yaml:"home" json:"home"`
+	// A style sheet for the drawings in HTML texts.
+	Style string `yaml:"style" json:"-"`
 	// Its page, also if nothing leads there: see Page.
 	Address string `yaml:"-" json:"address"`
 }
@@ -102,8 +104,14 @@ func (p Patterns) valid() bool {
 	})
 }
 
-// IsText says whether a file is shown as a text. Every other file is source.
-func IsText(path string) bool { return strings.HasSuffix(path, ".md") }
+// IsText says whether a file is shown as a text. Every other file is source. HTML is one
+// only in a collection: the index.html of a web application is code.
+func (c *Config) IsText(path string) bool {
+	return strings.HasSuffix(path, ".md") || IsHTML(path) &&
+		slices.ContainsFunc(c.Collections, func(k Collection) bool { return k.Has(path) })
+}
+
+func IsHTML(path string) bool { return strings.HasSuffix(path, ".html") }
 
 // A Facet is a kind of reader for whom a part of a text is.
 type Facet struct {

@@ -1,5 +1,7 @@
 // What the server sends. pkg/server has the same in Go.
 
+import type { Block } from '../text/markdown.ts';
+
 export interface Collection {
   name: string;
   one: string; // "Lab": the tab of its second text says "Lab 2"
@@ -186,6 +188,7 @@ export interface FileAnswer {
   outline?: Brief[];
   // a document
   tag?: string;
+  blocks?: Block[]; // of an HTML text; Markdown is read here
   meaning?: Meaning;
   old?: Meaning;
   files?: Change[]; // only a text that can have a milestone
