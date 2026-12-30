@@ -173,10 +173,10 @@ The first version followed the plan and was not good enough: it reported 52 corr
 |---|---|---|---|
 | Marginalia, collections | 1 | 0 | 0 |
 | Glimmung OS, collections | 34 | 10 | 0 |
-| The book, without 302 links to the build folder | 68 | 14 | 3 |
+| The book, without 302 links to the build folder | 68 | 14 | 4 |
 
-The three are a fault of my private copy of the book, which had no `.mjs` files. Eight more are links to pictures and sources in the build
-folder, and three are addresses that only that project's own page understands.
+The four are a fault of my private copy of the book, which had no `.mjs` and `.svg` files. Eight more are links to pictures and sources in the build
+folder, and two are addresses that only that project's own page understands.
 
 ### What didn't work
 - "No source file has this word" reported `smp_rmb()`, `vdso_read_begin()` and 50 more: functions of Linux in a text about Linux.
