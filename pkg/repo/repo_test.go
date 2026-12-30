@@ -4,6 +4,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -86,4 +88,36 @@ func TestOpenStaysInside(t *testing.T) {
 		_, err := r.Open(p, "")
 		require.Error(t, err, p)
 	}
+}
+
+func TestPerFile(t *testing.T) {
+	r, d := sample(t)
+	write(t, d, "b.c", "b")
+	var k PerFile[string]
+	var read atomic.Int32
+	all := func(paths ...string) []string {
+		return k.All(r, paths, func(p, text string) string { read.Add(1); return p + ":" + text })
+	}
+	require.Equal(t, []string{"b.c:b", "a.c:one\nTWO\nthree\nfour\n"}, all("b.c", "a.c"))
+	require.Equal(t, int32(2), read.Load())
+	write(t, d, "b.c", "bb")
+	require.Equal(t, "b.c:bb", all("a.c", "b.c")[1])
+	require.Equal(t, int32(3), read.Load(), "only the changed one")
+	all("a.c")
+	all("a.c", "b.c")
+	require.Equal(t, int32(4), read.Load(), "b.c was forgotten in between")
+
+	require.NoError(t, os.Chmod(filepath.Join(d, "b.c"), 0))
+	if _, err := os.ReadFile(filepath.Join(d, "b.c")); err != nil { // root may read it
+		write(t, d, "c.c", "c")
+		require.NoError(t, os.Chmod(filepath.Join(d, "c.c"), 0))
+		require.Equal(t, "c.c:", all("c.c")[0])
+		require.NoError(t, os.Chmod(filepath.Join(d, "c.c"), 0o600))
+		require.Equal(t, "c.c:c", all("c.c")[0], "a failure is not kept, and the stamp is the same")
+	}
+	var g sync.WaitGroup
+	for range 8 {
+		g.Go(func() { all("a.c", "c.c") })
+	}
+	g.Wait()
 }
