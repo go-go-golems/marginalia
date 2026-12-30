@@ -152,7 +152,7 @@ func (t *Text) scan(source string) string {
 					t.Said = append(t.Said, Said{line + i, s, code > 0, pre > 0})
 				}
 			}
-		default:
+		case html.CommentToken, html.DoctypeToken:
 			out.WriteString(raw)
 		}
 		line += strings.Count(raw, "\n")

@@ -1,7 +1,7 @@
 // A block of an HTML text, with our links. The server has written it from its list of
 // elements: each < begins a tag, and all others are &lt;. See pkg/htmltext.
 import { highlight, langNamed } from './highlight.ts';
-import { esc } from './html.ts';
+import { esc, tag } from './html.ts';
 import { linked } from './links.ts';
 import type { Block } from './markdown.ts';
 import { anchor, picture, target } from './target.ts';
@@ -60,9 +60,7 @@ export function htmlBlock(b: Block, ctx: Context): string {
       const src = value(x, 'src'),
         shown = /^data:image\//.test(src) ? src : picture(src, ctx),
         alt = value(x, 'alt');
-      out += shown
-        ? `<img src="${esc(shown)}" alt="${esc(alt)}" loading="lazy">`
-        : esc(alt);
+      out += shown ? tag('img', { src: shown, alt }).slice(0, -6) : esc(alt);
       return;
     }
     if (name === 'code') code += end ? -1 : 1;

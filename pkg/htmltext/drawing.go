@@ -22,6 +22,9 @@ func drawing(n *html.Node, style string) string {
 	}
 	own.Attr = append(own.Attr, html.Attribute{Key: "xmlns", Val: "http://www.w3.org/2000/svg"},
 		html.Attribute{Key: "xmlns:xlink", Val: "http://www.w3.org/1999/xlink"})
+	if attr(n, "font-family") == "" { // weaker than any rule of the style sheet
+		own.Attr = append(own.Attr, html.Attribute{Key: "font-family", Val: "system-ui, sans-serif"})
+	}
 	if v := strings.Fields(strings.ReplaceAll(attr(n, "viewBox"), ",", " ")); len(v) == 4 {
 		// without a size of its own, an image is 300 x 150
 		for i, k := range []string{"width", "height"} {

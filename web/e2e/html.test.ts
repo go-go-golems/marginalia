@@ -63,7 +63,7 @@ test('a comment on a paragraph of HTML moves with it', async () => {
   await block.locator('.add').click();
   await p.locator('.write textarea').fill('Is this right?');
   await p.locator('.write textarea').press('Control+Enter');
-  await p.locator('.thread', { hasText: 'Is this right?' }).waitFor();
+  await p.locator('.msg', { hasText: 'Is this right?' }).waitFor();
   const file = join(w.repo, 'book/ch2.html'),
     before = readFileSync(file, 'utf8');
   writeFileSync(
@@ -75,7 +75,7 @@ test('a comment on a paragraph of HTML moves with it', async () => {
     const after = p.locator('.blk', { hasText: 'Paragraph 3.' });
     await after.waitFor();
     const line = before.split('\n').findIndex(l => l === '<p>Paragraph 3.</p>');
-    await p.locator('.thread', { hasText: 'Is this right?' }).waitFor();
+    await p.locator('.msg', { hasText: 'Is this right?' }).waitFor();
     expect(await after.getAttribute('data-a')).toBe(String(line + 3));
   } finally {
     writeFileSync(file, before);
