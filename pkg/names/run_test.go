@@ -241,3 +241,15 @@ func TestKeptOnDisk(t *testing.T) {
 	later(false).complete()
 	require.Equal(t, 4, f.started(), "the program has changed")
 }
+
+// A program that is found through PATH can be replaced, too.
+func TestProgramFromPath(t *testing.T) {
+	d := t.TempDir()
+	t.Setenv("PATH", d)
+	at := filepath.Join(d, "teller")
+	require.NoError(t, os.WriteFile(at, []byte("#!/bin/sh\n"), 0o700)) //nolint:gosec // it has to run
+	for _, use := range []string{"lines", "scip"} {
+		c := &config.Config{Root: t.TempDir(), Names: []config.NameSource{{Files: "*", Use: use, Command: []string{"teller"}}}}
+		require.Equal(t, []string{at}, configure(c)[0].beside)
+	}
+}

@@ -51,6 +51,7 @@ func (c Collection) Page() string {
 var taken = strings.Fields("src doc name ticket commit tickets diary commits comments notes api assets picture texts")
 
 var (
+	unword = regexp.MustCompile(`\W+$`) // the page makes its addresses with the same rule
 	odd    = regexp.MustCompile(`[^\w\s-]`)
 	spaces = regexp.MustCompile(`\s+`)
 )
@@ -278,7 +279,7 @@ func (c *Config) check() error {
 				return errors.Errorf("%s: only one collection can have milestones", Name)
 			}
 			milestone = k.Milestone
-			if w := strings.TrimRight(milestone, "-_./ "); w == "" || slices.Contains(taken, w) {
+			if w := unword.ReplaceAllString(milestone, ""); w == "" || slices.Contains(taken, w) {
 				return errors.Errorf("%s: %q cannot begin the tags: /%s/ is another page", Name, milestone, w)
 			}
 		}

@@ -45,10 +45,10 @@ func configure(c *config.Config) []configured {
 			s.source, s.also, s.beside = golang.Go{}, "**/go.{mod,sum,work}", []string{command("go")}
 		case "scip":
 			w := program(c.Root, n.Command)
-			s.source, s.also, s.beside = scip.Scip{Command: w}, "**/{package.json,tsconfig*.json,*.toml}", w[:1]
+			s.source, s.also, s.beside = scip.Scip{Command: w}, "**/{package.json,tsconfig*.json,*.toml}", []string{command(w[0])}
 		default:
 			w := program(c.Root, n.Command)
-			s.source, s.beside = lines.Lines{Command: w}, w[:1]
+			s.source, s.beside = lines.Lines{Command: w}, []string{command(w[0])}
 		}
 		out = append(out, s)
 	}
@@ -99,7 +99,7 @@ func (n *Names) facts(at string, all []string, stamp func(string) string) ([]tol
 			}
 		}
 		for _, p := range s.beside {
-			k.WriteString(repo.StampOf(p) + "\n")
+			k.WriteString(p + repo.StampOf(p) + "\n")
 		}
 		r := n.was[slot{at, i}]
 		if r == nil {
