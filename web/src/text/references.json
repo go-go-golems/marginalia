@@ -1,0 +1,162 @@
+{
+  "about": "Where references lead. pkg/links and web/src/text decide it, and both are tested with these cases. Change them together.",
+  "files": [
+    "README.md",
+    "boot/image.c",
+    "boot/util.c",
+    "docs/README.md",
+    "docs/a b.md",
+    "docs/boot.md",
+    "docs/notes.md",
+    "docs/deep/more.md",
+    "net/util.c",
+    "picture.png",
+    "book/ch2.html"
+  ],
+  "earlier": {
+    "name": "before",
+    "files": [
+      "before/loop.c",
+      "before/boot/image.c",
+      "before/vendor/x.c",
+      "before/util.c"
+    ]
+  },
+  "pick": [
+    {
+      "in": "docs/boot.md",
+      "written": "boot/image.c",
+      "leads": "boot/image.c",
+      "why": "a path from the top"
+    },
+    {
+      "in": "docs/boot.md",
+      "written": "notes.md",
+      "leads": "docs/notes.md",
+      "why": "beside the text"
+    },
+    {
+      "in": "docs/boot.md",
+      "written": "deep/more.md",
+      "leads": "docs/deep/more.md",
+      "why": "below the text's folder"
+    },
+    {
+      "in": "docs/boot.md",
+      "written": "image.c",
+      "leads": "boot/image.c",
+      "why": "the only one of ours with this name"
+    },
+    {
+      "in": "docs/boot.md",
+      "written": "./image.c",
+      "leads": "boot/image.c",
+      "why": "./ says nothing"
+    },
+    {
+      "in": "docs/boot.md",
+      "written": "util.c",
+      "leads": "",
+      "why": "two of ours have this name"
+    },
+    {
+      "in": "net/x.md",
+      "written": "util.c",
+      "leads": "net/util.c",
+      "why": "beside the text, though there are two"
+    },
+    {
+      "in": "docs/boot.md",
+      "written": "gone.c",
+      "leads": "",
+      "why": "no such file"
+    },
+    {
+      "in": "docs/boot.md",
+      "written": "mage.c",
+      "leads": "",
+      "why": "only whole names count"
+    },
+    {
+      "in": "docs/boot.md",
+      "written": "loop.c",
+      "leads": "before/loop.c",
+      "why": "only the earlier project has it"
+    },
+    {
+      "in": "docs/boot.md",
+      "written": "x.c",
+      "leads": "",
+      "why": "but not from its vendor folder"
+    },
+    {
+      "in": "docs/boot.md",
+      "written": "image.c",
+      "old": true,
+      "leads": "before/boot/image.c",
+      "why": "the text speaks of the earlier project"
+    },
+    {
+      "in": "docs/boot.md",
+      "written": "code/before/loop.c",
+      "leads": "before/loop.c",
+      "why": "a longer path to the earlier project"
+    }
+  ],
+  "target": [
+    { "in": "docs/boot.md", "written": "notes.md", "leads": "docs/notes.md" },
+    {
+      "in": "docs/boot.md",
+      "written": "../boot/image.c",
+      "leads": "boot/image.c"
+    },
+    {
+      "in": "docs/boot.md",
+      "written": "./deep/more.md#end",
+      "leads": "docs/deep/more.md#end"
+    },
+    {
+      "in": "docs/boot.md",
+      "written": "../boot/image.c#L3-L5",
+      "leads": "boot/image.c#L3-5"
+    },
+    {
+      "in": "docs/boot.md",
+      "written": "#paging",
+      "leads": "docs/boot.md#paging"
+    },
+    {
+      "in": "README.md",
+      "written": "docs",
+      "leads": "docs/README.md",
+      "why": "a folder is its README"
+    },
+    { "in": "README.md", "written": "docs/", "leads": "docs/README.md" },
+    {
+      "in": "README.md",
+      "written": "docs/a%20b.md",
+      "leads": "docs/a b.md",
+      "why": "an address, not a path"
+    },
+    {
+      "in": "README.md",
+      "written": "boot/",
+      "leads": "",
+      "why": "a folder without one"
+    },
+    {
+      "in": "README.md",
+      "written": "image.c",
+      "leads": "",
+      "why": "an address is not guessed"
+    },
+    { "in": "README.md", "written": "mailto:a@example.com", "leads": "" },
+    { "in": "README.md", "written": "javascript:x", "leads": "" }
+  ],
+  "slug": [
+    { "written": "Physical memory", "leads": "physical-memory" },
+    { "written": "5.1 Why `CR3`?", "leads": "51-why-cr3" },
+    { "written": "Build & run", "leads": "build-run" },
+    { "written": "a_b-c", "leads": "a_b-c" }
+  ]
+}

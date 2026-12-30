@@ -71,8 +71,12 @@ function Text({
     ),
     lines = useMemo(() => f.text.split('\n'), [f.text]),
     all = useMemo(
-      () => pieces(blocks(f.text, facets?.map(x => x.id) ?? []), f.path),
-      [f.text, f.path, facets],
+      () =>
+        pieces(
+          f.blocks ?? blocks(f.text, facets?.map(x => x.id) ?? []),
+          f.path,
+        ),
+      [f.text, f.blocks, f.path, facets],
     ),
     parts = useMemo(() => all.flatMap(p => p.parts), [all]),
     heads = parts.filter(p => /^h[23]$/.test(p.block.kind)),
@@ -171,7 +175,7 @@ function Text({
             <PieceView key={piece.fold} piece={piece} ctx={ctx}>
               {p => (
                 <PartView
-                  key={p.block.a}
+                  key={parts.indexOf(p)}
                   p={p}
                   ctx={ctx}
                   lines={lines}
@@ -288,6 +292,7 @@ const PartView = memo(function PartView({
         className={`blk ${block.kind}${away ? ' away' : ''}`}
         data-a={block.a}
         data-slug={p.slug}
+        data-ids={block.ids?.join(' ')}
         data-under={away ? JSON.stringify(p.under) : undefined}
       >
         <button

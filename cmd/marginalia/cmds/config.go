@@ -114,15 +114,18 @@ func where(c project.Collection, k *config.Config, all []string, tickets bool) s
 	default:
 		notes = append(notes, c.Page())
 	}
+	if c.Style != "" && !slices.Contains(all, c.Style) {
+		notes = append(notes, "there is no file "+c.Style+" for `style`")
+	}
 	other := 0
 	for _, p := range all {
 		first := slices.IndexFunc(k.Collections, func(x config.Collection) bool { return x.Has(p) })
-		if first >= 0 && k.Collections[first].Name == c.Name && !config.IsText(p) {
+		if first >= 0 && k.Collections[first].Name == c.Name && !k.IsText(p) {
 			other++
 		}
 	}
 	if other > 0 {
-		notes = append(notes, fmt.Sprintf("%d other files fit, but only .md is shown as a text", other))
+		notes = append(notes, fmt.Sprintf("%d other files fit, but only .md and .html are shown as texts", other))
 	}
 	if n := strings.ToLower(c.Name); tickets && c.Page() != "" && (n == "diary" || n == "tickets") {
 		notes = append(notes, "the bar has a page "+c.Name+" already, of the tickets: choose another name")

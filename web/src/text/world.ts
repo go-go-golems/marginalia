@@ -113,6 +113,9 @@ const asOf = (w: World, at: string | undefined, path: string) =>
 // a file as it is, line by line
 export const rawURL = (w: World, p: string, a?: Line, b?: Line, at?: string) =>
   '/src/' + enc(p) + asOf(w, at, p) + lineHash(a, b);
+// Whether a file is a text to read. HTML is one only in a collection.
+export const isText = (w: World, p: string) =>
+  (p.endsWith('.md') && !isOld(w, p)) || w.texts.has(p);
 // the page for a file: a text of a collection, a document to read, or source
 export const srcURL = (
   w: World,
@@ -123,8 +126,7 @@ export const srcURL = (
 ) => {
   const own = w.urls.get(p);
   if (own) return own + lineHash(a, b);
-  if (p.endsWith('.md') && !isOld(w, p))
-    return '/doc/' + enc(p) + lineHash(a, b);
+  if (isText(w, p)) return '/doc/' + enc(p) + lineHash(a, b);
   return rawURL(w, p, a, b, at);
 };
 export const nameURL = (w: World, n: Brief, at?: string) =>

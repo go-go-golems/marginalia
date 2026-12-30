@@ -4,6 +4,7 @@
 package project
 
 import (
+	"cmp"
 	"path"
 	"regexp"
 	"slices"
@@ -88,10 +89,10 @@ func (p *Project) collections() []Collection {
 	}
 	for _, f := range p.repo.Files("") {
 		i := p.collection(f)
-		if i < 0 || !config.IsText(f) {
+		if i < 0 || !p.config.IsText(f) {
 			continue
 		}
-		o, name := p.outlined()[f], strings.TrimSuffix(path.Base(f), ".md")
+		o, name := p.outlined()[f], strings.TrimSuffix(path.Base(f), path.Ext(f))
 		t := Text{Slug: name, Path: f, About: o.about, Date: o.front.values["created"], Tag: p.Tag(f), Words: o.words}
 		t.Title = first(o.heading, o.front.values["title"], name)
 		if one := out[i].One; one != "" { // "Lab 2: Memory" is "Memory" in the list of labs
@@ -104,9 +105,30 @@ func (p *Project) collections() []Collection {
 		out[i].Texts = append(out[i].Texts, t)
 	}
 	for _, c := range out { // in the order of the patterns, and by path within one
-		slices.SortStableFunc(c.Texts, func(a, b Text) int { return c.Files.Place(a.Path) - c.Files.Place(b.Path) })
+		slices.SortStableFunc(c.Texts, func(a, b Text) int {
+			return cmp.Or(c.Files.Place(a.Path)-c.Files.Place(b.Path), byNumber(a.Path, b.Path))
+		})
 	}
 	return out
+}
+
+var digits = regexp.MustCompile(`\d+|\D+`)
+
+// byNumber compares paths so that ch2.html comes before ch10.html.
+func byNumber(a, b string) int {
+	x, y := digits.FindAllString(a, -1), digits.FindAllString(b, -1)
+	for i := range min(len(x), len(y)) {
+		n, e1 := strconv.Atoi(x[i])
+		m, e2 := strconv.Atoi(y[i])
+		c := strings.Compare(x[i], y[i])
+		if e1 == nil && e2 == nil {
+			c = cmp.Or(cmp.Compare(n, m), c)
+		}
+		if c != 0 {
+			return c
+		}
+	}
+	return len(x) - len(y)
 }
 
 // A Change is a file, and the lines added to it and removed from it.
@@ -184,7 +206,7 @@ func (p *Project) find() mentions {
 	ends, home, rest := map[string][]string{}, []string{}, []string{}
 	for _, f := range p.repo.Files("") {
 		ends[path.Base(f)] = append(ends[path.Base(f)], f)
-		if strings.HasSuffix(f, ".md") && !p.config.Foreign(f) {
+		if p.config.IsText(f) && !p.config.Foreign(f) {
 			if i := p.collection(f); i >= 0 && p.config.Collections[i].Home {
 				home = append(home, f)
 			} else {
@@ -215,7 +237,10 @@ func (p *Project) find() mentions {
 
 // listen finds what one text mentions. It knows nothing of other files: whether there is
 // such a name or file can change while the text stays the same.
-func listen(_, text string) said {
+func listen(f, text string) said {
+	if config.IsHTML(f) {
+		return listenHTML(text)
+	}
 	out := said{}
 	skip := len(text) - len(body(text))
 	fenced, lang := false, ""
@@ -272,13 +297,14 @@ type outline struct {
 	steps          []Step // of a diary
 	tasks          []Task // of tasks.md
 	script         string
+	ids            []string // of an HTML text: places to which a link can lead
 }
 
 func (p *Project) outlined() map[string]outline {
 	return p.outlines.Get(p.repo, func() map[string]outline {
 		files := []string{}
 		for _, f := range p.repo.Files("") {
-			if strings.HasSuffix(f, ".md") || scriptPath.MatchString(f) {
+			if p.config.IsText(f) || scriptPath.MatchString(f) {
 				files = append(files, f)
 			}
 		}
@@ -291,8 +317,11 @@ func (p *Project) outlined() map[string]outline {
 }
 
 func outlineOf(f, text string) outline {
-	if !strings.HasSuffix(f, ".md") {
+	if scriptPath.MatchString(f) && !strings.HasSuffix(f, ".md") {
 		return outline{script: script(text)}
+	}
+	if config.IsHTML(f) {
+		return outlineOfHTML(text)
 	}
 	o := outline{front: readFront(text), heading: heading(text), about: firstParagraph(text), words: len(strings.Fields(text))}
 	switch name := path.Base(f); {

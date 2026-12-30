@@ -29,6 +29,16 @@ interface Goal {
   room: number;
   flash: Element[];
 }
+// A heading, or a block of HTML with this id. GitHub writes a--b for "a & b", but a
+// heading can also have -- itself.
+function placeIn(blocks: HTMLElement[], to: string) {
+  const heading = (s: string) => blocks.find(b => b.dataset.slug === s);
+  return (
+    heading(to) ??
+    blocks.find(b => b.dataset.ids?.split(' ').includes(to)) ??
+    heading(to.replace(/-+/g, '-'))
+  );
+}
 function find(view: Element, hash: string): Goal | null {
   const thread = /^#t-(\w+)$/.exec(hash)?.[1],
     lines = /^#L(\d+)(?:-(\d+))?$/.exec(hash),
@@ -46,9 +56,7 @@ function find(view: Element, hash: string): Goal | null {
   }
   const e = lines
     ? all<HTMLElement>('.blk').findLast(x => +x.dataset.a! <= +lines[1]!)
-    : all<HTMLElement>('.blk[data-slug]').find(
-        x => '#' + x.dataset.slug === hash,
-      );
+    : placeIn(all<HTMLElement>('.blk'), hash.slice(1));
   return e ? { scroll: e, room: 16, flash: [e] } : null;
 }
 

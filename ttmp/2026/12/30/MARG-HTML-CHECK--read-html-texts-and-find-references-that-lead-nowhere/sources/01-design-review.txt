@@ -1,0 +1,47 @@
+The draft proposes two things: treat collection HTML chapters as first-class Marginalia texts, and add `marginalia check` to report references that lead nowhere. HTML is parsed and sanitized in Go into commentable blocks with line ranges and IDs; the browser renders those blocks with the existing link rules and comment UI. `check` reuses equivalent link-resolution rules to scan texts and exit 1 on findings.
+
+A normal trace is: config collection → `htmltext.Read` → `/api/file` returns `blocks` → `htmlblock.ts` adds links → `DocumentView` comments on line ranges. A failure trace is: dangerous elements/attributes are dropped, an SVG becomes an image, or a bad file/line/heading/name becomes a `Finding`. Interactive scripts and figures stay empty. From the draft alone, the new code, tests, and command are still proposed: it says it was written before the code at `c51fe02`, and gives no post-change test output or commit hashes. The 24-chapter survey is the only claimed measurement. I would first run baseline `go test ./...`, start `marginalia serve`, inspect `/api/file` for a Markdown help page, and then confirm that an HTML file in a collection is currently ignored as a text.
+
+**Passages that made me guess**
+
+1. “It was written before the code, at revision `c51fe02`.”  
+I read this as: only the baseline exists; all new packages and behavior are designs. Needed earlier: a status/commit table showing implemented versus proposed, so “what actually ran” is explicit rather than inferred from one sentence.
+
+2. “`config.IsText(path)` … method of `Config`: `.md`, and `.html` in a collection.”  
+So textness is no longer a global suffix check; it depends on the collection/config. Needed earlier: one definition of “text” and every caller affected, because the earlier prose presents `IsText(path)` as a plain function. This is a real API change, not just a suffix change.
+
+3. “The server makes the HTML harmless and the page makes the links … they should not exist twice for the same purpose.” Later: “One rule, written twice.”  
+I understand sanitization in Go and rendered-link resolution in TypeScript, but `check` must repeat link resolution in Go. Needed earlier: separate “sanitize,” “render links,” and “validate links.” The first claim overstates the separation and contradicts the later decision.
+
+4. “`class`, `style`, `id` and everything beginning with `on` disappear.” But drawings “have `class="f-ink"` and get their colours from `book.css`.”  
+If classes are stripped from the SVG, the embedded style sheet has nothing to match, so the drawings stay unstyled. Needed earlier: an SVG-specific exception preserving classes, or a step that rewrites CSS into inline styles. This looks like a technical mistake.
+
+5. “`<svg>` becomes `<img src="data:image/svg+xml,…">`” while “the policy header stays as it is” and is described as `default-src 'self'`.  
+Under `default-src 'self'`, a `data:` image is normally blocked unless the actual header includes `img-src 'self' data:`. Needed earlier: the real CSP and a browser test. The existing Markdown drawing behavior may already prove an exception, but the draft does not show it.
+
+6. “`id` … disappear … so ids travel beside the HTML in a list.” Later: “`arrive.ts` … also by the ids of a block.”  
+The HTML will contain no anchors, so the page must reconstruct fragment targets from block IDs. Needed earlier: how `href="#s2-3"` finds a block in the same text versus a chapter rewritten to `ch6.html#ch6`, and how the browser scrolls there. This was my first real jump: I assumed the page has enough information, but the mapping is not specified.
+
+7. “write it with one more attribute, `data-line` … tree = parse(mark(source)) … every element in the tree knows its line.”  
+The tokenizer only marks explicit start tags; the HTML parser can insert or auto-close elements such as `<tbody>` or implicit `<p>` without a marker. Needed earlier: the fallback line rule for parser-generated nodes and malformed HTML. “Every element” is an overclaim.
+
+8. “A block begins on the line of its element and ends before the next block begins, without empty lines.”  
+`B` is derived from the next block rather than the closing tag. That is ambiguous for two blocks on one line, removed elements between blocks, nested/flattened content, and trailing content. Needed earlier: an exact algorithm for `A`/`B` and a test for one-line HTML and removed `<script>` content. Otherwise comments may attach to lines that are not in the block.
+
+9. “It is a reference to our repository only if its first folder exists here, at the top or beside the text.”  
+This avoids reporting paths that belong to some other project, but a bare `image.c` has no first folder, and `..`, “top,” and “beside” need precedence rules. Needed earlier: the formal `Pick`/`Target` table and more shared examples. This is a reasonable heuristic but not yet a specification.
+
+10. “If a word followed by `()` occurs in no source file at all” / “no source file has this word.”  
+I read this as searching raw source words, including comments and strings, not definitions. Needed earlier: tokenization, which files count, and whether a match in a comment is sufficient. The draft admits “we removed `map_all()`” will be a false positive; whether `name` stays on by default is left to Step 6.
+
+11. “the words in all blocks are the words of the source without the removed elements” and “The second and third row are properties that hold for every file.”  
+“Words” is undefined for entities, `alt` text, captions, hidden content, and removed interactive figures. The 24 chapters, their source list, and actual test results are not shown. Needed earlier: the corpus identity and a precise word-extraction rule, or this reads as an aspiration rather than evidence.
+
+Unseen figures and evidence: I saw ASCII architecture and flow diagrams, but no sample chapter, real SVG, `book.css`, CSP header, hostile HTML test cases, or page screenshots. The 24-chapter counts are presented without the corpus, and “pictures of some pages” in Step 6 is future work. The first place I had to jump ahead was line marking after parsing; the second was fragment-only links and block IDs.
+
+<summary>
+This turn: Reviewed the HTML-text and `marginalia check` design as a new intern, tracing use/failure and flagging 11 confusing or contradictory passages.
+Session so far: No code changes; review only, based on the supplied draft.
+Issues: Textness/API change, duplicated link rules, SVG class stripping, CSP data-image conflict, missing parser-line fallback, ambiguous block line ranges, fragment-target mapping, and unverified survey/property claims.
+Next steps: Verify baseline tests and `/api/file`, confirm current CSP and Markdown SVG behavior, then specify line fallback, block bounds, and anchor mapping before implementing.
+</summary>

@@ -1,0 +1,37 @@
+<article id="ch2" data-ch="2">
+<p class="eyebrow"><b>Chapter 2</b> · Part I</p>
+<h1>Page tables</h1>
+<p class="lead">A table has 512 entries. <code>map()</code> in <code>boot/image.c:80</code>
+fills them, see <a href="#s2-2">below</a> and <a href="#ch10">chapter 10</a>.</p>
+<nav class="toc"><a href="#s2-1">2.1 Entries</a></nav>
+
+<div class="callout">
+<p>In a box.</p>
+Loose words,
+<b>also bold</b>.
+</div>
+
+<h2 id="s2-1"><span class="sn">2.1</span>Entries</h2>
+<div class="tablewrap"><table id="t1">
+<tr><th>Bit</th><th colspan="2">Meaning</th></tr>
+<tr><td>0</td><td><code>P</code></td><td>present</td></tr>
+</table></div>
+<pre><code class="language-c">map(&amp;all, root,
+    0, 0);</code></pre>
+
+<figure id="f2-1">
+<!-- made by a program -->
+<svg viewBox="0 0 200 100" role="img" aria-label="Two boxes &amp; an arrow"><rect class="f-ink" width="50" height="50"/><text x="1">A&nbsp;B</text></svg>
+<figcaption>The walk.</figcaption>
+</figure>
+<figure class="lab" data-lab="walk">
+  <div class="head"><span>Playground 2.1</span><b>Walk</b></div>
+  <div class="stage"></div>
+  <figcaption>Type an address.</figcaption>
+</figure>
+<script>document.body.textContent = "<p>gone</p>"</script>
+
+<h2 id="s2-2">Faults</h2>
+<div id="empty"></div>
+<ul><li>one<li>two</ul>
+</article>

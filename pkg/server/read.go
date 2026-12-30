@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-go-golems/marginalia/pkg/comments"
 	"github.com/go-go-golems/marginalia/pkg/config"
+	"github.com/go-go-golems/marginalia/pkg/htmltext"
 	"github.com/go-go-golems/marginalia/pkg/names"
 	"github.com/go-go-golems/marginalia/pkg/project"
 	"github.com/go-go-golems/marginalia/pkg/repo"
@@ -140,6 +141,7 @@ type fileAnswer struct {
 type documentAnswer struct {
 	fileAnswer
 	Tag     string                 `json:"tag"`
+	Blocks  []htmltext.Block       `json:"blocks,omitempty"` // of an HTML text
 	Meaning map[string]names.Brief `json:"meaning"`
 	Old     map[string]names.Brief `json:"old"`
 	Files   *[]project.Change      `json:"files,omitempty"` // of a text that can have a milestone
@@ -186,9 +188,12 @@ func (s *Server) getFile(r *http.Request, who asker) (any, error) {
 	if !s.old(p) {
 		a.Mentions = s.project.OfFile(p)
 	}
-	if strings.HasSuffix(p, ".md") {
+	if s.config.IsText(p) {
 		// a lab talks about the source as it was when the lab was finished
 		d := documentAnswer{fileAnswer: a, Tag: s.project.Tag(p)}
+		if config.IsHTML(p) {
+			d.Blocks = s.project.Blocks(p, a.Text)
+		}
 		d.Meaning = s.names.Of(d.Tag).Meaning(a.Text)
 		d.Old = map[string]names.Brief{}
 		if who.local {

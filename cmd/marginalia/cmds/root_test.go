@@ -54,14 +54,14 @@ func TestSettingsWithoutABrowser(t *testing.T) {
 		".marginalia.yaml": `collections:
   - {name: Diary, files: "diary/*", about: What was done.}
   - {name: Book, files: "book/*"}`,
-		"diary/1.md": "# One", "book/1.html": "", "book/2.html": "", "a.go": "package a",
+		"diary/1.md": "# One", "book/1.txt": "", "book/2.txt": "", "a.go": "package a",
 		"ttmp/2026/12/30/A-1--first/index.md": "---\nTitle: First\nTicket: A-1\n---\n",
 	})
 	out, err := run(t, "config", "--repo", d, "--format", "csv")
 	require.NoError(t, err)
 	for _, s := range []string{
 		"collection Diary,diary/*,1,\"/texts/diary, because /diary is a page of Marginalia itself; the bar has a page Diary already",
-		"collection Book,book/*,0,", "no `about`; 2 other files fit, but only .md is shown as a text",
+		"collection Book,book/*,0,", "no `about`; 2 other files fit, but only .md and .html are shown as texts",
 		",1,\"/tickets, and their diaries are /diary\"",
 		"names go,**/*.go,1,\"may not run",
 	} {
