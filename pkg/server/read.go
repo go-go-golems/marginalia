@@ -88,12 +88,21 @@ type located struct {
 	Exact bool `json:"exact"`
 }
 
+// withheld: the earlier project is only shown on this computer, and a comment on it has
+// some of its lines.
+func (s *Server) withheld(t comments.Thread, who asker) bool {
+	return !who.local && t.Path != nil && s.old(*t.Path)
+}
+
 // visible gives the threads that this person may see. A note belongs to its author.
 // One without a person is from before, and stays on this computer.
 func (s *Server) visible(ctx context.Context, who asker) ([]thread, error) {
 	all, err := s.store.Threads(ctx, "")
 	out := []thread{}
 	for _, t := range all {
+		if s.withheld(t, who) {
+			continue
+		}
 		if t.Kind != comments.Comment {
 			if p := t.Messages[0].Person; (p == nil && !who.local) || (p != nil && *p != who.id) {
 				continue
@@ -344,6 +353,9 @@ func (s *Server) getState(r *http.Request, who asker) (any, error) {
 		return nil, err
 	}
 	for _, t := range ts {
+		if s.withheld(t, who) {
+			continue
+		}
 		if t.Path != nil {
 			n := out.Threads[*t.Path]
 			if !t.Resolved {

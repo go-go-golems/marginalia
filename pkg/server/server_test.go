@@ -397,3 +397,25 @@ func TestPicture(t *testing.T) {
 	require.Equal(t, 404, f.do(request{path: "/api/threads/" + made.ID + "/area", cookie: bob}).Code)
 	require.Equal(t, 404, f.do(request{path: "/api/threads/..%2fx/area", cookie: ann}).Code)
 }
+
+// The earlier project stays on this computer, and so does what is quoted from it.
+func TestCommentsOnTheEarlierProject(t *testing.T) {
+	f := start(t, "f.local")
+	away := request{host: "f.local:8767", from: "192.168.0.5:4000", cookie: bob}
+	var made struct{ ID string }
+	f.ok(request{path: "/api/threads", cookie: ann,
+		body: `{"path":"before/old.c","text":"why?","line":1,"end":1,"quote":["int old_thing(void) {"]}`}, &made)
+	require.NoError(t, f.store.SaveCutout(made.ID, []byte("jpeg"))) // as of a picture
+	require.NoError(t, f.store.Say(context.Background(), made.ID, comments.Draft{Text: "Because.", Author: comments.LLM}))
+	for _, path := range []string{"/api/threads", "/api/state"} {
+		away.path = path
+		require.Contains(t, f.do(request{path: path}).Body.String(), "before/old.c", path)
+		require.NotRegexp(t, "before/|old_thing", f.do(away).Body.String(), path)
+	}
+	area := "/api/threads/" + made.ID + "/area"
+	require.Equal(t, 200, f.do(request{path: area}).Code)
+	away.path = area
+	require.Equal(t, 404, f.do(away).Code)
+	away.path, away.body = "/api/threads/"+made.ID+"/message", `{"text":"and?"}`
+	require.Equal(t, 404, f.do(away).Code)
+}
