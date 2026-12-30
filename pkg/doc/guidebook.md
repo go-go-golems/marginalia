@@ -54,7 +54,9 @@ That is enough for a repository with a README and a `docs/` folder. If its texts
 marginalia config        # how many files does each pattern find?
 ```
 
-A collection with 0 files has a wrong pattern. An unknown key is an error that names its line.
+A collection with 0 files has a wrong pattern. An unknown key is an error that names its line. `indexed code` is the number of files whose
+names have cards. If it is several thousand, much of it is probably not the project's own: name its folders in `source.only`, or
+what to leave out in `source.without`.
 
 Do not add `--network` on your own. It has no password, and everybody in that network can then read the repository and write
 comments. The person decides that.

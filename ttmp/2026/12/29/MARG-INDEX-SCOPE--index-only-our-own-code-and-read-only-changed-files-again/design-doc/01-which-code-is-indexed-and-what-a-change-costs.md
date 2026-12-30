@@ -8,9 +8,17 @@ Topics:
 DocType: design-doc
 Intent: long-term
 Owners: []
-RelatedFiles: []
+RelatedFiles:
+    - Path: repo://pkg/config/config.go
+      Note: Which code is indexed
+    - Path: repo://pkg/names/index.go
+      Note: Joining the names
+    - Path: repo://pkg/project/project.go
+      Note: Mentions and outlines of texts
+    - Path: repo://pkg/repo/cache.go
+      Note: Results kept for each file
 ExternalSources: []
-Summary: "A setting for the code whose names are indexed, and results that are kept for each file, so that a change costs only the changed file"
+Summary: A setting for the code whose names are indexed, and results that are kept for each file, so that a change costs only the changed file
 LastUpdated: 2026-12-29T22:49:55.363667992-05:00
 WhatFor: ""
 WhenToUse: ""
@@ -139,7 +147,7 @@ It is used in three places:
 |---|---|---|
 | names | its lines, and the definitions found by patterns | define all, join all words |
 | mentions | all words in the text that could be a name or a file, with their lines | put into two maps; a file name has to fit exactly one file |
-| titles of texts | the title | put into a map |
+| outlines of texts | title, first paragraph, number of words, steps, tasks | the lists, the tickets, and titles beside mentions |
 
 **Joining the words** (`fromWords`) is still done for every file after a code change. It gets cheaper in two ways:
 
@@ -186,6 +194,29 @@ It runs with Go's race detector, because of the work at the same time.
 
 These are guesses from the profile, to be compared with measurements: after a text changed, below 0.3 s; after a code file
 changed, below 1 s; first entry, below 3 s.
+
+## What was measured
+
+`scripts/02-measure.sh`, output in `sources/measurements.txt`. The program before has a copy with only the same code, because it has no
+setting. Each number is the middle one of three, or of two for the lists.
+
+| Situation | Before, everything indexed | Before, only the same code | Now |
+|---|---|---|---|
+| first entry after the start | 23.1 s | 4.2 s | 1.4 s |
+| the same entry again | 1.5 s | 0.02 to 0.06 s | 0.01 to 0.06 s |
+| after another text changed | not measured | 3.7 s | 0.17 s |
+| after a code file changed | 26.4 s | 5.7 s | 0.46 s |
+| lists and tickets, after a text changed | not measured | 0.42 s | 0.19 s |
+| largest memory | 1.5 to 1.7 GB | 0.37 GB | 0.37 GB |
+
+With 2.5 processors and the lowest priority, a change of code took 1.0 to 1.2 s.
+
+The index of the complete copy is the same as that of the pruned one, 76 MB, byte for byte. Glimmung OS with clang has the same index as before
+(10,156 names from clang), and the answers for all its 614 files are the same.
+
+Three things came out differently from the plan. The titles became part of an outline, because the lists and tickets read all their texts again, too.
+And two costs in joining the words were not in the plan: each word got memory of its own, and comparing two paths took both apart. Avoiding them
+brought the processor time for one change of code from 2.4 s to below 1.9 s, spread over four files at a time.
 
 ## Steps
 

@@ -35,7 +35,7 @@ func TestIndex(t *testing.T) {
 		Lines: func(string) []string { return strings.Split(sample, "\n") }, Stamp: func(string) string { return "" }}
 	f, err := clang.New(d, "").Read(context.Background(), in)
 	require.NoError(t, err)
-	x := newIndex(in.All, nil, in.Lines, []told{{"clang", f}})
+	x := newIndex(in.All, nil, []text{scan("a.c", sample)}, []told{{"clang", f}})
 	require.Empty(t, x.wrong)
 	a := x.Detail("a.c/add")
 	require.Equal(t, "clang", a.How)
@@ -105,7 +105,11 @@ func TestGo(t *testing.T) {
 		"repo/repo.go": {"package repo", "func New() {", "\thelp()", "}", "func help() {}"},
 		"cmd/main.go":  {"package main", "func main() {", "\trepo.New()", "\tother.New()", "}"},
 	}
-	x := newIndex([]string{"cmd/main.go", "repo/repo.go"}, nil, func(p string) []string { return files[p] }, nil)
+	paths, texts := []string{"cmd/main.go", "repo/repo.go"}, []text{}
+	for _, p := range paths {
+		texts = append(texts, scan(p, strings.Join(files[p], "\n")))
+	}
+	x := newIndex(paths, nil, texts, nil)
 	d := x.Detail("repo/repo.go/New")
 	require.Len(t, d.Uses, 1)
 	require.Equal(t, [5]any{"cmd/main.go", 3, "repo.New()", "call", "main"}, d.Uses[0])

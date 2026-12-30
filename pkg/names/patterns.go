@@ -170,7 +170,12 @@ func words(p, text string) []word {
 	hash, js, golang := is(p, hashed), is(p, tsLike), path.Ext(p) == ".go"
 	s, out := []rune(text), []word{}
 	line, start, b2, b1 := 1, 0, "", ""
-	open := []int{}              // for each ${ that we are in: how many { are open inside
+	open := []int{}                // for each ${ that we are in: how many { are open inside
+	at := make([]int, 0, len(s)+1) // where each character begins: a word needs no memory of its own
+	for i := range text {
+		at = append(at, i)
+	}
+	at = append(at, len(text))
 	pass := func(from, to int) { // over something that has no names in it
 		for k := from; k < to; k++ {
 			if s[k] == '\n' {
@@ -222,7 +227,7 @@ func words(p, text string) []word {
 				end++
 			}
 		}
-		t := string(s[i:end])
+		t := text[at[i]:at[end]]
 		if n := len(open); n > 0 {
 			switch r {
 			case '{':

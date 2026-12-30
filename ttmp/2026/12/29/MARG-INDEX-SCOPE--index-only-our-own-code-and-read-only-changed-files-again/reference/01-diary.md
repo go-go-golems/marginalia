@@ -81,3 +81,117 @@ This ticket builds both as settings, and removes the cost of a change. The desig
 ### Technical details
 
 - Review's points taken: 2 and 6 as mistakes, 5 as a weakness that is accepted, 1, 3, 4, 8, 11 and 12 as clarifications.
+
+## Step 2: Which code is indexed
+
+`source.only` and `source.without` exist, and `marginalia config` shows what they find. The index of the complete copy of F12 OS with these settings is
+byte for byte the one that the program made before of a copy without the other files.
+
+### Prompt Context
+
+**User prompt (verbatim):** (see Step 1)
+**Assistant interpretation:** The first part of the design.
+**Inferred user intent:** Names of one's own code only.
+**Commit (code):** 48b78d2 — "Settings source.only and source.without: which code is indexed"
+
+### What I did
+
+- `Config.Indexed` and `Config.Foreign` in `pkg/config/config.go`, asked in `Names.Paths`, `Names.facts` and `Project.find`.
+- Rows `source only`, `source without` and `indexed code` in `marginalia config`: 2,060 files fit `book/kern/devloop`, 477 of all files fit `**/vendor`, 1,323 are indexed.
+
+### Why
+
+- One comparison of complete dumps says more than many examples: 76 MB with every link of every file.
+
+### What worked
+
+- The dumps were the same at the first try.
+
+### What didn't work
+
+- No failures observed.
+
+### What I learned
+
+- `doublestar` lets `a/**` fit `a` itself, so one pattern is enough for a folder and for a file.
+
+### What was tricky to build
+
+- A list that is missing and an empty list are different settings. YAML gives nil for the first.
+
+### What warrants a second pair of eyes
+
+- The default for `without`.
+
+### What should be done in the future
+
+- N/A
+
+### Code review instructions
+
+- `TestIndexed` in `pkg/config/config_test.go` has the cases for patterns.
+
+### Technical details
+
+- Paths with `/` or `./` at the beginning are an error, because they would never fit.
+
+## Step 3: Only the changed file is read again
+
+What depends on one file alone is kept for that file: definitions, what a text mentions, and an outline of each text. The rest is joined anew
+each time, now for four files at once. After a change of a C file, a page of F12 OS needs 0.46 s instead of 5.7 s, and after a change of a text
+0.17 s instead of 3.7 s.
+
+### Prompt Context
+
+**User prompt (verbatim):** (see Step 1)
+**Assistant interpretation:** The second part of the design, with proof that nothing else has changed.
+**Inferred user intent:** No waiting while agents work.
+
+### What I did
+
+- `repo.PerFile` in `pkg/repo/cache.go`; `listen` and `outlineOf` in `pkg/project/project.go`; `scan`, `means` and `fromWords` in `pkg/names`.
+- Compared after each step: the dump of F12 OS, the dump of Glimmung OS with clang, the lists of both, and the answers for all 614 files of Glimmung OS.
+- `scripts/02-measure.sh` with the program before and the new one; output in `sources/measurements.txt`.
+
+### Why
+
+- Links are not kept. They depend on all files, and a rule for what a change affects could be wrong without anybody noticing.
+
+### What worked
+
+- Every comparison was the same at the first try.
+
+### What didn't work
+
+- The first version needed 0.9 to 1.3 s after a change of code, above the 1 s that I had expected. Part of that was the measurement: `careful.sh` gives
+  2.5 processors and the lowest priority. The other part was real: memory for each word, and paths taken apart for each comparison.
+- The repair for the words at first helped only files in plain ASCII. Many C files here have a `—` in a comment. The profile still showed 1.1 s in the slow way.
+- My script asked for the lists only once, after a change. That measured the first time and not a change: 0.63 s instead of 0.19 s.
+- `make lint` found a line that gofmt writes in another way.
+
+### What I learned
+
+- The lists and tickets read all their texts after each change, too. That was not in the design.
+
+### What was tricky to build
+
+- `fromWords` decided for each word by a chain of conditions. To ask only once for each different word, everything that decides had to go into one value,
+  `question`: the word, a dot before it and what stands before that, and which kinds are allowed.
+- The stamp has to be taken before the file is read. The other way round, a change in between would be lost.
+
+### What warrants a second pair of eyes
+
+- `PerFile.All`, and that nobody changes the results. The tests run with the race detector.
+
+### What should be done in the future
+
+- Sources such as clang still read again in the background after a change.
+
+### Code review instructions
+
+- Start with `PerFile` in `pkg/repo/cache.go`, then `TestKept` in `pkg/names` and `pkg/project`: after each change they compare with an index made of nothing.
+- `go test -race ./...`
+
+### Technical details
+
+- A processor profile needs `net/http/pprof`. It was added with `go build -overlay`, so the repository has no trace of it.

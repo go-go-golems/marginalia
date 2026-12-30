@@ -28,6 +28,11 @@ func TestDump(t *testing.T) {
 	defer n.Close()
 	x, err := n.Complete(context.Background(), "")
 	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(to, dump(t, x), 0o600))
+}
+
+func dump(t *testing.T, x *Index) []byte {
+	t.Helper()
 	out := map[string]any{}
 	for p := range x.lines {
 		out[p] = x.File(p)
@@ -37,5 +42,5 @@ func TestDump(t *testing.T) {
 	}
 	b, err := json.MarshalIndent(out, "", " ")
 	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(to, b, 0o600))
+	return b
 }

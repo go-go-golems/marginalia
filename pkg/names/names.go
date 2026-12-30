@@ -33,8 +33,10 @@ type Names struct {
 	mu   sync.Mutex
 	was  map[slot]*reading
 	kept map[string]index // by tag
-	news chan struct{}    // closed when a source has finished
-	old  old
+	// of the files as they are now
+	texts repo.PerFile[text]
+	news  chan struct{} // closed when a source has finished
+	old   old
 }
 
 type index struct {
@@ -128,7 +130,15 @@ func (n *Names) now(at string) (*Index, bool) {
 	if k := n.kept[at]; k.x != nil && k.key == key {
 		return k.x, busy
 	}
-	x := newIndex(paths, n.config.Source.Apart, func(p string) []string { return n.repo.Lines(p, at) }, facts)
+	var texts []text
+	if at == "" {
+		texts = n.texts.All(n.repo, paths, scan)
+	} else { // it is made only once
+		for _, p := range paths {
+			texts = append(texts, scan(p, n.repo.Read(p, at)))
+		}
+	}
+	x := newIndex(paths, n.config.Source.Apart, texts, facts)
 	n.kept[at] = index{key, x}
 	return x, busy
 }

@@ -1,0 +1,32 @@
+== new program, complete copy with settings
+first: 200 1.446428 s
+again: 200 0.055246 s
+again: 200 0.011655 s
+a text changed: 200 0.170591 s
+code changed: 200 0.476503 s
+a text changed: 200 0.181428 s
+code changed: 200 0.454452 s
+a text changed: 200 0.174671 s
+code changed: 200 0.454686 s
+again: 200 0.011822 s
+lists and tickets, first: 200 0.327113 s
+lists and tickets, again: 200 0.049532 s
+lists and tickets, a text changed: 200 0.188432 s
+lists and tickets, a text changed: 200 0.184503 s
+VmHWM:	  373108 kB
+== program before, copy with only the same code
+first: 200 4.183384 s
+again: 200 0.055613 s
+again: 200 0.023686 s
+a text changed: 200 3.664172 s
+code changed: 200 5.731435 s
+a text changed: 200 3.691054 s
+code changed: 200 5.595626 s
+a text changed: 200 3.784320 s
+code changed: 200 5.658739 s
+again: 200 0.056260 s
+lists and tickets, first: 200 0.374788 s
+lists and tickets, again: 200 0.055571 s
+lists and tickets, a text changed: 200 0.425885 s
+lists and tickets, a text changed: 200 0.414148 s
+VmHWM:	  366800 kB
