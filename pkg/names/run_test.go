@@ -178,3 +178,26 @@ func TestHalfRead(t *testing.T) {
 	require.NotEmpty(t, f.complete().File("b.moo").Links)
 	require.Greater(t, f.n.Version(), v)
 }
+
+// A file that is not indexed can still decide what a name in another one means.
+func TestLeftOutButRead(t *testing.T) {
+	f := start(t)
+	f.write(config.Name, `{names: [{files: "*.moo", command: [./teller]}], source: {without: [b.moo]}}`)
+	c, err := config.Load(f.root)
+	require.NoError(t, err)
+	require.NoError(t, c.Allow(true))
+	r, err := repo.New(c)
+	require.NoError(t, err)
+	n := New(c, r)
+	defer n.Close()
+	f.write("go", "")
+	x, err := n.Complete(context.Background(), "")
+	require.NoError(t, err)
+	require.Len(t, x.File("a.moo").Links, 2)
+	require.Empty(t, x.File("b.moo").Links)
+	was := f.started()
+	f.write("b.moo", "add 2 and more\n")
+	_, err = n.Complete(context.Background(), "")
+	require.NoError(t, err)
+	require.Equal(t, was+1, f.started())
+}

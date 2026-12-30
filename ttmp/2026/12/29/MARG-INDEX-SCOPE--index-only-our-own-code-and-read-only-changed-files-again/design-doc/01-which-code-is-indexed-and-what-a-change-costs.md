@@ -99,7 +99,9 @@ with both lists and `Config.Foreign(path)` with `without` alone. They are asked 
 1. `Names.now`, where the list of files for the index is made.
 2. `Names.facts`, where a source such as clang gets its list of files. Clang does not parse a library then. It still reads the
    library's headers when our file includes them, because it cannot understand our file otherwise. What it says about names in them is
-   ignored, because the index already ignores every place in a file that it does not have.
+   ignored, because the index already ignores every place in a file that it does not have. A file that is left out can still decide what a name in
+   another one means, such as a type in the same Go package. So a change to it starts the source again. The first version forgot this, and Codex
+   found it in the pull request (`TestLeftOutButRead`).
 3. `Project.find`, for texts, with `Foreign`: a library's own README does not explain our names. `only` does not count here. It says
    where the code is, and the texts are usually somewhere else.
 

@@ -82,11 +82,12 @@ func (n *Names) facts(at string, all []string, stamp func(string) string) ([]tol
 	for i, s := range n.sources {
 		files, k := []string{}, strings.Builder{}
 		for _, p := range all {
-			mine := s.has(p) && n.config.Indexed(p)
-			if mine {
+			fits := s.has(p)
+			if fits && n.config.Indexed(p) {
 				files = append(files, p)
 			}
-			if also, _ := doublestar.Match(s.also, p); mine || also {
+			// one that is left out may still say what a name in another file means
+			if also, _ := doublestar.Match(s.also, p); fits || also {
 				k.WriteString(p + stamp(p) + "\n")
 			}
 		}

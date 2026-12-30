@@ -249,3 +249,55 @@ The README names the settings, and so do the help pages. The report for the vaul
 ### Technical details
 
 - N/A
+
+## Step 5: Codex's comment on the pull request
+
+One comment, and it was right. A file that is left out no longer started its source again when it changed. A Go file that is not indexed can define a type that
+decides which method an indexed file calls, so the link stayed on the old method.
+
+### Prompt Context
+
+**User prompt (verbatim, for the pull requests before):** "did we address code review comment in #1 (merged) and #2 ?"
+**Assistant interpretation:** Look at the comments of a pull request, too, not only at its checks.
+**Inferred user intent:** No known mistakes in what is merged.
+
+### What I did
+
+- A test with a source that counts its starts, `TestLeftOutButRead`: it failed (1 start instead of 2). In `Names.facts`, a file that fits the source's
+  pattern counts for its key now, indexed or not. The source is still given only the indexed ones.
+
+### Why
+
+- "Which names are shown" and "what a result depends on" are two questions. I had answered both with one condition.
+
+### What worked
+
+- N/A
+
+### What didn't work
+
+- The design named clang's headers as a dependency, and headers were safe by another pattern. I did not ask the same question for Go.
+
+### What I learned
+
+- N/A
+
+### What was tricky to build
+
+- N/A
+
+### What warrants a second pair of eyes
+
+- N/A
+
+### What should be done in the future
+
+- N/A
+
+### Code review instructions
+
+- `pkg/names/run.go`, `facts`.
+
+### Technical details
+
+- N/A
