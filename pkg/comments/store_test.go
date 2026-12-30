@@ -256,4 +256,11 @@ func TestCutout(t *testing.T) {
 	}
 	require.FileExists(t, f.Cutout(c), "a comment is not deleted")
 	require.NoFileExists(t, f.Cutout(note))
+
+	r, err := f.OpenCutout(c)
+	require.NoError(t, err)
+	require.NoError(t, r.Close())
+	require.NoError(t, os.WriteFile(filepath.Join(f.Folder, "other.jpg"), []byte("jpeg"), 0o600))
+	_, err = f.OpenCutout("../other")
+	require.ErrorContains(t, err, "escapes", "only from its folder")
 }

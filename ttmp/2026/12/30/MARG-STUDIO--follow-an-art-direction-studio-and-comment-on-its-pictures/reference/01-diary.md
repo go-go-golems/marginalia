@@ -344,3 +344,44 @@ The report explains the two parts to somebody who knows neither Marginalia nor t
 
 ### Technical details
 - N/A
+
+## Step 7: Pull request, and a finding of the scanner
+
+The branch is pull request 7. One of its nine checks failed: gosec saw a path that is made from a word of the request.
+
+### Prompt Context
+**User prompt (verbatim):** "yes" (to the question whether to push `task/studio` and open a pull request into `main`)
+**Assistant interpretation:** Push, open the pull request, and see that its checks pass. Not merge.
+**Inferred user intent:** N/A
+**Commit (code):** the commit "Cutouts are opened within their folder"
+
+### What I did
+- `Store.OpenCutout` uses `os.OpenInRoot`, as `Studio.Picture` does. `GET /api/threads/{id}/area` opens cutouts with it.
+
+### Why
+- The finding was no hole: the id must be that of a comment that the reader may see, and a test tries `..%2fx`. But a safeguard at the place where the file is opened is better than a remark for the scanner.
+
+### What worked
+- The scanner of the check, in its own image, reports G703 before the change and nothing after it.
+
+### What didn't work
+- The gosec on this computer is older and does not know G703. It reported nothing in both cases.
+- Two scans of everything at the same time, without a limit and without a build cache, brought the load of the computer to 127. They were stopped. One after the other, for two packages and with `--cpus 3`, both took about a minute.
+
+### What I learned
+- The pre-push hook of `lefthook.yml` runs `goreleaser --clean`, which empties `dist/`. Here the hooks are not installed. Where they are, a push would delete a program that runs from there.
+
+### What was tricky to build
+- N/A
+
+### What warrants a second pair of eyes
+- N/A
+
+### What should be done in the future
+- Do not run programs that are in use from `dist/`.
+
+### Code review instructions
+- `go test ./pkg/comments -run TestCutout`
+
+### Technical details
+- N/A

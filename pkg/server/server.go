@@ -308,7 +308,7 @@ func (s *Server) cutout(w http.ResponseWriter, r *http.Request) {
 		noPicture(w)
 		return
 	}
-	f, err := os.Open(s.store.Cutout(id))
+	f, err := s.store.OpenCutout(id)
 	if err != nil {
 		noPicture(w)
 		return

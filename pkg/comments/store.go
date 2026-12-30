@@ -439,6 +439,11 @@ func (s *Store) DeleteNote(ctx context.Context, thread string) error {
 // only look at files. There is none for a kind of picture that cannot be cut.
 func (s *Store) Cutout(thread string) string { return filepath.Join(s.Folder, "areas", thread+".jpg") }
 
+// OpenCutout opens it. The name of a thread cannot lead out of the folder.
+func (s *Store) OpenCutout(thread string) (*os.File, error) {
+	return os.OpenInRoot(filepath.Join(s.Folder, "areas"), thread+".jpg")
+}
+
 func (s *Store) HasCutout(thread string) bool {
 	_, err := os.Stat(s.Cutout(thread))
 	return err == nil
