@@ -385,3 +385,46 @@ The branch is pull request 7. One of its nine checks failed: gosec saw a path th
 
 ### Technical details
 - N/A
+
+## Step 8: Two findings of the review
+
+Codex had reviewed the pull request three minutes after it was opened. I had only watched the checks, said that it was ready, and saw the two findings when I was asked for them. Both were right, and each was a part of something larger.
+
+### Prompt Context
+**User prompt (verbatim):** "did you address the code review findings?"
+**Assistant interpretation:** Check the findings on pull request 7 and repair what is wrong.
+**Inferred user intent:** N/A
+**Commit (code):** the commits "Comments on the earlier project stay on this computer" and "A new round leaves alone what one writes about a round"
+
+### What I did
+- `Server.withheld` in `pkg/server/read.go`: a comment on the earlier project is only shown on this computer. `visible` and `getState` ask it.
+- `writtenOn` in `web/src/studio/shots.ts`: a draft on a picture or a round, also an answer to a comment on one, keeps the page where it is.
+
+### Why
+- The finding was about cutouts: `GET /api/threads/{id}/area` did not ask whether the picture belongs to the earlier project. Pictures of that project are not listed (`binary` in `pkg/repo/repo.go`), so nobody can comment on one today, and there is no such cutout. But the same question was missing for all comments, and there it mattered: `/api/threads` gave the quoted lines and those around them to the network. This has been so since before this branch.
+- The second finding was about a comment on a round. An answer had the same fault.
+
+### What worked
+- Both tests failed before the repair: the network got `int old_thing(void) {`, and the field was gone while the test typed.
+
+### What didn't work
+- My first repair was only in `visible`. The test also asks `/api/state`, which goes through the comments by itself and still named the file.
+- The test looked for "old" and found the name of a field, as in Step 3 with "art" and "apart".
+
+### What I learned
+- Checks that pass and a review without findings are two things. `gh pr checks` does not show comments.
+
+### What was tricky to build
+- N/A
+
+### What warrants a second pair of eyes
+- Whether other answers of the server name files of the earlier project. `/api/events` hides them already.
+
+### What should be done in the future
+- N/A
+
+### Code review instructions
+- `go test ./pkg/server -run TestCommentsOnTheEarlierProject`; `web/e2e/studio.test.ts`, "a new round leaves alone …"
+
+### Technical details
+- In glimmung-os, which has an earlier project and is open to the network, no comment is on a file of it. So nothing was shown there.
