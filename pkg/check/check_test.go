@@ -108,7 +108,7 @@ func TestAlive(t *testing.T) {
 			"`map()`, `memcpy()` and all_pages() are words of the source, `boot/image.c:4` its last line.\n" +
 			"drivers/gpu/i915.c, boot/x86/start.c and kmalloc() are Linux's, boot/NN-NAME.c is many, /usr/boot/x.h and ~/boot/y.h the system's, old.c nobody's, util.c two.\n" +
 			"[top](../README.md#start--go) [me](#boot) [folder](../boot) [site](https://example.com/x.md)\n" +
-			"`[not](a-link.md)` out/boot.c out/kept.txt <a id=\"mark\"></a> [mark](#mark)\n",
+			"`[not](a-link.md)` out/boot.c out/kept.txt <a id=\"mark\"></a> [mark](#mark) [made](../out/api.html)\n",
 	}, Options{}))
 }
 

@@ -77,6 +77,12 @@ func TestSaid(t *testing.T) {
 	require.Equal(t, []Link{{5, "#s2-2"}, {5, "#ch10"}}, x.Links, "without those of the <nav>")
 }
 
+func TestPlacesWithoutWords(t *testing.T) {
+	x := Read(`<a id="part"></a> <span id="s"><b id="b"></b></span><h2>A</h2><p>b</p>`, Options{})
+	require.Equal(t, []string{"part", "s", "b"}, x.Blocks[0].IDs)
+	require.Empty(t, x.Blocks[1].IDs)
+}
+
 func TestLinkIsReplaced(t *testing.T) {
 	x := Read(`<p><a href="#a">x</a></p>`, Options{Link: func(u string) string { return `b.html"` + u }})
 	require.Equal(t, `<p><a href="b.html&#34;#a">x</a></p>`, x.Blocks[0].HTML)

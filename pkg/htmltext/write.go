@@ -146,7 +146,8 @@ func (w *walker) walk(n *html.Node) {
 
 func (w *walker) inline(n *html.Node) {
 	if len(w.run) == 0 {
-		if strings.TrimSpace(words(n)) == "" {
+		if strings.TrimSpace(words(n)) == "" { // but <a id="part"></a> is a place
+			w.keepIDs(n)
 			w.line += strings.Count(words(n), "\n")
 			return
 		}
@@ -158,6 +159,14 @@ func (w *walker) inline(n *html.Node) {
 	w.run = append(w.run, n)
 	if n.Type == html.TextNode {
 		w.line += strings.Count(n.Data, "\n")
+	}
+}
+
+func (w *walker) keepIDs(n *html.Node) {
+	for _, x := range append([]*html.Node{n}, slices.Collect(n.Descendants())...) {
+		if id := attr(x, "id"); id != "" {
+			w.ids = append(w.ids, id)
+		}
 	}
 }
 

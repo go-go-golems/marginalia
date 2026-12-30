@@ -56,6 +56,17 @@ test('a link leads to a place in the chapter', async () => {
   expect(await p.locator(SOURCE).count()).toBeLessThanOrEqual(1);
 });
 
+test('a heading is found as it is, and as GitHub writes it', async () => {
+  for (const [to, title] of [
+    ['with-foo--bar', 'With foo--bar'],
+    ['this-that', 'This & that'],
+    ['this--that', 'This & that'],
+  ]) {
+    const p = await w.open('/doc/docs/README.md#' + to);
+    await p.locator('.blk.flash', { hasText: title }).waitFor();
+  }
+});
+
 test('a comment on a paragraph of HTML moves with it', async () => {
   const p = await w.open('/doc/book/ch2.html'),
     block = p.locator('.blk', { hasText: 'Paragraph 3.' });

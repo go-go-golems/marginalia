@@ -27,6 +27,7 @@ type Finding struct {
 	Line    int
 	Written string
 	Problem string
+	missing string // the path from the top of the repository, if it is a file
 }
 
 type Options struct {
@@ -121,7 +122,7 @@ func (k *checker) text(f string) {
 		earlier = strings.ToLower(k.config.Earlier.Name)
 	}
 	add := func(s said, kind, written, problem string, more ...any) {
-		k.out = append(k.out, Finding{kind, f, s.line, written, fmt.Sprintf(problem, more...)})
+		k.out = append(k.out, Finding{Kind: kind, Path: f, Line: s.line, Written: written, Problem: fmt.Sprintf(problem, more...)})
 	}
 	when := ""
 	if at != "" {
@@ -145,6 +146,7 @@ func (k *checker) text(f string) {
 				if now, _ := k.world("").Pick(p, f, old); now == "" && !several && !old && !k.there(p, f) {
 					if problem := k.dead(p, f); problem != "" {
 						add(s, "file", written, "%s", problem)
+						k.out[len(k.out)-1].missing = path.Clean(p)
 					}
 				}
 				continue
@@ -162,10 +164,10 @@ func (k *checker) text(f string) {
 			continue
 		}
 		for _, m := range call.FindAllStringSubmatch(s.text, -1) {
-			k.names[at] = append(k.names[at], Finding{"name", f, s.line, m[1], ""})
+			k.names[at] = append(k.names[at], Finding{Kind: "name", Path: f, Line: s.line, Written: m[1]})
 		}
 		if m := kind.FindStringSubmatch(s.text); m != nil && s.code {
-			k.names[at] = append(k.names[at], Finding{"name", f, s.line, m[1], ""})
+			k.names[at] = append(k.names[at], Finding{Kind: "name", Path: f, Line: s.line, Written: m[1]})
 		}
 	}
 }
@@ -223,6 +225,7 @@ func (k *checker) address(f, at, when string, s said, add adder) {
 	case !ok:
 		if !w.Ours.HasFolder(to) && !k.there(to, "") {
 			add(s, "file", s.text, "there is no file %s", to)
+			k.out[len(k.out)-1].missing = to
 		}
 		return
 	case hash == "":
@@ -312,19 +315,17 @@ func (k *checker) sift(words map[string]bool, at string) {
 func (k *checker) withoutIgnored() {
 	paths := []string{}
 	for _, x := range k.out {
-		if x.Kind == "file" {
-			p, _, _ := strings.Cut(x.Written, ":")
-			paths = append(paths, strings.TrimPrefix(p, "./"))
+		// one path outside of the repository, and git refuses all of them
+		if x.missing != "" && !strings.HasPrefix(x.missing, "..") {
+			paths = append(paths, x.missing)
 		}
 	}
 	ignored := map[string]bool{}
 	for some := range slices.Chunk(paths, 500) {
-		for _, p := range strings.Split(k.repo.Git(append([]string{"check-ignore", "--no-index", "--"}, some...)...), "\n") {
+		words := append([]string{"-c", "core.quotePath=off", "check-ignore", "--no-index", "--"}, some...)
+		for _, p := range strings.Split(k.repo.Git(words...), "\n") {
 			ignored[p] = p != ""
 		}
 	}
-	k.out = slices.DeleteFunc(k.out, func(x Finding) bool {
-		p, _, _ := strings.Cut(x.Written, ":")
-		return x.Kind == "file" && ignored[strings.TrimPrefix(p, "./")]
-	})
+	k.out = slices.DeleteFunc(k.out, func(x Finding) bool { return ignored[x.missing] })
 }

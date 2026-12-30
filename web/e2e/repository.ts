@@ -153,7 +153,7 @@ const files: Record<string, string> = {
   'repo/farm/sum.moo': 'to add x y\n',
   'repo/farm/main.moo': 'say add 1 2\n',
   'repo/docs/README.md':
-    '# How to work\n\nRead the labs in order.\n\nThen build.\n',
+    '# How to work\n\nRead the labs in order.\n\nThen build.\n\n## With foo--bar\n\nOne.\n\n## This & that\n\nTwo.\n',
   'repo/arm/01-start.md': '# Start on Arm\n\nIt begins in EL2.\n',
   'repo/reports/01-first.md': '# The first report\n\nIt worked.\n',
   'repo/book/ch2.html': chapter2,
