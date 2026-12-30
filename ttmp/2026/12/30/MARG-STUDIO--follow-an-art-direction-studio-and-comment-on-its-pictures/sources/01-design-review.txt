@@ -1,0 +1,166 @@
+## What the draft is solving
+
+To me, the core problem is this: Marginalia already has a good machinery for comments on text and files — drafts, threads, quotes, waiting agents, replies, live updates. A studio produces a different kind of object: pictures, rounds, views, papers and decisions. The owner wants to say "this cliff is too bright" while looking at a picture, and have the art director receive that exact place, not a pasted URL and a screenshot.
+
+The proposal has two separable pieces:
+
+1. **Picture comments** that work in any repository: a draggable area, a saved hash, and a cutout showing what was meant.
+2. **Studio pages** that read `.studio/studio.db` read-only and present works, pictures, rounds and papers through those same picture comments and Marginalia's existing document/comment machinery.
+
+The important boundary is stated well: Marginalia **shows and collects comments**; the project **makes and changes the studio**. No HTTP request starts an artist. The art director receives the comment, not the artist.
+
+## A normal use, in my words
+
+1. A reader opens `/studio/work/evening`, chooses view `2175` and round `12`, and sees the gallery picture on the stage.
+2. They drag a frame over the cliff. The page creates a draft with the picture's address and the frame as `[x, y, w, h]` fractions.
+3. They write the comment and submit `POST /api/threads` with the picture URL, area and text.
+4. The server does not trust the browser's title. It calls `Studio.Find(url)`, checks that the thing is a picture, validates the area, hashes the current picture, saves the thread, then writes `.marginalia/areas/<thread-id>.jpg`.
+5. `marginalia comments wait` sees the waiting thread and prints the page, work, picture path and dimensions, pixel area, cutout path and text.
+6. The art director opens the cutout, can tell the artist through the project's own `crew.sh`, and replies with `marginalia comments reply`.
+7. The changed `comments.db` causes the server pulse to change. The page refreshes and shows the reply beside the picture.
+
+The useful detail is that the comment belongs to one picture but is shown with other rounds of the same view. That makes "is the cliff still too bright in round 12?" a real question rather than a memory exercise.
+
+## A failure path
+
+The clearest failure is a repository picture being replaced after a comment.
+
+- The thread still has the old area and the hash of the picture that was read.
+- The page sees that the file's hash no longer matches `seen`; `exact` becomes false, and the page shows the cutout as "It was:".
+- The original comment is not lost, and the art director can still open the cutout and see what the person pointed at.
+- In a gallery this cannot happen, because gallery files are immutable.
+
+The draft also names two smaller failures: if writing the cutout fails, the comment is still saved; if a gallery request uses `..`, a symlink out of the gallery, or a non-picture/non-sound extension, it is refused before the file is served.
+
+There is, however, an unclosed race in this area. The draft says "A picture is replaced while somebody writes" is accepted, but it does not say that the hash, area check and cutout must all come from the **same read of the same bytes**. Without that rule, a comment could store the hash of the new picture and a cutout of the old one. That is worse than merely looking at the old picture and saving the new hash.
+
+## What actually ran, and what is still only a proposal
+
+The draft presents as existing evidence:
+
+- Marginalia at commit `87416a6`, including `pkg/repo`, `pkg/comments`, the server, the CLI and the current page.
+- Two real studios, their databases, galleries and the desk's collection behaviour.
+- Observations from those databases: works and picture counts, recurring views, event counts, pause durations, and the missing WAL-only pictures.
+- A SQLite experiment on a copy showing that `mode=ro` refuses writes while a reader still creates or touches WAL/SHM side files.
+
+The draft does **not** report that any part of this ticket was built: no `pkg/picture`, no version-4 migration, no cutout endpoint, no stage, no `pkg/studio`, no `/studio` pages, and no real-data page timing. The Go interfaces and HTTP table are proposed contracts, not evidence of running code. The instruction to run `make lint test test-web` is a starting precondition, not a reported result.
+
+I also did not run the repository or inspect the referenced source for this review; this is a review of the draft's claims.
+
+## What I would try first
+
+I would not begin by implementing all eight steps. I would first spend time on two narrow experiments on disposable copies.
+
+1. **The WAL/stamp experiment.** Copy one real studio into a scratch directory using a consistent snapshot method, start a writer against the scratch database, open it read-only, read all tables repeatedly, and record `studio.db`, `studio.db-wal` and `studio.db-shm` times and sizes. The question is not whether SQLite can read the file; it is whether the proposed stamp stays stable and whether concurrent writes produce neither partial snapshots nor refresh loops.
+2. **The migration experiment.** Take a small version-3 `comments.db` copy with comments, notes and a person, migrate it to version 4, and verify that nothing was lost and that the old program refuses version 4 as described.
+
+Then I would build one vertical slice: one gallery picture, drag a frame, save one area thread, produce a cutout, print it from `comments wait`, reply, and see it on refresh. That would expose most of the contracts before the page set grows.
+
+## Where I first had to guess, and the passages that caused it
+
+The first real jump is the `person` sentence. Before it, the roles are clear; at that sentence I have to infer how three concepts collapse into one database row and then separate again for the art director.
+
+> "The studio's database calls it `person`, because each work has exactly one artist and both share one name, such as `evening`."
+
+**My interpretation:** a `person` row represents the work and its artist simultaneously, and `person.id` or `title` is the work name.  
+**What I needed earlier:** the actual role model and join key, including how work rows are distinguished from non-work rows.
+
+This becomes more confusing later:
+
+> "The art director is in the table `person` as well, for the pictures that they take themselves, and has the state `director`."
+
+**My interpretation:** `person` is a general actor table, and work lists must filter out the director row.  
+**What I needed earlier:** a statement that `person` contains both artists/works and the director, and the exact filter that separates them.
+
+> "A picture belongs to a round through `(person, key)`. `key` is usually the number of the round as a text..."
+
+And later:
+
+> "The view of a picture comes from its name."
+
+**My interpretation:** round membership comes from the database `key`, while view and displayed round come from parsing `picture.name`; normally these agree, but the document does not say what happens when they do not.  
+**What I needed earlier:** precedence rules and the fallback for a filename the parser does not recognise.
+
+> "A copy for a test has to include both files."
+
+**My interpretation:** include `studio.db` and `studio.db-wal`, not just `studio.db`.  
+**What I needed earlier:** how to make a consistent copy while the desk is writing. Copying two live files is not automatically a valid snapshot. I would want an explicit recommendation to stop the writer or use SQLite's backup mechanism.
+
+> "The page says 'nothing new for 14 minutes' when an artist is at work and the last sign is more than 10 minutes old. The limit comes from the data. Of all pauses between two signs, 95 % were shorter than 9 minutes in the first studio and than 17 in the second."
+
+**My interpretation:** the same 10-minute threshold is used for both studios.  
+**What I needed earlier:** the distribution and the acceptable false-positive rate. If 95% of normal pauses in the second studio are under 17 minutes, then a 10-minute threshold must flag more than 5% of normal pauses there. That does not necessarily make 10 minutes wrong, but the stated evidence does not justify one threshold for both.
+
+> "Fractions have three advantages over pixels... And a view keeps its meaning when a later round is taken at another size, as long as the camera stands at the same place."
+
+**My interpretation:** resolution changes are harmless because coordinates are normalised.  
+**What I needed earlier:** the stronger camera invariant. The same camera position does not by itself preserve the area if orientation, field of view or aspect ratio changes. "Size" needs to mean "pixel dimensions with the same framing", not just "another image size".
+
+> "A press without dragging makes a small area around that point."
+
+Later:
+
+> "if smaller than 1 % in both directions: a square of 6 % around start"
+
+**My interpretation:** a click and a sub-1% drag both become a 6%-wide square.  
+**What I needed earlier:** the exact edge rule. If the start point is at 2% from the right edge, does the square shift inward, clip, or become invalid?
+
+> "A comment on a round ... selected words"
+
+And in the interface:
+
+> "`POST /api/threads` ... if lines given: the target has lines, and they equal the quote"
+
+And in the page types:
+
+> "`On` ... always has lines today. It becomes two types: a `Thing` says what a comment is about, and an `On` is a thing with lines."
+
+**My interpretation:** round text is exposed as synthetic lines, and "selected words" really means a line-range quote.  
+**What I needed earlier:** how a word-level selection becomes a line quote, what `sel` means, and how a comment on a round is located later when the round text does not change or changes format.
+
+> "`GET /api/studio/paper?id=evening&paper=brief-1` ... a paper in the form of `/api/file`, so that the same component shows it."
+
+**My interpretation:** the server fabricates a file-like response for a paper.  
+**What I needed earlier:** how `Thread.Locate` relocates quoted lines in a paper, and how a paper's `pictures` field records the names under which its images are mentioned. The document says paper comments use lines "as in a file", but does not specify the paper-side location mechanism.
+
+> "A bookmark of a page (`kind: note` with `url` and `title`) works as before, for all pages."
+
+At the same time, a comment on a studio work also uses `url` and `title`, with no area and no lines. **My interpretation:** `kind` or some request field distinguishes a bookmark from a studio comment.  
+**What I needed earlier:** that distinction made explicit. Otherwise the same `POST /api/threads` shape looks like both a page bookmark and a whole-work comment.
+
+> "For WebP and SVG there is no cutout, and the comment works without one."
+
+**My interpretation:** the thread and area are still stored, but the page and `comments wait` must have a fallback when no cutout exists.  
+**What I needed earlier:** that fallback text and whether image dimensions can still be known when Go cannot decode the format.
+
+> "The owner used the desk to look, and the terminal to speak. ... Of 274 events, the owner made none."
+
+**My interpretation:** the event table proves the owner did not submit desk forms. It does **not** by itself prove that the owner looked at the desk and spoke only in the terminal.  
+**What I needed earlier:** either page-view evidence or a clearer statement that this is the author's interpretation, supported by other observation.
+
+> "The desk rebuilt what Marginalia has. ... All of these exist in Marginalia and have tests there."
+
+**My interpretation:** this is an argument against extending the desk rather than a demonstrated parity audit.  
+**What I needed earlier:** the specific Marginalia modules and tests that replace each desk feature.
+
+## Unseen figures I would not accept yet
+
+These numbers are doing real design work, but the draft does not show the queries, scripts, snapshot dates or definitions behind them:
+
+- **31 and 10 works; 2142 and 449 pictures**: useful scale, but the relationship to the later "single picture" counts is not shown. The document also uses "2126 rows" for an unnamed largest table.
+- **1768 of 1824 single pictures**, and **313 of 315**: what counts as a "single picture", whether sheets and loose pictures are excluded, and whether the WAL was included.
+- **Zero of 274 events by the owner**: how "owner" is identified in `event`, and whether page views are recorded at all.
+- **The last 16 pictures only in the WAL**: which database, which copy, and whether the copy was taken while the desk was running.
+- **About 2 milliseconds for 2126 rows**: which table, which hardware, cold or warm cache, and whether this includes joining the rows in Go.
+- **95% of pauses under 9 and 17 minutes**: the definition of a pause, how ongoing pauses and idle periods were excluded, and the actual tail of the distribution.
+- **170 steps with nothing appearing**: this is presented as a handbook experience, not measured evidence for the 10-minute rule.
+- **A few hundred pictures** and the example **1434 x 896**: illustrative, not evidence.
+
+The figures are plausible and the design does not depend on their exact value. But because the document uses them to justify the view-first page, the read-only WAL strategy and especially the "nothing new" warning, they need a reproducible appendix or at least a named query and a clear definition.
+
+<summary>
+This turn: Reviewed the MARG-STUDIO draft as a newcomer, tracing normal use, failure paths, evidence versus proposal, first experiments, confusing passages and unseen figures.
+Session so far: No code changes or ticket updates; this was an initial design-review pass.
+Issues: WAL snapshot/stamp assumptions need proof, migration is irreversible, hash/cutout consistency is unspecified, paper/round comment mapping and bookmark/comment distinction are unclear, and several quantitative claims lack reproducible definitions.
+Next steps: Test a scratch studio database for WAL/stamp stability, test v3-to-v4 migration on a disposable comments database, then build one small picture-comment vertical slice.
+</summary>
