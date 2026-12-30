@@ -8,7 +8,10 @@ import type {
   Config,
   Detail,
   FileAnswer,
+  Paper,
   State,
+  Studio,
+  StudioWork,
   Thread,
   Work,
 } from './types.ts';
@@ -45,8 +48,9 @@ export const api = createApi({
   reducerPath: 'api',
   baseQuery: fetchBaseQuery({ baseUrl: '/api/' }),
   // Tree: changes with the files. Talk: changes with the comments. Names: changes
-  // when a source has told the server more about the names, also in the past
-  tagTypes: ['State', 'Tree', 'Talk', 'Names'],
+  // when a source has told the server more about the names, also in the past.
+  // Studio: changes with what its artists do
+  tagTypes: ['State', 'Tree', 'Talk', 'Names', 'Studio'],
   endpoints: b => ({
     config: b.query<Config, void>({ query: () => 'config' }),
     state: b.query<State, string>({
@@ -78,6 +82,18 @@ export const api = createApi({
     threads: b.query<Thread[], void>({
       query: () => 'threads',
       providesTags: ['Talk', 'Names'],
+    }),
+    studio: b.query<Studio, void>({
+      query: () => 'studio',
+      providesTags: ['Studio', 'Talk'],
+    }),
+    studioWork: b.query<StudioWork, string>({
+      query: id => ({ url: 'studio/work', params: { id } }),
+      providesTags: ['Studio', 'Talk', 'Names'],
+    }),
+    studioPaper: b.query<Paper, { id: string; paper: string }>({
+      query: params => ({ url: 'studio/paper', params }),
+      providesTags: ['Studio', 'Talk', 'Names'],
     }),
 
     start: b.mutation<{ id: string }, NewThread>({

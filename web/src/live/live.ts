@@ -27,25 +27,26 @@ export function keepUp(store: Store) {
       for (const a of answers)
         if (w && !s.seen[a.id])
           toast(
-            `The LLM answered on ${a.path ? lastPart(a.path) : 'your question'}`,
+            `The LLM answered on ${a.path ? lastPart(a.path) : (a.title ?? 'your question')}`,
             {
               name: 'Open',
               run: () =>
-                store.dispatch(
-                  open(threadURL(w, { id: a.thread, path: a.path })),
-                ),
+                store.dispatch(open(threadURL(w, { ...a, id: a.thread }))),
             },
           );
     }, 600);
 
   async function once() {
-    const base = store.getState().prefs.base,
-      { data: now } = await store.dispatch(
-        api.endpoints.state.initiate(base, {
-          forceRefetch: true,
-          subscribe: false,
-        }),
-      );
+    const base = store.getState().prefs.base;
+    // The page has loaded its state before it began to listen. What changed between is
+    // news, too
+    was ??= api.endpoints.state.select(base)(store.getState()).data;
+    const { data: now } = await store.dispatch(
+      api.endpoints.state.initiate(base, {
+        forceRefetch: true,
+        subscribe: false,
+      }),
+    );
     if (!now) return;
     if (was) {
       const known = new Set(was.answers.map(a => a.id)),
@@ -53,6 +54,7 @@ export function keepUp(store: Store) {
           was.tree !== now.tree && 'Tree',
           was.comments !== now.comments && 'Talk',
           was.names !== now.names && 'Names',
+          was.studio !== now.studio && 'Studio',
         ] as const;
       store.dispatch(api.util.invalidateTags(tags.filter(t => t !== false)));
       tell(now.answers.filter(a => !known.has(a.id)));

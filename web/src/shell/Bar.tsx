@@ -51,6 +51,8 @@ function useCurrent() {
     const c = world.texts.get(a.path)?.of;
     return c && listURL(c);
   }
+  if (a?.kind === 'studio' || a?.kind === 'work' || a?.kind === 'paper')
+    return '/studio';
   return a?.kind === 'ticket'
     ? '/tickets'
     : a?.kind === 'commit'
@@ -61,7 +63,7 @@ const same = (a: { key: string } | null, b: { key: string } | null) =>
   a?.key === b?.key;
 
 function Pages() {
-  const { collections } = useWorld().config,
+  const { collections, studio } = useWorld().config,
     tickets = useApp(s => !!selectWork(s)?.tickets.length),
     current = useCurrent(),
     home = collections.find(c => c.home),
@@ -81,6 +83,7 @@ function Pages() {
       {collections
         .filter(c => c.about && !c.home)
         .map(c => link(listURL(c), c.name))}
+      {studio && link('/studio', 'Studio')}
       {tickets && link('/tickets', 'Tickets')}
       {tickets && link('/diary', 'Diary')}
       {link('/commits', 'Commits')}

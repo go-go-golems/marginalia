@@ -1,6 +1,6 @@
 // A document to read: its paragraphs with their comments, folded sections, and at
 // the end of a lab what it changed.
-import { memo, useCallback, useMemo } from 'react';
+import { memo, type ReactNode, useCallback, useMemo } from 'react';
 import { api } from '../api/client.ts';
 import type { FileAnswer, Thread } from '../api/types.ts';
 import { beginOn } from '../comments/actions.ts';
@@ -10,7 +10,13 @@ import { textMenu } from '../comments/textMenu.ts';
 import { type Address, lastPart } from '../navigation/address.ts';
 import { open } from '../navigation/open.ts';
 import { Go, Html } from '../shell/Html.tsx';
-import { type Draft, linesOf, locate, type On } from '../state/drafts.ts';
+import {
+  type Draft,
+  linesOf,
+  locate,
+  type On,
+  type Thing,
+} from '../state/drafts.ts';
 import { prefs } from '../state/prefs.ts';
 import { useWorld } from '../state/selectors.ts';
 import { useApp, useSend } from '../state/store.ts';
@@ -41,19 +47,73 @@ export function DocumentView({ address, active }: ViewProps<Doc>) {
   useArrival(address.key, ready);
   if (file.error && !file.data) return <Failed error={file.error} />;
   return ready ? (
-    <Text f={file.data!} files={tag ? then.data : undefined} active={active} />
+    <FileText
+      f={file.data!}
+      files={tag ? then.data : undefined}
+      active={active}
+    />
   ) : null;
+}
+function FileText(props: {
+  f: FileAnswer;
+  files: string[] | undefined;
+  active: boolean;
+}) {
+  const { path } = props.f,
+    world = useWorld(),
+    send = useSend(),
+    on = useMemo(() => ({ path }), [path]),
+    name = lastPart(path);
+  return (
+    <Text
+      {...props}
+      id={path}
+      on={on}
+      url={srcURL(world, path)}
+      title={name}
+      folder={path
+        .slice(0, -name.length)
+        .replace(/^ttmp\/[\d/]+([^/]+?)--[^/]*/, '$1')}
+      tools={
+        <button
+          type="button"
+          className="btn"
+          onClick={() => send(open(rawURL(world, path)))}
+        >
+          Source
+        </button>
+      }
+      end={props.f.files && <MilestoneEnd f={props.f} />}
+    />
+  );
 }
 
 const NOTHING: string[] = [];
-function Text({
+// Any text with its comments: a file, or a paper of the studio.
+export function Text({
   f,
   files,
   active,
+  id,
+  on: what,
+  url,
+  title,
+  folder,
+  tools,
+  above,
+  end,
 }: {
   f: FileAnswer;
   files?: string[];
   active: boolean;
+  id: string; // for its drafts, and for what is folded
+  on: Thing; // what a comment on it is about, without its lines
+  url: string;
+  title: string;
+  folder: string;
+  tools?: ReactNode;
+  above?: ReactNode;
+  end?: ReactNode;
 }) {
   const world = useWorld(),
     send = useSend(),
@@ -72,11 +132,8 @@ function Text({
     lines = useMemo(() => f.text.split('\n'), [f.text]),
     all = useMemo(
       () =>
-        pieces(
-          f.blocks ?? blocks(f.text, facets?.map(x => x.id) ?? []),
-          f.path,
-        ),
-      [f.text, f.blocks, f.path, facets],
+        pieces(f.blocks ?? blocks(f.text, facets?.map(x => x.id) ?? []), id),
+      [f.text, f.blocks, id, facets],
     ),
     parts = useMemo(() => all.flatMap(p => p.parts), [all]),
     heads = parts.filter(p => /^h[23]$/.test(p.block.kind)),
@@ -93,43 +150,30 @@ function Text({
     }, [f.threads, parts]),
     onOf = useCallback(
       (a: Part, b = a, sel?: string): On => ({
-        path: f.path,
+        ...what,
         at: '',
         line: a.block.a,
         end: b.block.b,
         quote: lines.slice(a.block.a - 1, b.block.b),
         sel,
       }),
-      [f.path, lines],
+      [what, lines],
     ),
-    draft = (on: On) => `doc:${f.path}:${on.line}`,
+    draft = (on: On) => `doc:${id}:${on.line}`,
     ask = useCallback(
       (p: Part) => {
         const on = onOf(p);
         send(beginOn(draft(on), on));
       },
-      [f.path, onOf, send],
+      [id, onOf, send],
     );
-  const name = lastPart(f.path),
-    folder = f.path
-      .slice(0, -name.length)
-      .replace(/^ttmp\/[\d/]+([^/]+?)--[^/]*/, '$1'),
-    url = srcURL(world, f.path);
   return (
     <Frame
-      title={name}
+      title={title}
       folder={folder}
       active={active}
       version={f.text}
-      tools={
-        <button
-          type="button"
-          className="btn"
-          onClick={() => send(open(rawURL(world, f.path)))}
-        >
-          Source
-        </button>
-      }
+      tools={tools}
       side={
         heads.length > 2
           ? {
@@ -169,7 +213,7 @@ function Text({
           );
         }}
       >
-        <Origin text={f.text} />
+        {above ?? <Origin text={f.text} />}
         {all.map(piece =>
           piece.only && facet && piece.only !== facet ? null : (
             <PieceView key={piece.fold} piece={piece} ctx={ctx}>
@@ -178,6 +222,7 @@ function Text({
                   key={parts.indexOf(p)}
                   p={p}
                   ctx={ctx}
+                  on={what}
                   lines={lines}
                   threads={threads.get(p)}
                   last={p === parts.at(-1)}
@@ -187,7 +232,7 @@ function Text({
             </PieceView>
           ),
         )}
-        {f.files && <MilestoneEnd f={f} />}
+        {end}
       </article>
     </Frame>
   );
@@ -266,6 +311,7 @@ function PieceView({
 const PartView = memo(function PartView({
   p,
   ctx,
+  on,
   lines,
   threads,
   last,
@@ -273,6 +319,7 @@ const PartView = memo(function PartView({
 }: {
   p: Part;
   ctx: Context;
+  on: Thing;
   lines: string[];
   threads: Thread[] | undefined;
   last: boolean;
@@ -283,7 +330,6 @@ const PartView = memo(function PartView({
       () => (p.fold ? headingHTML(block, ctx) : blockHTML(block, ctx)),
       [block, ctx, p.fold],
     ),
-    path = ctx.path!,
     folded = useApp(s => (p.under.length ? s.prefs.folded : NOTHING)),
     away = hidden(p.under, folded);
   return (
@@ -309,7 +355,7 @@ const PartView = memo(function PartView({
         {threads?.map(t => (
           <ThreadView key={t.id} t={t} />
         ))}
-        <Drafts path={path} lines={lines} p={p} last={last} />
+        <Drafts of={on} lines={lines} p={p} last={last} />
       </div>
     </>
   );
@@ -338,26 +384,28 @@ function Heading({ p, html }: { p: Part; html: string }) {
   );
 }
 
-const onDoc = (d: Draft, path: string) => {
+const onDoc = (d: Draft, of: Thing) => {
   const on = linesOf(d);
-  return on?.path === path && d.key.startsWith('doc:') ? on : null;
+  return on && on.path === of.path && on.url === of.url && /^doc:/.test(d.key)
+    ? on
+    : null;
 };
 // The unsent comments on this block. The text may have changed since they were
 // begun, so their place is looked up each time.
 function Drafts({
-  path,
+  of,
   lines,
   p: { block },
   last,
 }: {
-  path: string;
+  of: Thing;
   lines: string[];
   p: Part;
   last: boolean;
 }) {
   const all = useApp(s => s.drafts);
   return Object.values(all).map(d => {
-    const was = onDoc(d, path);
+    const was = onDoc(d, of);
     if (!was) return null;
     const [line, end] = locate(lines, was);
     if (end < block.a || (end > block.b && !last)) return null;

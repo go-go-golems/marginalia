@@ -141,6 +141,7 @@ export function Stage({
         </div>
       </div>
       <div className="below">
+        {children}
         {before && (
           <label className="share">
             {before.alt}
@@ -153,7 +154,6 @@ export function Stage({
             {shot.alt}
           </label>
         )}
-        {children}
         <span className="sp" />
         <span className="dim">Draw a frame to comment</span>
         <button type="button" className="btn" onClick={() => write()}>

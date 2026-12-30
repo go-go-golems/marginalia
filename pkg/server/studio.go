@@ -149,7 +149,7 @@ func (s *Server) getStudio(r *http.Request, who asker) (any, error) {
 	}
 	return struct {
 		There    bool             `json:"there"`
-		Written  int64            `json:"written"`
+		Changed  int64            `json:"changed"`
 		Works    []card           `json:"works"`
 		Latest   []latest         `json:"latest"`
 		Projects []studio.Project `json:"projects"`
@@ -157,7 +157,7 @@ func (s *Server) getStudio(r *http.Request, who asker) (any, error) {
 		Personas []studio.Persona `json:"personas"`
 		Chapters []studio.Chapter `json:"chapters"`
 		Events   []studio.Event   `json:"events"`
-	}{a.There, a.Written, cards, latestOf(a.Works), some(a.Projects), some(a.Tasks), some(a.Personas),
+	}{a.There, a.Changed, cards, latestOf(a.Works), some(a.Projects), some(a.Tasks), some(a.Personas),
 		some(a.Chapters), some(a.Events)}, nil
 }
 

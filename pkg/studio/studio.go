@@ -12,7 +12,6 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
-	"time"
 
 	"github.com/pkg/errors"
 	_ "modernc.org/sqlite" // the driver
@@ -45,17 +44,6 @@ func (s *Studio) Stamp() string {
 		}
 	}
 	return out
-}
-
-// written is the time of the last change, or zero.
-func (s *Studio) written() time.Time {
-	var last time.Time
-	for _, end := range []string{"", "-wal"} {
-		if i, err := os.Stat(s.file() + end); err == nil && i.Size() > 0 && i.ModTime().After(last) {
-			last = i.ModTime()
-		}
-	}
-	return last
 }
 
 // Now gives everything as it is. The result is kept until the stamp changes, and nobody
@@ -97,9 +85,6 @@ func (s *Studio) read(ctx context.Context) (*All, error) {
 	a := &All{}
 	if err := a.load(ctx, tx); err != nil {
 		return nil, err
-	}
-	if a.There {
-		a.Written = s.written().UnixMilli()
 	}
 	return a, nil
 }

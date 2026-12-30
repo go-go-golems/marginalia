@@ -13,7 +13,8 @@ export const threadURL = (
   w: World,
   t: { id: string; path: string | null; url?: string | null; kind?: string },
 ) =>
-  t.url ??
+  // in the studio we can go to the comment, any other page is only a bookmark
+  (t.url?.startsWith('/studio/') ? t.url + '#t-' + t.id : t.url) ??
   (t.path ? srcURL(w, t.path) : t.kind === 'note' ? '/notes' : '/comments') +
     '#t-' +
     t.id;

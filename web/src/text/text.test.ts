@@ -23,6 +23,7 @@ const config = {
   earlier: { name: 'devloop' },
   milestone: 'lab-',
   collections: [],
+  studio: false,
   glossary: {
     CR2: manual('cr2'),
     CR3: manual('cr3'),

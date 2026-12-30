@@ -13,8 +13,8 @@ import (
 
 // All is what a studio's database has. Times are in milliseconds since 1970.
 type All struct {
-	There    bool // there is a database, and it has works
-	Written  int64
+	There    bool    // there is a database, and it has works
+	Changed  int64   // when somebody has done something. The file's own date is that of a copy
 	Works    []*Work // in the order of their beginning
 	Projects []Project
 	Tasks    []Task
@@ -187,6 +187,10 @@ func (a *All) load(ctx context.Context, tx *sql.Tx) error {
 	}
 	for _, w := range a.Works {
 		w.finish()
+		a.Changed = max(a.Changed, w.Sign, w.Ended)
+	}
+	for _, e := range a.Events {
+		a.Changed = max(a.Changed, e.At)
 	}
 	return nil
 }

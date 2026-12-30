@@ -3,6 +3,7 @@ import type { Address } from '../navigation/address.ts';
 import { DocumentView } from './DocumentView.tsx';
 import { FileView } from './FileView.tsx';
 import { CommitView, NameView, ThreadsView, WorkView } from './PageViews.tsx';
+import { PaperView, StudioView, WorkOfStudio } from './StudioViews.tsx';
 import type { ViewProps } from './useView.ts';
 
 export function View({ address: a, active }: ViewProps<Address>) {
@@ -15,6 +16,12 @@ export function View({ address: a, active }: ViewProps<Address>) {
       return <NameView address={a} active={active} />;
     case 'commit':
       return <CommitView address={a} active={active} />;
+    case 'studio':
+      return <StudioView address={a} active={active} />;
+    case 'work':
+      return <WorkOfStudio address={a} active={active} />;
+    case 'paper':
+      return <PaperView address={a} active={active} />;
     case 'plain':
       if (a.page === '/comments' || a.page === '/notes')
         return (

@@ -49,7 +49,7 @@ func TestWork(t *testing.T) {
 	s, _ := made(t)
 	a := now(t, s)
 	require.True(t, a.There)
-	require.InDelta(t, time.Now().UnixMilli(), a.Written, 60_000)
+	require.Equal(t, int64(21000), a.Changed)
 	require.Equal(t, Director, a.Work(director).State)
 	require.Equal(t, Works, a.Work("mist").State)
 	w := a.Work("evening")

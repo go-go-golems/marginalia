@@ -78,11 +78,11 @@ test('a press makes a small frame, and a comment can be on all of a picture', as
   await p.locator('.mark.fresh').waitFor();
   await p.keyboard.type('Here it begins.');
   await p.keyboard.press('Control+Enter');
-  await p.locator('.thread', { hasText: 'Here it begins.' }).waitFor();
+  await p.locator('details.thread', { hasText: 'Here it begins.' }).waitFor();
   await p.getByRole('button', { name: 'Comment on all of it' }).click();
   await p.keyboard.type('A fine line.');
   await p.keyboard.press('Control+Enter');
-  await p.locator('.thread', { hasText: 'A fine line.' }).waitFor();
+  await p.locator('details.thread', { hasText: 'A fine line.' }).waitFor();
   expect(await p.locator('.mark').count()).toBe(1);
   // an SVG cannot be cut out, so its place is said in percent
   expect(w.cli(['comments', 'pending'])).toMatch(
