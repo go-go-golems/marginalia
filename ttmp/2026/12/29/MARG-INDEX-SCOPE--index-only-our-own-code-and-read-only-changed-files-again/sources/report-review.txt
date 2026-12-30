@@ -1,0 +1,74 @@
+## What it solves, in my words
+
+Marginalia builds a repository-wide map: which names (functions, macros, files) exist, which words are calls of them, and which notes mention them. Any single file change used to invalidate that whole map, so opening a page cost ~26s on F12 OS.
+
+Two separate fixes:
+
+1. **Scope** — `source.only` / `source.without` limit which files contribute *names*, so copied Linux/textbooks stop bloating the index.
+2. **Cache by dependency** — data derived from one file (definitions, candidate words in texts) is kept per file and invalidated by size+mtime; cross-file "joins" (resolving what each word means, what each text mentions) are always recomputed, but made faster (dedupe per file, 4-way parallelism, less allocation/path splitting).
+
+Semantics must stay identical to full recomputation; the report tries to prove that with a byte-identical 76 MB dump, mutation tests, and a clang-backed Glimmung OS comparison.
+
+## Normal use trace
+
+- Build branch, run `marginalia config` → `indexed code` should show the reduced set (1,323 on F12).
+- `marginalia serve`; open a page → first request builds everything (1.4s), second unchanged page is near-free (0.01–0.06s).
+- Edit a C file: file list is polled at most 1/s; one file's definitions are rescanned (stamp changed), other files' definitions and text mention data are reused; the global join runs again (≈0.46s).
+- Add a comment: stored in DB, no file changes, so no index work (≈0.09s).
+
+## Failure trace
+
+- **Stamp race:** stamp must be taken *before* reading; otherwise new content can be stored under an old stamp and never refreshed. Their order only causes an extra reread, not staleness.
+- **Unreadable file:** not cached, so a transient read failure doesn't freeze an empty file.
+- **Same size + same nanosecond mtime:** change is missed and stale result kept — accepted, `make`-like.
+- **New header macro:** can change link meaning in unchanged C files; this is why joins are never cached.
+- **Measurement failures:** refused comment (409) still "took 0.09s"; writing a new file into a nonexistent directory "changed nothing"; cold request mistaken for a post-change request; CPU-throttled timing reported as reader-visible.
+
+## What ran vs. what remains proposed
+
+Described as implemented and measured on branch `task/index-only-our-code` (PR #4, unmerged): config scoping, per-file cache, faster joins, equivalence dumps/tests, benchmarks.
+
+Not established: merge; actual use on F12 OS; background exact-source (clang) cost after changes; scaling beyond one large repo/machine. The big 76 MB comparison was run only cold, so it does **not** validate caching on the large repo — only the small mutation repo does.
+
+## What I'd try first
+
+Build the branch, run `marginalia config` and `serve`, then the three `curl` timings from the report. Next, use a small scratch repo and mutate one file at a time; compare cached server answers against a freshly started server, especially adding a header/macro and deleting a file. Check HTTP codes and that the edited content is actually present.
+
+## Passages that made me guess or contradict
+
+1. **"Only 2,067 of the 14,457 files are the operating system itself… Of the system's own folder, 481 files are libraries… After this, 1,323 files are left."**  
+   Interpretation: `only`/`without` also excludes ~263 more files than merely "own folder minus libraries." Needed: exact exclusion rule and count breakdown from 2,067 → 1,586 → 1,323.
+
+2. **"This tests the setting and the keeping of results at once. But each program had only just started here, so nothing had been kept yet."**  
+   Contradiction: if nothing was cached, the large dump tests scoping and fresh parsing, not cache reuse. Needed: state plainly that cache equivalence is covered only by the small mutation test.
+
+3. **"A page after a comment took 0.09 seconds even with the program before."** vs **"the server had refused the comment… 409"**, then **"The second try gave 0.09 seconds as well."**  
+   Needed: evidence that an *accepted* comment was served and the 0.09s belongs to that case, not another accidental pass.
+
+4. **Profile table: index 2.9s; definitions 0.8 + joining 1.8 = 2.6s. Total 6.6s; parts sum to 6.4s.**  
+   Needed: an "other" row or note on what the missing 0.2–0.3s is; otherwise looks like arithmetic error.
+
+5. **"All other files can still be opened, found and commented. Their words just have no cards."**  
+   "Found" is ambiguous (search? link lookup?). If a name in an excluded file has no card, what does clicking it do? Needed a definition of "card" and excluded-file behavior.
+
+6. **"together with a *stamp*, the file's size and the time of its last change"** and **"after a restart it is gone."**  
+   I had to infer the cache is in-memory, keyed by path, and that restart clears it. Needed an explicit statement of lifetime/keying (rename? symlink? directory?) before the guarantee discussion.
+
+7. **"All sources that know a language exactly, such as clang, were off in the large repository."**  
+   A newcomer doesn't yet know there are different name-extraction backends or why regex extraction is "inexact." Also "clang tells most of the names, 10,156 of them" lacks the total. Needed a short introduction to sources before the benchmark/validation.
+
+8. **"It cannot show that project's book, its diary by date or its runs on the laptop."**  
+   "Book", "diary by date", and "runs on the laptop" are F12 OS concepts introduced only here. Needed a sentence on what Marginalia must render for F12 beyond source files.
+
+9. **"the joining still runs over all files after each change of code."**  
+   The diagram has two joins (definitions and mentions), but only the code-case is named. From the 0.17s text-change number I inferred the mention join also recomputes after a text change. Needed explicit triggers for each join.
+
+10. **"The page took 1.6 seconds instead of 26, because nothing had changed."**  
+    Under which setting? Table says first page 4.2s and unchanged 0.02–0.06s after scoping. 1.6s fits none of those. Needed the config/page state for that run.
+
+<summary>
+This turn: Reviewed the Marginalia draft as a newcomer, tracing problem, use, failure, evidence status, and ten confusing or inconsistent passages.
+Session so far: Single review response; no files or commands changed.
+Issues: Draft has arithmetic gaps (file counts, profile sums), an unsupported caching claim from the 76 MB dump, unclear comment timing, unexplained runtime concepts, and ambiguous measurement setup.
+Next steps: If wanted, revise the draft to fix the listed contradictions and add early definitions for stamp/sources/excluded-file behavior.
+</summary>
