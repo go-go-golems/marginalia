@@ -1,0 +1,90 @@
+**What it solves, in my words**
+
+Marginalia displays a repository’s prose beside its source and lets readers attach comments anchored by file, line, and quoted text. Two things break that model. Repository HTML cannot be inserted directly into the page, because it could execute scripts and let a repository forge comments that an agent would act on. References in prose also become wrong after files or symbols are renamed or removed.
+
+The draft’s answer is: parse HTML, keep only an allowlist of elements and attributes, and emit new HTML; preserve line numbers by injecting `data-line` during tokenization, then parsing. For stale references, use git history: report a name or path only when it is absent now but appears in something that was once present and later removed.
+
+Normal trace: a collection points at `book/ch*.html` and `book/book.css`; each chapter is tokenized, parsed, sanitized into line-bearing blocks, and displayed with comments and source links. For checking, `marginalia check` collects missing names/paths, scans removed lines with `git log -p -U0` and deleted files with `git log --diff-filter=D --name-only`, reports candidates, and exits nonzero.
+
+Failure trace: an old rule based on absence alone reported valid Linux kernel names such as `smp_rmb()`; history avoided that. The inverse failure is that a typo like `map_al()` or a never-existing API is now silent. A misconfigured or incomplete checkout can also produce findings, as the draft’s “private copy” example shows.
+
+**What ran, what remains proposed**
+
+Signals that it actually ran: the 20-attack sanitizer tests, the property test on 24 chapters / 3.8 MB, the shared 29 examples in TypeScript and Go, the check runs and timings, and the container/browser-test incident. But the body gives no commands, binary, checkout, or commit tying those numbers to a revision; the front matter names `ef87691`, but the body does not. PR #6 is explicitly unmerged. The “one rule in one place” improvement, detecting never-existing names, checking whether a line still says what it used to say, and the closing “should still be true” claims are proposals or conclusions, not demonstrated code.
+
+**First guesses and jumps**
+
+The first jump was architectural: “block” and “comments” become clear only after the section “Why an HTML file is a problem.” The bigger jumps were the unnamed environment variable, the unnamed shared fixture file, how line numbers survive after `data-line` is stripped, and the provenance of the table. I also had to guess that “they were right” meant the references were valid, not the findings.
+
+**Twelve passages**
+
+1. > “On a book of 24 chapters it reported 52 names. I looked at them, and they were right.”
+
+   I read this as “the 52 references were valid, so the findings were false alarms,” because the next sentence says they were Linux functions in Linux explanations. Needed earlier: “the 52 findings were false positives,” not “they were right.”
+
+2. > “A path is dead if there is no such file, provided that its first folder exists here…”
+
+   and later:
+
+   > “A path is also reported if it was never there but its folder exists.”
+
+   These are different rules: first path component versus immediate parent directory. Under the first rule, `arch/x86/kernel/smpboot.c` could be reported because `arch/` exists; under the second it is skipped. Needed: one precise ruleand a small table of cases. This is a contradiction.
+
+3. > “`arch/x86/kernel/` does not exist here, so the path of Linux is passed over.”
+
+   Earlier the same path was introduced as troublesome because the repository has its own `arch/`. I cannot tell whether the implementation changed from “first folder” to “containing folder” or the earlier sentence is simply wrong. Needed: state which rule is final and why `arch/` no longer matters.
+
+4. > “One chapter failed, at `15 W`, with a space at which a line must not break.”
+
+   The character is invisible in the quoted text; I guessed a non-breaking space. Needed: the code point and escaped form, e.g. `U+00A0`, plus why `strings.Fields` treats it as whitespace.
+
+5. > “An environment variable gives the test a folder.”
+
+   I do not know the variable or the test command, so I cannot reproduce the property test. Needed: exact variable name, command, and whether it checks all HTML files recursively.
+
+6. > “The writer does not copy the attribute, since it is not on the list.”
+
+   This made me think line information is lost after sanitization, which would break comments. I inferred the writer stores the line in block metadata before emitting HTML. Needed: one sentence saying where that value goes, since the whole comment design depends on it.
+
+7. > “The file lay at the top of the repository at first, and all tests passed on my computer.”
+
+   “The file” has no name or path. I guessed it was the shared 29-example JSON fixture. Needed: the fixture path, that it moved under `web/`, and why the Go test does not also run in that container.
+
+8. > “The four wrong ones in the book are my fault: I worked on a private copy, and it had no `.mjs` and `.svg` files.”
+
+   I cannot tell whether these are false positives from an incomplete checkout, or real references that only work in another build layout. Under the history rule, a never-present name should be silent, while a path with an existing parent folder may still be reported. Needed: which finding kind, what the private copy was, and whether history was present.
+
+9. > “The book had 302 more findings of one kind, which are not in the table.”
+
+   “One kind” is unnamed. I guessed link/path findings, but 302 findings are too important to omit casually. Needed: the kind, why it is excluded, and whether these are true positives in the repository but false positives for the built book. “Dead on this page” also needs a clearer referent.
+
+10. > “A name is dead if no source file has this word.”
+
+    versus the summary:
+
+    > “A name is reported only if the repository *had* it once and has it no more.”
+
+    These read as contradictory. I understood the first as the abandoned prototype and the second as the final rule. Needed: explicitly label the first as the old rule. Also, the algorithm scans “each word” in every removed line, so “had it once” means a removed line contained the word, not that a source symbol ever existed.
+
+11. > “A drawing needs an exception… Everything in the drawing can stay, including its classes.”
+
+    This appears to contradict the allowlist principle: “what is not on the list has no code that could write it.” I read the exception as: serialize the whole SVG into a `data:image/svg+xml` image, where scripts do not run, and inline the configured stylesheet. Needed: the exact threat model, encoding rules, and whether “everything” includes scripts, event attributes, and external URLs. This is the most security-sensitive exception in the draft.
+
+12. > “The page needs it while somebody types a comment, without asking the server, and Go would need a JavaScript engine to run the page’s code.”
+
+    I read this as the reason the path-resolution rule is duplicated. But “would need” is too strong: a shared algorithm, generated code, or WASM are alternatives. The 29 examples show agreement on 29 cases, not equivalence. Needed: alternatives considered and rejected, plus an explicit statement that the two implementations are only test-aligned.
+
+**Unseen figure**
+
+The only figure is `_assets/marginalia-html-text.png`. It is not visible in the pasted material, so I cannot verify the blue box, the `javascript:` link, the `onerror` image, or the `map_image()` source link. It needs alt text and enough description to stand without the image.
+
+**What I would try first**
+
+Checkout `task/html-and-check`, run `marginalia check` on a small repository with a known deleted file or renamed function, and inspect one finding. Then try `marginalia check --tickets`. For HTML, configure the sample collection with `style: book/book.css`, run the HTML tests, and feed the `<noscript>` payload through the sanitizer, re-parsing the output. First verify the deliberate silences: a foreign API name like `smp_rmb()` and a typo like `map_al()` should both produce no finding under the final rule; decide whether that silence is acceptable before trusting the tool.
+
+<summary>
+This turn: Reviewed the draft as a new developer, tracing both features and flagging gaps, contradictions, and unseen figure.
+Session so far: No repository changes; analysis based on the supplied draft.
+Issues: Path-filter contradiction, ambiguous “right,” unnamed fixture/env var, lost line-metadata explanation, omitted 302-finding kind, and SVG exception need clarification.
+Next steps: Verify the unnamed test commands and fixture paths against the branch, then tighten the draft’s claims and figure caption.
+</summary>
