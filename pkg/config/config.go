@@ -135,6 +135,12 @@ type Source struct {
 	Without []string `yaml:"without" json:"-"`
 }
 
+// Check is for the command of this name.
+type Check struct {
+	// Patterns for texts that tell what was true at their time, such as a diary.
+	Without Patterns `yaml:"without"`
+}
+
 // foreign are the usual folders for other people's code.
 var foreign = []string{"**/vendor", "**/third_party", "**/node_modules"}
 
@@ -192,6 +198,7 @@ type Config struct {
 	Glossary        string       `yaml:"glossary" json:"-"`
 	CompileCommands string       `yaml:"compile_commands" json:"-"`
 	Names           []NameSource `yaml:"names" json:"-"`
+	Check           Check        `yaml:"check" json:"-"`
 }
 
 // FindRoot gives the top of the repository that contains a folder.
@@ -296,6 +303,9 @@ func (c *Config) check() error {
 		if strings.Trim(p, "/") == "" || p[0] == '/' || strings.HasPrefix(p, "./") || !doublestar.ValidatePattern(p) {
 			return errors.Errorf("%s: %q is not a pattern for a path from the top of the repository", Name, p)
 		}
+	}
+	if w := c.Check.Without; len(w) > 0 && !w.valid() {
+		return errors.Errorf("%s: check: %q has no pattern for texts", Name, w)
 	}
 	for _, n := range c.Names {
 		if err := n.check(); err != nil {

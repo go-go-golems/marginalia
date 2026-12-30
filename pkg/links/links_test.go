@@ -1,0 +1,51 @@
+package links
+
+import (
+	"encoding/json"
+	"os"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
+
+func TestReferences(t *testing.T) {
+	type one struct {
+		In, Written, Leads, Why string
+		Old                     bool
+	}
+	var all struct {
+		Files   []string
+		Earlier struct {
+			Name  string
+			Files []string
+		}
+		Pick, Target, Slug []one
+	}
+	b, err := os.ReadFile("../../web/src/text/references.json")
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(b, &all))
+	w := World{NewFiles(all.Files), NewFiles(all.Earlier.Files), all.Earlier.Name + "/"}
+	require.NotEmpty(t, all.Pick)
+	for _, x := range all.Pick {
+		p, _ := w.Pick(x.Written, x.In, x.Old)
+		require.Equal(t, x.Leads, p, "%+v", x)
+	}
+	for _, x := range all.Target {
+		p, hash, ok := w.Target(x.Written, x.In)
+		if a, b := Lines(hash); b != "" {
+			hash = "L" + a + "-" + b
+		}
+		if hash != "" {
+			p += "#" + hash
+		}
+		if !ok {
+			p = ""
+		}
+		require.Equal(t, x.Leads, p, "%+v", x)
+	}
+	for _, x := range all.Slug {
+		require.Equal(t, x.Leads, Slug(x.Written))
+	}
+	_, several := w.Pick("util.c", "docs/boot.md", false)
+	require.True(t, several)
+}

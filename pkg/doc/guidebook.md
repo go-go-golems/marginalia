@@ -73,12 +73,12 @@ collections:
     files: [README.md, HANDOFF.md, "docs/**/*.md"]   # in this order
   - name: Work log     # "Diary" is the page of the tickets' diaries
     about: One entry for each new ability.   # gives it a page
-    files: notes/diary/*.md
+    files: diary/*.md
 source:
   only: [kernel, tools]      # our own code: only its names have cards
 ```
 
-Within a pattern the texts are ordered by path, so names like `01-start.md` or `2026-12-30-start.md` give the order. All keys are in
+Within a pattern the texts are ordered by path, and 2 comes before 10, so names like `01-start.md` or `2026-12-30-start.md` give the order. All keys are in
 `marginalia help configuration`. Do not rewrite or convert the texts of the repository for the page, unless the person wants that.
 
 ### 3. Check it
@@ -87,8 +87,8 @@ Call `marginalia config` again. The column `note` says where a collection is sho
 
 | setting | value | files | note |
 |---|---|---|---|
-| collection Work log | `notes/diary/*.md` | 301 | /work-log |
-| collection Book | `book/*.html` | 0 | only in the list of files, because it has no `about`; 23 other files fit, but only .md is shown as a text |
+| collection Work log | `diary/*.md` | 301 | /work-log |
+| collection Book | `book/*.rst` | 0 | only in the list of files, because it has no `about`; 23 other files fit, but only .md and .html are shown as texts |
 | indexed code | files whose names have cards | 1327 | |
 | names clang | `**/*.c` | 361 | may not run, so names are searched in the text |
 
@@ -235,6 +235,21 @@ Line numbers become wrong when a file changes. Two things help: name the functio
 a milestone. With `milestone: lab-`, the text `02-physical-memory.md` belongs to the git tag `lab-02`, and all its links lead to
 the source as it was then. Set the tag when the text is finished, and do not move it.
 
+Before you finish a change to code or texts, call `marginalia check`. It lists the references that lead nowhere, and ends with an error if
+there are any:
+
+```text
+kind  path          line  written           problem
+line  docs/boot.md  14    boot/image.c:912  boot/image.c has 340 lines
+file  docs/boot.md  31    boot/old.c        the file was removed or r…
+name  README.md     22    map_all           the source has this word …
+```
+
+- It cannot know what a sentence means: "we removed `map_all()`" is reported too. Write such a history where it belongs, in a diary or a
+  ticket, and name it under `check.without` in the settings.
+- It is silent about a line that exists but shows something else by now, and about code between ` ``` ` marks.
+- It asks git's history, so a copy without one (`git clone --depth 1`) finds less. In a workflow of GitHub, set `fetch-depth: 0`.
+
 Two more forms for documents:
 
 - `<!-- arm -->` on a line of its own begins a part for the facet `arm`, `<!-- both -->` ends it. The reader can hide it with a
@@ -253,7 +268,7 @@ Addresses that you can give to a person, after `http://127.0.0.1:8767`:
 
 ## Output for programs
 
-`comments list`, `names find`, `texts` and `config` print rows, and take `--format json`. The commands that print text for reading have rows,
+`comments list`, `names find`, `texts`, `check` and `config` print rows, and take `--format json`. The commands that print text for reading have rows,
 too:
 
 ```bash
@@ -283,7 +298,7 @@ is no other copy.
 | `there is nothing on standard input` | `reply` had no text | Give the text with `<<'END'` |
 | `wait` ends at once, again and again | A comment still waits | Answer all that it prints |
 | `map()` is no link | No file defines it, or it is new in a file that does not compile | `marginalia names find map` |
-| A text is missing on the page | It is in no collection, or not Markdown | `marginalia config`, `marginalia texts` |
+| A text is missing on the page | It is in no collection, or neither Markdown nor HTML | `marginalia config`, `marginalia texts` |
 | `port … is in use` | Another program has it, perhaps the page of another repository | `--port` with another one |
 | A change of the settings does nothing | The server read them at its start | Start the server again |
 | No name in a file is a link | The file is not indexed: it is in `vendor`, or outside of `source.only` | `marginalia config` |

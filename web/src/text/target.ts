@@ -5,6 +5,13 @@ import { type Context, srcURL } from './world.ts';
 type Target = { in: string } | { out: string } | null;
 // A page of ours, whatever computer it was copied from. 8767 is our usual port
 const OWN = /^(?:http:\/\/(?:127\.0\.0\.1|localhost):8767)?(\/(?![\/\\]).*)$/;
+const decoded = (s: string) => {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s; // a % that means itself
+  }
+};
 // Where a link in a document leads: a relative one to a file of the repository
 export function target(url: string, ctx: Context): Target {
   const w = ctx.world,
@@ -15,7 +22,7 @@ export function target(url: string, ctx: Context): Target {
   const [path = '', hash = ''] = url.split('#'),
     at = ctx.path.split('/').slice(0, -1);
   if (!path) return { in: srcURL(w, ctx.path) + '#' + hash };
-  for (const x of path.split('/'))
+  for (const x of decoded(path).split('/'))
     if (x === '..') at.pop();
     else if (x && x !== '.') at.push(x);
   let p = at.join('/');

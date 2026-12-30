@@ -25,7 +25,7 @@ data: .marginalia               # here is comments.db; git ignores it
 collections:                    # texts for a reader, in this order
   - name: Labs
     one: Lab                    # a tab says "Lab 2" for 02-memory.md
-    files: handbook/[0-9][0-9]-*.md   # Markdown only
+    files: handbook/[0-9][0-9]-*.md   # see "Collections"
     milestone: lab-             # text 02 belongs to the tag lab-02
     home: true                  # shown one by one on the first page
   - name: Reports
@@ -34,6 +34,9 @@ collections:                    # texts for a reader, in this order
   - name: Labs on Arm
     files: handbook/aarch64/**/*.md
     facet: arm                  # hidden when the switch shows only x86
+  - name: Book
+    files: book/ch*.html        # HTML is a text only in a collection
+    style: book/book.css        # colours of the drawings in it
 source:
   first: [boot, nucleus]        # folders that come first in the list
   apart: [reader]               # tools, not what the texts are about
@@ -47,6 +50,8 @@ earlier:                        # a second one, only on this computer
   path: ~/code/devloop
 glossary: docs/glossary.yaml    # words with a link to a manual
 compile_commands: out/compile_commands.json
+check:
+  without: ["reports/**"]       # texts of their time: marginalia check
 names:                          # see: marginalia help name-sources
   - {files: "**/*.go", use: go}
 ```
@@ -55,8 +60,8 @@ Every key is read once, when `marginalia serve` starts: start it again after a c
 
 ## Collections
 
-A **collection** is a set of texts, and a text is a Markdown file (`.md`). Other files that fit the pattern are not shown as texts;
-`marginalia config` counts them. Where a collection appears depends on two keys:
+A **collection** is a set of texts, and a text is a Markdown file (`.md`) or an HTML file (`.html`). Other files that fit the
+pattern are not shown as texts; `marginalia config` counts them. Where a collection appears depends on two keys:
 
 | Set | Where its texts are |
 |---|---|
@@ -65,10 +70,23 @@ A **collection** is a set of texts, and a text is a Markdown file (`.md`). Other
 | neither | only in the list of files |
 
 - `files` is one pattern or a list. `*` stays within a folder and `**` does not. The texts are in the order of the list, and by path within one
-  pattern. If a file fits several collections, the first one has it.
+  pattern, where numbers count as numbers: `ch2` is before `ch10`. If a file fits several collections, the first one has it.
 - `one` names a single text in its tab: with `one: Lab`, the tab of `02-physical-memory.md` says "Lab 2". Up to three digits at the
   beginning of the name are the number, so a date is none.
 - The address comes from the name: "Work log" is `/work-log`. If that is the address of something else, it is below `/texts/`.
+
+### HTML texts
+
+An HTML file that is in no collection is source, like the `index.html` of a web application. One in a collection is read as a text, with
+comments, an outline and links to the source:
+
+- It looks like the other texts here. Classes, styles and scripts of the file are left out, and nothing in it can run. A figure that a
+  script would fill shows only its caption. The button "Source" shows the file itself.
+- A drawing (`<svg>`) is shown as an image. Its colours often come from a style sheet: name that file with `style`. It is used for the
+  drawings and for nothing else. They follow light and dark of the system, not the switch of the page.
+- A link `#ch6` to a place that is not in the file, but in exactly one other text of the collection, leads there. Other addresses are
+  relative to the file. If a book is built into another folder, links that are meant from there lead nowhere.
+- A comment belongs to lines of the file, as in Markdown. A file of one single long line shows all its comments at the end.
 
 **Tickets** of docmgr need no collection. Each `ttmp/<date>/<folder>/index.md` with a `Ticket:` in its front matter is one. The page has
 them in `/tickets`, and the steps of their diaries in `/diary`. So call a diary of your own something else than "Diary".
@@ -84,6 +102,11 @@ means a name from there only if it mentions the folder.
 
 A line `<!-- arm -->` in a text begins a part for the facet `arm`. It ends at the next such line, or at
 `<!-- both -->`.
+
+## Texts of their time
+
+`marginalia check` finds references that lead nowhere. A diary or a dated report is right when it names a file that is gone by now.
+`check.without` is a pattern or a list for such texts. Tickets are left out without a setting; `--tickets` reads them.
 
 ## Indexed code
 

@@ -24,6 +24,7 @@ comments beside the text. People use the page, and a coding agent uses these com
 
     marginalia config                what is set, and what it finds in this repository
     marginalia texts                 what a reader finds on the page, in order
+    marginalia check                 references in the texts that lead nowhere
     marginalia serve                 the page, for as long as this command runs`,
 		Version:       version,
 		SilenceUsage:  true,
@@ -50,7 +51,7 @@ comments beside the text. People use the page, and a coding agent uses these com
 		return nil, err
 	}
 	root.AddCommand(talk, lookup)
-	if err := common.Add(root, NewServeCommand(), NewConfigCommand(), NewTextsCommand(), NewDoingCommand()); err != nil {
+	if err := common.Add(root, NewServeCommand(), NewConfigCommand(), NewTextsCommand(), NewCheckCommand(), NewDoingCommand()); err != nil {
 		return nil, err
 	}
 	return root, nil

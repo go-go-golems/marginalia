@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import type { Brief, Config, TextList } from '../api/types.ts';
 import { highlight } from './highlight.ts';
 import { blockHTML, blocks, oneLine, rich } from './markdown.ts';
-import { type Context, makeWorld } from './world.ts';
+import references from './references.json';
+import { slug } from './html.ts';
+import { pick } from './links.ts';
+import { target } from './target.ts';
+import { type Context, makeWorld, srcURL } from './world.ts';
 
 const manual = (about: string, more = {}) => ({
   url: 'https://manual.example/' + about,
@@ -88,6 +92,29 @@ const regs = (h: string) =>
 const regsIn = (s: string, lang: string) =>
   regs(highlight(s, lang, { world, path: 'boot/image.c' }).join(''));
 
+describe('where references lead, as pkg/links says it too', () => {
+  const all = references,
+    w = makeWorld(
+      { ...config, earlier: { name: all.earlier.name } },
+      all.files,
+      all.earlier.files,
+      [],
+    ),
+    said = (x: object) => JSON.stringify(x);
+  it.each(all.pick.map(x => [said(x), x] as const))('%s', (_, x) => {
+    expect(pick(x.written, { world: w, path: x.in }, !!x.old)).toBe(x.leads);
+  });
+  it.each(all.target.map(x => [said(x), x] as const))('%s', (_, x) => {
+    const [p = '', hash] = x.leads.split('#');
+    expect(target(x.written, { world: w, path: x.in })).toEqual(
+      p ? { in: srcURL(w, p) + (hash ? '#' + hash : '') } : null,
+    );
+  });
+  it('makes places of headings', () => {
+    for (const x of all.slug) expect(slug(x.written)).toBe(x.leads);
+  });
+});
+
 describe('HTML that the server has written', () => {
   const html = (s: string, kind: 'p' | 'h1' = 'p') =>
     blockHTML(
@@ -119,7 +146,7 @@ describe('HTML that the server has written', () => {
         '<figure><img src="data:image/svg+xml,%3Csvg/%3E" alt="A"></figure>',
       ),
     ).toBe(
-      '<figure><img src="data:image/svg+xml,%3Csvg/%3E" alt="A" loading="lazy"></figure>',
+      '<figure><img src="data:image/svg+xml,%3Csvg/%3E" alt="A"></figure>',
     );
   });
 });

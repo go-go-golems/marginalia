@@ -128,14 +128,15 @@ the whole loop, what to do with requests that change something, and how to write
 | `marginalia names allow`, `names check` | show and allow the programs for names, and see what they find |
 | `marginalia config` | shows the settings in force, what they find, and where the page shows it |
 | `marginalia texts` | lists the texts and tickets as a reader finds them |
+| `marginalia check` | lists references in the texts to files, lines, headings and names that are gone |
 
-`list`, `find`, `texts` and `config` print rows; `--format json` changes their form. `wait`, `pending` and `show` print text, and with
+`list`, `find`, `texts`, `check` and `config` print rows; `--format json` changes their form. `wait`, `pending` and `show` print text, and with
 `--with-glaze-output --format json` rows.
 
 ## Settings
 
-A file `.marginalia.yaml` at the top of the repository is optional. It names collections of texts, for example the chapters of a
-book, and what belongs to them:
+A file `.marginalia.yaml` at the top of the repository is optional. It names collections of texts in Markdown or HTML, for example the
+chapters of a book, and what belongs to them:
 
 ```yaml
 title: Glimmung OS
