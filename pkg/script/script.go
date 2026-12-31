@@ -10,9 +10,6 @@ package script
 
 import (
 	"context"
-	"os"
-	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
@@ -50,6 +47,9 @@ type Script struct {
 
 	mu     sync.Mutex // for all that follows. It is taken before the locks of the others
 	rules  *rules
+	from   *origin
+	looked time.Time // when the files of the script were compared
+	renewed
 	stamp  string    // of the files from which the runtime has its entries
 	failed error     // why it does not have them
 	forget time.Time // if set: then everything is computed again
@@ -65,26 +65,16 @@ type made struct {
 // Load reads the settings of the repository at root from its script, or from
 // .marginalia.yaml, or takes the usual ones. Without a script, it gives nil for it.
 func Load(ctx context.Context, root string) (*config.Config, *Script, error) {
-	found := []string{}
-	for _, n := range []string{Name, FolderName, config.Name} {
-		if _, err := os.Stat(filepath.Join(root, n)); err == nil {
-			found = append(found, n)
-		} else if !os.IsNotExist(err) {
-			return nil, nil, err
-		}
-	}
-	switch {
-	case len(found) > 1:
-		return nil, nil, errors.Errorf("%s exist: keep one of them", strings.Join(found, " and "))
-	case len(found) == 0 || found[0] == config.Name:
-		c, err := config.Load(root)
-		return c, nil, err
-	}
-	r, c, err := newRules(ctx, root, found[0])
+	from := &origin{root: root}
+	r, c, err := from.load(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
-	return c, &Script{rules: r}, nil
+	if r == nil {
+		c, err := config.Load(root)
+		return c, nil, err
+	}
+	return c, &Script{rules: r, from: from}, nil
 }
 
 // Attach gives the script what its rules are about. It is a step of its own, because
@@ -99,6 +89,7 @@ func (s *Script) Close() {
 
 // fresh gives the entries to the runtime, if a file has changed since the last time.
 func (s *Script) fresh(ctx context.Context) error {
+	s.renew(ctx)
 	stamp := s.repo.StampAll()
 	if stamp == s.stamp && (s.forget.IsZero() || time.Now().Before(s.forget)) {
 		return s.failed

@@ -59,12 +59,17 @@ func (s *Server) getConfig(_ *http.Request, who asker) (any, error) {
 	if !who.local {
 		c.Earlier = nil
 	}
+	problems := []script.Problem{}
+	if s.script != nil {
+		problems = s.script.Problems()
+	}
 	return struct {
 		config.Config
-		Milestone string   `json:"milestone"`
-		Glossary  Glossary `json:"glossary"`
-		Studio    bool     `json:"studio"`
-	}{c, c.Milestone(), s.glossary, s.studio != nil}, nil
+		Milestone string           `json:"milestone"`
+		Glossary  Glossary         `json:"glossary"`
+		Studio    bool             `json:"studio"`
+		Problems  []script.Problem `json:"problems"` // why changes of the script do not count
+	}{c, c.Milestone(), s.glossary, s.studio != nil, problems}, nil
 }
 
 // ---- comments, as somebody may see them

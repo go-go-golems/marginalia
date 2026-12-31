@@ -52,7 +52,11 @@ export const api = createApi({
   // Studio: changes with what its artists do
   tagTypes: ['State', 'Tree', 'Talk', 'Names', 'Studio'],
   endpoints: b => ({
-    config: b.query<Config, void>({ query: () => 'config' }),
+    // the script can change, and with it what it says of the repository
+    config: b.query<Config, void>({
+      query: () => 'config',
+      providesTags: ['Tree'],
+    }),
     state: b.query<State, string>({
       query: base => ({ url: 'state', params: { base } }),
       providesTags: ['State'],

@@ -47,6 +47,7 @@ function Window() {
     <>
       <Bar />
       <Stale />
+      <Problems />
       <Columns list={<FileList />}>
         <Views />
       </Columns>
@@ -88,6 +89,16 @@ function Views() {
       </p>
     </Dock>
   );
+}
+
+// The script of the repository has changed, but its changes do not count.
+function Problems() {
+  return useWorld().config.problems.map(p => (
+    <div key={p.about} className="notice problem" role="status">
+      {p.about}
+      {p.text && <pre>{p.text}</pre>}
+    </div>
+  ));
 }
 
 // The page itself was built anew while it was open.

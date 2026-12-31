@@ -20,6 +20,7 @@ var documents = files{
 }
 
 func TestLabels(t *testing.T) {
+	t.Parallel()
 	_, s, d := attached(t, with(documents, files{Name: `const { site } = require("marginalia");
 module.exports = site("x").sidebar(b => b
   .file("ttmp/**/{index,tasks}.md", f => f.label(d => d.name.replace(".md", "")))
@@ -43,6 +44,7 @@ module.exports = site("x").sidebar(b => b
 }
 
 func TestWhatALabelKnows(t *testing.T) {
+	t.Parallel()
 	_, s, _ := attached(t, with(documents, files{Name: `const { site } = require("marginalia");
 module.exports = site("x").sidebar(b => b.file("ttmp/**/01-a.md", f => f
   .label(d => JSON.stringify(d.front.Topics) + d.front.RelatedFiles[0].Path).side(d => d.ticket.id + d.ticket.open)));`}))
@@ -51,6 +53,7 @@ module.exports = site("x").sidebar(b => b.file("ttmp/**/01-a.md", f => f
 }
 
 func TestMistakesInLabels(t *testing.T) {
+	t.Parallel()
 	_, s, _ := attached(t, with(documents, files{Name: `const { site } = require("marginalia");
 module.exports = site("x").sidebar(b => b
   .file("ttmp/**/*.md", f => f.label(d => d.tittle))
@@ -68,6 +71,7 @@ module.exports = site("x").sidebar(b => b
 
 // What took too long is tried again, although no file has changed.
 func TestSlowRulesAreForgotten(t *testing.T) {
+	t.Parallel()
 	_, s, _ := attached(t, files{"a.md": "# A", Name: `const { site } = require("marginalia");
 module.exports = site("x").sidebar(b => b.file("*.md", f => f.label(() => { for (;;); })));`})
 	require.Contains(t, s.Labels(context.Background()).Problems[0], "it took longer than 2s\n  at .marginalia.js:2")

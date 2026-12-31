@@ -4,9 +4,6 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
-	"io"
-	"io/fs"
-	"os"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -18,9 +15,7 @@ import (
 
 	"github.com/dop251/goja"
 	"github.com/dop251/goja_nodejs/require"
-	"github.com/evanw/esbuild/pkg/api"
 	"github.com/go-go-golems/go-go-goja/pkg/engine"
-	"github.com/go-go-golems/go-go-goja/pkg/tsscript"
 	"github.com/go-go-golems/marginalia/pkg/config"
 	"github.com/pkg/errors"
 )
@@ -37,6 +32,7 @@ const module = "marginalia" // what a script writes in require("…")
 type rules struct {
 	runtime *engine.Runtime
 	answers *goja.Object // what run.js gives
+	from    *origin
 	description
 }
 
@@ -63,27 +59,10 @@ func (d *description) check() error {
 	return nil
 }
 
-// newRules runs the files of the repository at root that describe it.
-func newRules(ctx context.Context, root, name string) (*rules, *config.Config, error) {
-	files, err := parts(root, name)
-	if err != nil {
-		return nil, nil, err
-	}
-	r, err := open(root)
-	if err != nil {
-		return nil, nil, err
-	}
-	c, err := r.describe(ctx, root, name, files)
-	if err != nil {
-		r.close()
-		return nil, nil, err
-	}
-	return r, c, nil
-}
-
-func (r *rules) describe(ctx context.Context, root, name string, files []string) (*config.Config, error) {
+// describe runs the files, and gives the settings among what they say.
+func (r *rules) describe(ctx context.Context, name string, files []string) (*config.Config, error) {
 	said, err := r.call(ctx, limit, func(vm *goja.Runtime) (goja.Value, error) {
-		return r.run(vm, files, name == FolderName, filepath.Base(root))
+		return r.run(vm, files, name == FolderName, filepath.Base(r.from.root))
 	})
 	if err == nil {
 		err = json.Unmarshal([]byte(said), &r.description)
@@ -94,18 +73,18 @@ func (r *rules) describe(ctx context.Context, root, name string, files []string)
 	if err != nil {
 		return nil, errors.Wrap(err, name)
 	}
-	return config.Read(root, name, r.Settings)
+	return config.Read(r.from.root, name, r.Settings)
 }
 
 // open makes a runtime that has our module and nothing else: no files, no network, no
 // programs, no timers.
-func open(root string) (*rules, error) {
+func open(from *origin) (*rules, error) {
 	f, err := engine.NewRuntimeFactoryBuilder(
 		engine.WithImplicitDefaultRegistryModules(false),
 		engine.WithDataOnlyDefaultRegistryModules(false),
 		engine.WithoutDefaultGlobals(engine.DefaultGlobals()...),
 		engine.WithRequireOptions(
-			require.WithLoader(func(p string) ([]byte, error) { return source(root, p) }),
+			require.WithLoader(func(p string) ([]byte, error) { return from.source(p) }),
 			// the usual one follows links on the disk, from where the program was started
 			require.WithPathResolver(func(base, p string) string { return path.Join(base, p) })),
 	).Build()
@@ -113,7 +92,7 @@ func open(root string) (*rules, error) {
 		return nil, errors.Wrap(err, "the runtime for scripts")
 	}
 	rt, err := f.NewRuntime()
-	return &rules{runtime: rt}, errors.Wrap(err, "the runtime for scripts")
+	return &rules{runtime: rt, from: from}, errors.Wrap(err, "the runtime for scripts")
 }
 
 func (r *rules) close() {
@@ -187,54 +166,6 @@ func limited(vm *goja.Runtime, d time.Duration) func() {
 	}
 }
 
-// parts are the files that describe the repository: one, or all that lie directly in
-// the folder, in the order of their names.
-func parts(root, name string) ([]string, error) {
-	if name != FolderName {
-		return []string{name}, nil
-	}
-	all, err := os.ReadDir(filepath.Join(root, name))
-	if err != nil {
-		return nil, err
-	}
-	out := []string{}
-	for _, e := range all {
-		if !e.IsDir() && path.Ext(e.Name()) == ".js" {
-			out = append(out, name+"/"+e.Name())
-		}
-	}
-	if len(out) == 0 {
-		return nil, errors.Errorf("there is no .js file in %s", name)
-	}
-	return out, nil
-}
-
-// source reads a file of the repository, and only of that. import and export become
-// require and exports, with a table of the original lines for the messages.
-func source(root, p string) ([]byte, error) {
-	f, err := os.OpenInRoot(root, p)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, require.ModuleFileDoesNotExistError
-	}
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = f.Close() }()
-	if i, err := f.Stat(); err != nil || i.IsDir() {
-		return nil, require.ModuleFileDoesNotExistError
-	}
-	b, err := io.ReadAll(f)
-	if err != nil || path.Ext(p) != ".js" {
-		return b, err
-	}
-	out, err := tsscript.TransformSource(tsscript.Source{Path: path.Base(p), Contents: b},
-		tsscript.Options{Target: api.ESNext, Format: api.FormatCommonJS, Sourcemap: api.SourceMapInline})
-	if err != nil { // it knows only the last part of the path
-		return nil, errors.New(strings.Replace(err.Error(), "typescript transform failed: "+path.Base(p), p, 1))
-	}
-	return out.Code, nil
-}
-
 // ours runs one of our two files: the body of a function that gives an object.
 func ours(vm *goja.Runtime, name, text, args string, with ...goja.Value) (*goja.Object, error) {
 	p, err := goja.Compile(module+"/"+name, "(function("+args+"){"+text+"\n})", false)
@@ -271,7 +202,7 @@ func (r *rules) run(vm *goja.Runtime, files []string, folder bool, title string)
 	if r.answers, err = ours(vm, "run.js", answers, "host", host); err != nil {
 		return nil, err
 	}
-	if err := vm.Set("require", r.require(vm, host, exports)); err != nil {
+	if err := vm.Set("require", r.require(vm, host)); err != nil {
 		return nil, err
 	}
 	all := []any{}
@@ -290,7 +221,7 @@ func (r *rules) run(vm *goja.Runtime, files []string, folder bool, title string)
 
 // require gives our module, or a file of the repository. Its mistakes are those of the
 // line that calls it.
-func (r *rules) require(vm *goja.Runtime, host, exports *goja.Object) func(goja.FunctionCall) goja.Value {
+func (r *rules) require(vm *goja.Runtime, host *goja.Object) func(goja.FunctionCall) goja.Value {
 	wrong := func(format string, args ...any) goja.Value {
 		_, err := call(host, "fail", vm.ToValue(errors.Errorf(format, args...).Error()))
 		panic(thrown(err))
@@ -298,7 +229,7 @@ func (r *rules) require(vm *goja.Runtime, host, exports *goja.Object) func(goja.
 	return func(c goja.FunctionCall) goja.Value {
 		n := c.Argument(0).String()
 		if n == module {
-			return exports
+			return host.Get("module")
 		}
 		if !strings.HasPrefix(n, "./") && !strings.HasPrefix(n, "../") {
 			return wrong("there is no module %q here: a script can load %q and files of the repository, such as %q", n, module, "./lib/months.js")

@@ -32,3 +32,11 @@ Names in the list of files (second half of step 8); the runtime gets the entries
 
 - pkg/script/labels.go — asks the first rule that fits a file
 - pkg/script/world.go — what the rules get
+
+## 2026-12-31
+
+New rules without a restart (step 11): a changed script is loaded into a new runtime; mistakes and new settings are shown on the page
+
+### Related Files
+
+- pkg/script/origin.go — compares and loads the files of a script

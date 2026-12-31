@@ -317,9 +317,18 @@ function use(b, parts, more) {
 }
 
 // ---- what a script gets from require("marginalia")
+// an object that says so when it is asked for a name that it does not have
+const known = (o, what) =>
+  new Proxy(o, {
+    get(_, k) {
+      if (quiet(k) || Object.hasOwn(o, k)) return o[k];
+      if (k === '__esModule' || k === 'default') return o[k];
+      return fail(unknown(what, k, Object.keys(o)));
+    },
+  });
 exports.site = title => builder('site', { title: text(title, 'site') });
 exports.fragment = (name, kinds) => ({ fragment: name, kinds });
-exports.by = {
+const by = {
   year: x => x.date.slice(0, 4),
   month: x => x.date.slice(5, 7),
   day: x => x.date.slice(8, 10),
@@ -327,6 +336,7 @@ exports.by = {
   topic: x => x.topics,
   prefix: x => /^[A-Za-z]+/.exec(x.id)?.[0],
 };
+exports.by = known(by, 'by');
 exports.words = () =>
   Object.fromEntries(
     Object.entries(KINDS).map(([kind, words]) => [
@@ -340,6 +350,7 @@ exports.words = () =>
 // ---- for the program that runs it
 const host = {
   functions,
+  module: known(exports, '"marginalia"'),
   unknown,
   Misuse,
   fail: s => fail(s),
@@ -350,13 +361,7 @@ const host = {
   given: (x, file) => {
     if (!x || typeof x !== 'object' || nodes.has(x)) return x;
     if (Object.getPrototypeOf(x) !== Object.prototype) return x;
-    return new Proxy(x, {
-      get(o, k) {
-        if (quiet(k) || Object.hasOwn(o, k)) return o[k];
-        if (k === '__esModule' || k === 'default') return o[k];
-        return fail(unknown(file, k, Object.keys(o)));
-      },
-    });
+    return known(x, file);
   },
   // parts: [file, what it exports]. One may give the site, the others get it
   done: (parts, folder, title) => {

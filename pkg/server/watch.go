@@ -97,13 +97,17 @@ func (h *hub) latest() (Pulse, <-chan struct{}) {
 	return h.last, h.news
 }
 
-func (s *Server) pulse(_ context.Context, changes string) Pulse {
+func (s *Server) pulse(ctx context.Context, changes string) Pulse {
 	// SQLite's counter begins anew with this program, the file's stamp does not
 	news := ""
 	if s.studio != nil {
 		news = s.studio.Stamp()
 	}
-	return Pulse{Studio: news, Tree: s.repo.StampAll(), Names: s.names.Version(), Comments: changes + "-" + repo.StampOf(s.store.File()),
+	tree := s.repo.StampAll()
+	if s.script != nil { // new rules give other pages, although no text has changed
+		tree += fmt.Sprintf("-%d", s.script.Version(ctx))
+	}
+	return Pulse{Studio: news, Tree: tree, Names: s.names.Version(), Comments: changes + "-" + repo.StampOf(s.store.File()),
 		Watching: s.store.Watched(), Doing: s.store.Doing(), App: s.appStamp()}
 }
 

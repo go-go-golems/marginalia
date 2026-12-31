@@ -24,6 +24,7 @@ const config = {
   milestone: 'lab-',
   collections: [],
   studio: false,
+  problems: [],
   glossary: {
     CR2: manual('cr2'),
     CR3: manual('cr3'),

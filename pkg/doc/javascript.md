@@ -36,7 +36,8 @@ folders /tickets   2026 (149)   149 files   27 folders on all levels
 ```
 
 `site(…)` begins a description, and each word adds something to it and gives it back. The script only describes. It runs once, when the
-server or another command starts. The functions in it, such as `by.month`, are kept, and run again when files have changed.
+server or another command starts, and again after you have changed it. The functions in it, such as `by.month`, are kept, and run again when
+files have changed.
 
 ## The words
 
@@ -264,4 +265,12 @@ A script runs whenever you start Marginalia in its repository, and nobody asks y
   0.2 seconds. What took too long is tried again after half a minute, or when a file changes.
 - Memory has no limit of its own. A script that fills it can stop Marginalia.
 
-The server reads the script once, at its start: start it again after a change.
+
+## Changing the script
+
+While the server runs, you can change the script and look at the page: the new rules take the place of the old ones as soon as a file is
+saved. This holds for each file that the script imports, and for files that come into `.marginalia.d` or leave it.
+
+- If there is a mistake in it, the page shows the message at its top, and the rules from before still count.
+- If the settings are others than at the start, such as another title or another collection, the page says that Marginalia has to be started
+  again. Until then, all of the old script counts.

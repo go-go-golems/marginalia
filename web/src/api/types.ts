@@ -31,6 +31,8 @@ export interface Config {
   milestone: string;
   glossary: Record<string, Entry>;
   studio: boolean; // there are pages of an art direction studio
+  // why changes of the script do not count
+  problems: { about: string; text?: string }[];
 }
 
 export interface Person {

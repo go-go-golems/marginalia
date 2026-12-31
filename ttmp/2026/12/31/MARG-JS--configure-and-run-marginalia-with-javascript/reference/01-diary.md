@@ -562,3 +562,69 @@ marginalia config        # the row "sidebar"
 ```
 
 Begin with `script.go`, then `labels.go` and `FileList.tsx`.
+
+## Step 10: New rules without a restart
+
+Somebody who writes a rule wants to see at once what it does. Until now they had to stop the server and start it again. Now the page shows the new
+rules about half a second after the file is saved.
+
+### Prompt Context
+
+**User prompt (verbatim):** the second one in Step 8.
+
+**Assistant interpretation:** Step 11 of the guide, earlier than there, because it helps with all steps that follow.
+
+**Inferred user intent:** Try rules while looking at the page.
+
+**Commit (code):** "New rules from a script without a restart"
+
+### What I did
+
+- `pkg/script/origin.go`: `origin` remembers from what a script was made: which of the three names there are, the parts, and each file that was asked
+  for, with its stamp. `changed` compares, and `renew` loads everything into a new runtime.
+- The stamp for the page (`Tree` in `watch.go`) contains the version of the rules. So a page that is open asks again for everything that depends on
+  files, now also for the settings, because these say what is wrong with the script.
+- `Problems` in `App.tsx` shows the message below the bar.
+- `by` and the module itself answer for names that they do not have: `by has no "statuss". Did you mean "status"?`.
+
+### Why
+
+- **Why do new settings not count at once?** Collections, the sources of names and the folder of comments are read at the start, and much is made from
+  them. The page says that a new start is needed. All of the old script counts until then. A mixture, new rules with old settings, could name a
+  collection that the server does not have.
+- **Why does a missing file belong to what is remembered?** `import "./lib/x.js"` fails, somebody creates `x.js`, and only this file is new.
+
+### What worked
+
+- 20 goroutines ask for folders and names for 1.2 seconds while an imported file changes again and again, with `-race`. Each answer has its folder.
+
+### What didn't work
+
+- My first version kept the old stamps of files that the failed attempt had not asked for. If one of them had changed as well, the comparison would have
+  found a change every 200 ms and loaded the script again each time. I noticed it while reading. The stamps are taken anew now, and a test looks at
+  the version after two such intervals.
+- The browser test expected "Did you mean" for `by.statuss` and got ".folders() needs a function". The object `by` was the only one without such an
+  answer.
+
+### What was tricky to build
+
+- **The stamp is taken before the file is read.** The other way round, a change between the two would be lost: the stamp would be that of the new
+  file, and the content that of the old one.
+- **Closing the old runtime.** Nobody may still be computing in it. Every question holds the script's lock from beginning to end, so `renew`, which
+  runs under the same lock, is alone.
+
+### What warrants a second pair of eyes
+
+- `renew` runs at the beginning of each question and then takes its time: 8 ms for loading, at most 2 seconds for a script that does not end.
+
+### What should be done in the future
+
+- N/A
+
+### Code review instructions
+
+```text
+GOWORK=off go test -race ./pkg/script -run New
+```
+
+Then change `.marginalia.js` while a page is open.

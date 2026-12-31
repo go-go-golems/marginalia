@@ -178,6 +178,17 @@ select.btn {
   background: var(--panel);
   color: var(--wait);
 }
+.problem {
+  padding: 7px 16px;
+}
+.problem pre {
+  margin: 6px 0 2px;
+  max-height: 30vh;
+  overflow: auto;
+  font-size: 12.5px;
+  color: var(--ink);
+  white-space: pre-wrap;
+}
 .cols {
   flex: 1;
   min-height: 0;
