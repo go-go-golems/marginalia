@@ -76,7 +76,7 @@ async function rest(p: Page, words: string) {
   await p
     .locator('.view.doc .prose a')
     .filter({
-      hasText: new RegExp(`^${words.replace(/[.*+?()[\]]/g, '\\$&')}$`),
+      hasText: new RegExp(`^${words.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}$`),
     })
     .first()
     .hover({ timeout: 2000 });
