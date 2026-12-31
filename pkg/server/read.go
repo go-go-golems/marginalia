@@ -148,6 +148,7 @@ func (s *Server) getThreads(r *http.Request, who asker) (any, error) {
 
 type fileAnswer struct {
 	Path     string            `json:"path"`
+	Full     string            `json:"full,omitempty"` // where it lies, only for who is at this computer
 	At       string            `json:"at"`
 	Stamp    string            `json:"stamp"`
 	Text     string            `json:"text"`
@@ -197,6 +198,9 @@ func (s *Server) getFile(r *http.Request, who asker) (any, error) {
 	}
 	a := fileAnswer{Path: p, At: at, Stamp: s.repo.Stamp(p, at), Text: strings.Join(lines, "\n"),
 		Threads: []located{}, Hunks: s.repo.Hunks(p, base, at), Mentions: []project.Mention{}}
+	if who.local && at == "" {
+		a.Full = s.repo.Full(p, "")
+	}
 	ts, err := s.visible(ctx, who)
 	if err != nil {
 		return nil, err

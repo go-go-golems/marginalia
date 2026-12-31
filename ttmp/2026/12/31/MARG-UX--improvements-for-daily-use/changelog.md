@@ -23,3 +23,7 @@ Entry 9: change the width of the two side columns
 ## 2026-12-31
 
 Built entries 7, 8 and 9: colours, links to any file, width of the columns
+
+## 2026-12-31
+
+Built entry 10: a menu that copies a Markdown file, its relative path or its absolute path; copying works without TLS

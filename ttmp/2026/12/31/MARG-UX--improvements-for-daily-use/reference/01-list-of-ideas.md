@@ -209,3 +209,15 @@ component for all three.
 open a hidden list, although the entry above says so: the code for the key was part of the list, and went away with it. It works now.
 
 Names in the list that are shorter or say more, such as titles, are part of the ticket MARG-JS ("Names in the list of files").
+
+## 10. Copy a Markdown file, or its path
+
+> Add a "copy to clipboard" button for markdown files in marginaly
+
+> and "copy absolute path" and "copy relative path" (maybe a little dropdown?)
+
+**Built.** Above a Markdown file, as a page and as source, stands the button "Copy" with a small menu: the text, the relative path, the absolute path (`web/src/views/Copy.tsx`).
+
+- **The absolute path is only for this computer.** The answer of `/api/file` has it in the field `full` if the question comes from `127.0.0.1`. Somebody else in the network could not use it, and it contains the name of the user's folder. So the menu has two lines there.
+- **A page without TLS has no clipboard.** `navigator.clipboard` exists only for `https` and for this computer, so at `http://f.local:8767` every "Copy" of the page has failed until now with "The browser did not allow copying." `copy` in `overlay.ts` now puts the text into a field, selects it and calls `document.execCommand('copy')`. That call is marked as outdated, but without TLS there is no other. Tested in Chromium with `navigator.clipboard` taken away; other browsers were not tried.
+- The text comes without the line break at the end of its last line.

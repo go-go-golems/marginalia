@@ -187,7 +187,7 @@ func TestWhoMayAsk(t *testing.T) {
 		require.Equal(t, x.code, w.Code, "%+v: %s", x.q, w.Body)
 		require.Contains(t, w.Header().Get("Content-Security-Policy"), "default-src 'self'")
 	}
-	for path, hidden := range map[string]string{"/api/old": "before/old.c", "/api/config": "before",
+	for path, hidden := range map[string]string{"/api/file?path=a.py": `"full":"/`, "/api/old": "before/old.c", "/api/config": "before",
 		"/api/find?q=old_th": "old_thing", "/api/file?path=labs/01-start.md": "before/old.c"} {
 		require.Contains(t, f.do(request{path: path}).Body.String(), hidden)
 		require.NotContains(t, f.do(request{path: path, host: "f.local:8767", from: lan}).Body.String(), hidden, path)

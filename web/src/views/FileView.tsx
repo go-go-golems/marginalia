@@ -16,6 +16,7 @@ import { useServer, useWorld } from '../state/selectors.ts';
 import { useApp, useSend } from '../state/store.ts';
 import { highlight, langOf } from '../text/highlight.ts';
 import { isOld, isText, milestoneName, rawURL, srcURL } from '../text/world.ts';
+import { Copy } from './Copy.tsx';
 import { Failed } from './Failed.tsx';
 import { Frame, type Side, Toggle } from './Frame.tsx';
 import { isPicture, PictureFile } from './PictureFile.tsx';
@@ -360,6 +361,7 @@ function Tools({ f, last }: { f: FileAnswer; last: number }) {
         </>
       )}
       <Toggle name="Wrap" on={wrap} set={on => send(prefs.set({ wrap: on }))} />
+      {ours && <Copy f={f} />}
       {ours && isText(world, f.path) && (
         <button
           type="button"

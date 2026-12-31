@@ -29,6 +29,7 @@ import {
   oneLine,
 } from '../text/markdown.ts';
 import { type Context, Files, rawURL, srcURL } from '../text/world.ts';
+import { Copy } from './Copy.tsx';
 import { Failed } from './Failed.tsx';
 import { Frame } from './Frame.tsx';
 import { MilestoneEnd } from './MilestoneEnd.tsx';
@@ -75,13 +76,16 @@ function FileText(props: {
         .slice(0, -name.length)
         .replace(/^ttmp\/[\d/]+([^/]+?)--[^/]*/, '$1')}
       tools={
-        <button
-          type="button"
-          className="btn"
-          onClick={() => send(open(rawURL(world, path)))}
-        >
-          Source
-        </button>
+        <>
+          <Copy f={props.f} />
+          <button
+            type="button"
+            className="btn"
+            onClick={() => send(open(rawURL(world, path)))}
+          >
+            Source
+          </button>
+        </>
       }
       end={props.f.files && <MilestoneEnd f={props.f} />}
     />

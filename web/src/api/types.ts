@@ -211,6 +211,7 @@ export type Link = [line: number, column: number, name: number, here: number];
 export type Change = [path: string, added: Count, removed: Count];
 export interface FileAnswer {
   path: string;
+  full?: string; // where it lies, only for somebody at this computer
   at: string;
   stamp: string; // changes with the file
   text: string;

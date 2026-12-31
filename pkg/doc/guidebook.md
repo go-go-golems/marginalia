@@ -61,6 +61,8 @@ The page has four kinds of things:
 - **Tickets** are found by themselves: each `ttmp/<date>/<folder>/index.md` of docmgr with a `Ticket:` in its front matter. They have the pages
   `/tickets` and `/diary`, and need no collection. `/diary` shows the steps of the tickets' diaries. A diary elsewhere is a collection like any other.
 - **Source** is every file that git knows or does not ignore. Names in it have cards and links.
+  Above a Markdown file, **Copy** puts its text or its path on the clipboard. The absolute path is there only for somebody at the computer
+  where the server runs.
 - **Commits**, comments and notes.
 
 ### 2. Say what a reader should begin with

@@ -1,5 +1,5 @@
 // The way of a reader: a lab, its source, a name, the list of files, folding.
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { SHOWN, SOURCE, useWindow } from './window.ts';
@@ -100,6 +100,51 @@ test('a text for two facets', async () => {
   expect(await x86.locator('.blk').count()).toBe(2);
   await x86.locator('summary').click();
   expect(await x86.locator('.blk').first().isVisible()).toBe(false);
+});
+
+test('the text and the paths of a Markdown file go to the clipboard', async () => {
+  const file = 'labs/01-initial-boot.md',
+    // without the end of the last line
+    text = readFileSync(join(w.repo, file), 'utf8').trimEnd(),
+    p = await w.open('/lab/01-initial-boot', {
+      permissions: ['clipboard-read', 'clipboard-write'],
+    }),
+    pick = async (view: string, item: string) => {
+      await p.locator(view).getByRole('button', { name: 'Copy' }).click();
+      await p.locator('.menu').getByText(item).click();
+      await p.getByText('Copied.').last().waitFor();
+      return p.evaluate(() => navigator.clipboard.readText());
+    };
+  expect(await pick('.view.doc', 'Copy the text')).toBe(text);
+  expect(await pick('.view.doc', 'Copy relative path')).toBe(file);
+  expect(await pick('.view.doc', 'Copy absolute path')).toBe(
+    join(w.repo, file),
+  );
+  await p.locator('.view.doc').getByRole('button', { name: 'Source' }).click();
+  await p.locator(SOURCE + ' h1', { hasText: '01-initial' }).waitFor();
+  expect(await pick(SOURCE, 'Copy relative path')).toBe(file);
+  // a file of source has no such button
+  await p.locator('.prose a[href*="image.c"]').first().click();
+  await p.locator(SOURCE + ' h1', { hasText: 'image.c' }).waitFor();
+  expect(
+    await p.locator(SOURCE).getByRole('button', { name: 'Copy' }).count(),
+  ).toBe(0);
+});
+
+test('copying works without TLS, where a page has no clipboard', async () => {
+  const p = await w.open('/');
+  await p.addInitScript(() =>
+    Object.defineProperty(navigator, 'clipboard', { value: undefined }),
+  );
+  await p.goto(w.url('/lab/01-initial-boot'));
+  await p.locator('.view.doc').getByRole('button', { name: 'Copy' }).click();
+  await w.picture(p, 'copy-menu');
+  await p.locator('.menu').getByText('Copy relative path').click();
+  await p.getByText('Copied.').waitFor();
+  const field = p.locator('#files input').first();
+  await field.focus();
+  await p.keyboard.press('Control+v');
+  expect(await field.inputValue()).toBe('labs/01-initial-boot.md');
 });
 
 test('sections fold up to the next heading of their level', async () => {
