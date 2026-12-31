@@ -85,6 +85,7 @@ type thread struct {
 	comments.Thread
 	Messages []message              `json:"messages"`
 	Meaning  map[string]names.Brief `json:"meaning"`
+	Own      map[string]script.Link `json:"own"`    // where words lead, as the script says
 	Cutout   bool                   `json:"cutout"` // one can see what the area was like
 }
 
@@ -125,12 +126,24 @@ func (s *Server) visible(ctx context.Context, who asker) ([]thread, error) {
 	return out, err
 }
 
-func meant(t *thread, x *names.Index) {
+// own says where the words of a text lead for which the script has a rule.
+func (s *Server) own(ctx context.Context, file, text string) script.Links {
+	if s.script == nil {
+		return script.Links{To: map[string]script.Link{}, Problems: []string{}}
+	}
+	return s.script.Links(ctx, file, text)
+}
+
+func (s *Server) meant(ctx context.Context, t *thread, x *names.Index) {
 	text := []string{}
 	for _, m := range t.Messages {
 		text = append(text, m.Text)
 	}
-	t.Meaning = x.Meaning(strings.Join(text, "\n"))
+	all, file := strings.Join(text, "\n"), ""
+	if t.Path != nil {
+		file = *t.Path
+	}
+	t.Meaning, t.Own = x.Meaning(all), s.own(ctx, file, all).To
 }
 
 func (s *Server) getThreads(r *http.Request, who asker) (any, error) {
@@ -140,7 +153,7 @@ func (s *Server) getThreads(r *http.Request, who asker) (any, error) {
 	}
 	x := s.names.Of("")
 	for i := range ts {
-		meant(&ts[i], x)
+		s.meant(r.Context(), &ts[i], x)
 	}
 	slices.Reverse(ts)
 	return ts, nil
@@ -164,9 +177,12 @@ type documentAnswer struct {
 	Tag     string                 `json:"tag"`
 	Blocks  []htmltext.Block       `json:"blocks,omitempty"` // of an HTML text
 	Meaning map[string]names.Brief `json:"meaning"`
-	Old     map[string]names.Brief `json:"old"`
-	Files   *[]project.Change      `json:"files,omitempty"` // of a text that can have a milestone
-	Beside  *[]project.Change      `json:"beside,omitempty"`
+	// where words lead, as the script says, and what is wrong with its rules
+	Own      map[string]script.Link `json:"own"`
+	Mistakes []string               `json:"mistakes"`
+	Old      map[string]names.Brief `json:"old"`
+	Files    *[]project.Change      `json:"files,omitempty"` // of a text that can have a milestone
+	Beside   *[]project.Change      `json:"beside,omitempty"`
 }
 
 type sourceAnswer struct {
@@ -217,7 +233,7 @@ func (s *Server) getFile(r *http.Request, who asker) (any, error) {
 		if t.Path == nil || *t.Path != p {
 			continue
 		}
-		meant(&t, now)
+		s.meant(ctx, &t, now)
 		a.Threads = append(a.Threads, locate(t, lines, hash))
 	}
 	if !s.old(p) {
@@ -230,6 +246,8 @@ func (s *Server) getFile(r *http.Request, who asker) (any, error) {
 			d.Blocks = s.project.Blocks(p, a.Text)
 		}
 		d.Meaning = s.names.Of(d.Tag).Meaning(a.Text)
+		own := s.own(ctx, p, a.Text)
+		d.Own, d.Mistakes = own.To, own.Problems
 		d.Old = map[string]names.Brief{}
 		if who.local {
 			d.Old = s.names.OldMeaning(a.Text, d.Meaning)
@@ -325,10 +343,12 @@ func (s *Server) getPage(r *http.Request, _ asker) (any, error) {
 	if p == nil {
 		return nil, Wrong{http.StatusNotFound, "There is no such page."}
 	}
+	words := p.Words()
 	return struct {
 		*script.Page
 		Meaning map[string]names.Brief `json:"meaning"`
-	}{p, s.names.Of("").Meaning(p.Words())}, nil
+		Own     map[string]script.Link `json:"own"`
+	}{p, s.names.Of("").Meaning(words), s.own(r.Context(), "", words).To}, nil
 }
 
 // ---- the state of everything

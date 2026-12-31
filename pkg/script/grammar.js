@@ -236,6 +236,7 @@ const KINDS = {
       (n, how) => configure('check', (n.check ??= {}), how, n),
     ]),
     page: several('page', 'pages', 'a page of your own, in the bar'),
+    link: several('link', 'links', 'words in a text that lead somewhere'),
     sidebar: once('sidebar', [
       'how files are named in the list at the left',
       (n, how) => configure('sidebar', (n.sidebar ??= {}), how, n),
@@ -314,6 +315,30 @@ const KINDS = {
     ...BLOCKS,
   },
   section: BLOCKS,
+  link: {
+    match: [
+      'which words: a pattern such as /RFC \\d+/, or exactly this text',
+      (n, x) => {
+        if (typeof x === 'string' && x) n.match = { text: x };
+        else if (x instanceof RegExp)
+          n.match = { source: x.source, flags: x.flags };
+        else fail('.match() needs a pattern, such as /RFC \\d+/, or a text');
+      },
+    ],
+    to: [
+      'where they lead: an address or an entry; nothing makes no link',
+      (n, x) => (n.to = told(x, 'to')),
+    ],
+    hint: [
+      'what appears when the pointer rests on them',
+      (n, x) => (n.hint = told(x, 'hint')),
+    ],
+    must: [
+      'marginalia check reports words that lead nowhere',
+      n => (n.must = true),
+    ],
+    within: many('within', 'only in these files'),
+  },
   param: {
     range: [
       'a number from … to …, in steps of …',
@@ -563,7 +588,7 @@ const host = {
 // The settings, with the names of the YAML file, and beside them what only a script can
 // say. Each part has the line where it stands, for the messages.
 function described(site) {
-  const { tickets, pages, sidebar, ...settings } = site,
+  const { tickets, pages, links, sidebar, ...settings } = site,
     lists = [{ of: 'tickets', ...tickets?.list }],
     wrong = [];
   for (const c of settings.collections ?? []) {
@@ -592,6 +617,10 @@ function described(site) {
       );
     at.set(p.address, p);
   }
+  for (const l of links ?? [])
+    for (const word of ['match', 'to'])
+      if (!l[word])
+        wrong.push(`link "${l.name}" has no ${word}(…)\n  at ${l.at}`);
   if (wrong.length) fail(wrong.join('\n'), '');
   settings.collections = settings.collections?.map(({ list, ...c }) => c);
   const withLines = (all = []) => all.map(x => ({ ...x, at: x.at }));
@@ -599,6 +628,7 @@ function described(site) {
     collections: names,
     lists: lists.filter(l => l.folders || l.order || l.where),
     pages: withLines(pages),
+    links: withLines(links),
     sidebar: withLines(sidebar?.rules),
   };
   return JSON.stringify({ settings, ...host.site });

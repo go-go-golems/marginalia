@@ -175,6 +175,22 @@
     { "in": "README.md", "written": "mailto:a@example.com", "leads": "" },
     { "in": "README.md", "written": "javascript:x", "leads": "" }
   ],
+  "spelled": [
+    {
+      "in": "GOJA-06|GOJA-068|PR #106|§ 5|C++",
+      "written": "XGOJA-068, GOJA-0681, GOJA-068x and GOJA-06.",
+      "leads": "GOJA-06",
+      "why": "a part of a longer word does not count"
+    },
+    {
+      "in": "GOJA-06|GOJA-068|PR #106|§ 5|C++",
+      "written": "GOJA-068: PR #106 (§ 5) in C++ and PR #1060",
+      "leads": "GOJA-068|PR #106|§ 5|C++",
+      "why": "the longest one, and signs of all kinds"
+    },
+    { "in": "Größe", "written": "Größen, Größe", "leads": "Größe" },
+    { "in": "", "written": "nothing", "leads": "" }
+  ],
   "slug": [
     { "written": "Physical memory", "leads": "physical-memory" },
     { "written": "5.1 Why `CR3`?", "leads": "51-why-cr3" },

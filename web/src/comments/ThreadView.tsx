@@ -178,6 +178,7 @@ function MessageView({ t, m }: { t: Thread; m: Message }) {
           world,
           path: t.path ?? '',
           meaning: t.meaning,
+          own: t.own,
         })}
       />
     </div>

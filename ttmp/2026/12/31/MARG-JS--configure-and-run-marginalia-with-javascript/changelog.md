@@ -48,3 +48,11 @@ Pages that a script describes, with queries, blocks and parameters (step 6, and 
 ### Related Files
 
 - pkg/script/pages.go — computes a page
+
+## 2026-12-31
+
+Words that become links by a rule of the script (step 5)
+
+### Related Files
+
+- pkg/script/words.go — searches and asks the rules

@@ -4,7 +4,7 @@ import { highlight } from './highlight.ts';
 import { blockHTML, blocks, oneLine, rich } from './markdown.ts';
 import references from './references.json';
 import { slug } from './html.ts';
-import { FILE, pick } from './links.ts';
+import { FILE, pick, spelled } from './links.ts';
 import { target } from './target.ts';
 import { type Context, makeWorld, srcURL } from './world.ts';
 
@@ -131,6 +131,15 @@ describe('where references lead, as pkg/links says it too', () => {
   });
   it('makes places of headings', () => {
     for (const x of all.slug) expect(slug(x.written)).toBe(x.leads);
+    for (const x of all.spelled) {
+      const own = Object.fromEntries(
+        x.in.split('|').flatMap(w => (w ? [[w, { to: '/x' }]] : [])),
+      );
+      expect(
+        [...x.written.matchAll(spelled(own))].join('|'),
+        JSON.stringify(x),
+      ).toBe(x.leads);
+    }
   });
 });
 

@@ -21,7 +21,7 @@ module.exports = site(JSON.stringify(words()));`})
 	require.NoError(t, err)
 	var kinds map[string]map[string]string
 	require.NoError(t, json.Unmarshal([]byte(c.Title), &kinds))
-	require.Len(t, kinds, 13)
+	require.Len(t, kinds, 14)
 	for kind, words := range kinds {
 		for w, about := range words {
 			require.Regexp(t, `\.?\b`+w+`\(`, page, kind)
@@ -44,7 +44,7 @@ module.exports = site(JSON.stringify(words()));`})
 		_, _, err := load(t, files{Name: m[1]})
 		require.NoError(t, err, m[1])
 	}
-	require.Equal(t, 7, single)
+	require.Equal(t, 8, single)
 	require.Len(t, folder, 3)
 	_, _, err = load(t, folder)
 	require.NoError(t, err)

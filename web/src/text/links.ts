@@ -1,5 +1,5 @@
 // Which files, lines and names a text mentions, and links to them.
-import type { Brief, Meaning } from '../api/types.ts';
+import type { Brief, Meaning, OwnLinks } from '../api/types.ts';
 import { esc } from './html.ts';
 import {
   type Context,
@@ -47,12 +47,33 @@ const has = (o: Meaning | undefined, w: string) =>
 export const meant = (w: string, ctx: Context, old = false) =>
   has(ctx.meaning, w) || (old && has(ctx.old, w)) || null;
 
+// The server has found these words in the text, with patterns that only it knows. The
+// longest one comes first, and GOJA-06 does not stand in GOJA-068. "Spelled" in
+// pkg/links is the same.
+const IN = '[\\p{L}\\p{Nd}_]',
+  inWord = new RegExp(IN, 'u'),
+  patterns = new WeakMap<OwnLinks, RegExp>();
+export function spelled(own: OwnLinks): RegExp {
+  let p = patterns.get(own);
+  if (!p) {
+    const one = (w: string) =>
+        (inWord.test([...w][0]!) ? `(?<!${IN})` : '') +
+        w.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&') +
+        (inWord.test([...w].at(-1)!) ? `(?!${IN})` : ''),
+      all = Object.keys(own).sort((a, b) => b.length - a.length);
+    p = new RegExp(all.length ? all.map(one).join('|') : '(?!)', 'gu');
+    patterns.set(own, p);
+  }
+  return p;
+}
+
 export interface Ref {
   from: number;
   to: number;
   url: string;
   name?: Brief;
   manual?: string; // an entry of the glossary instead
+  hint?: string;
 }
 // The places in a text that can be links. "code" is for text between
 // `backquotes`, where a name needs no () behind it.
@@ -108,6 +129,12 @@ export function refs(
         if (instruction(w, m[0]))
           add(m.index, m.index + m[0].length, '', { manual: m[0] });
   }
+  // what the script says counts before what else begins there
+  const own = [...(ctx.own ? text.matchAll(spelled(ctx.own)) : [])].map(m => {
+    const { to: url, hint } = ctx.own![m[0]]!;
+    return { from: m.index, to: m.index + m[0].length, url, hint };
+  });
+  out.unshift(...own);
   out.sort((x, y) => x.from - y.from);
   return out.filter((x, i) => !i || x.from >= out[i - 1]!.to);
 }
@@ -116,14 +143,17 @@ export function refs(
 export const toManual = (ctx: Context, k: string) =>
   `<a class="reg" data-reg="${esc(k)}" href="${esc(entry(ctx.world, k)!.url)}"` +
   ' target="_blank" rel="noopener noreferrer">';
+const hinted = (r: Ref) => (r.hint ? ` title="${esc(r.hint)}"` : '');
 export const open = (r: Ref, ctx: Context, cls = '') =>
   r.manual
     ? toManual(ctx, r.manual)
-    : `<a data-in${cls} href="${esc(r.url)}"${
-        r.name
-          ? ` data-id="${esc(r.name.id)}" data-at="${esc(ctx.at || '')}"`
-          : ''
-      }>`;
+    : !r.url.startsWith('/')
+      ? `<a href="${esc(r.url)}"${hinted(r)} target="_blank" rel="noopener noreferrer">`
+      : `<a data-in${cls} href="${esc(r.url)}"${hinted(r)}${
+          r.name
+            ? ` data-id="${esc(r.name.id)}" data-at="${esc(ctx.at || '')}"`
+            : ''
+        }>`;
 export function linked(
   text: string,
   ctx: Context,

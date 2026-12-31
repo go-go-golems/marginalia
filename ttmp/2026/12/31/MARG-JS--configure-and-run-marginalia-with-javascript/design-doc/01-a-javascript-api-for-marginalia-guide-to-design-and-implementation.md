@@ -1985,6 +1985,11 @@ use the blocks of step 6. The first half of step 7 needs no script, and could co
 - **Parameters were built together with the pages** (step 6), because both share the request and the queries. The
   request is `GET /api/page?address=/recent&set=many%3D5`: what is set comes in one field, so that a parameter
   can be called "address".
+- **Own links are sent as `own`,** beside `meaning`, because `links` is taken: with a source file, it has the
+  places of its names. A mistake in a rule comes in `mistakes`, and stands above the text.
+- **`repo.ticket` and `repo.text` take a function, too.** In go-go-goja only 37 of 150 tickets have a plain number
+  as their name, and texts say `GOJA-036` for `GOJA-036-MOVE-JS-BOBATEA`. With the exact name, links stand in
+  220 texts, and with the beginning of the name in 500.
 - **A block says what it is** in a field `kind`. There are two more than in the design: `facts`, a name and a
   value in each line, and `mistake`, which stands in the place of a block whose rule failed. A parameter has the
   word `start`.

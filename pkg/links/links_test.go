@@ -20,7 +20,7 @@ func TestReferences(t *testing.T) {
 			Name  string
 			Files []string
 		}
-		Pick, Words, Target, Slug []one
+		Pick, Words, Target, Slug, Spelled []one
 	}
 	b, err := os.ReadFile("../../web/src/text/references.json")
 	require.NoError(t, err)
@@ -53,6 +53,10 @@ func TestReferences(t *testing.T) {
 			p = ""
 		}
 		require.Equal(t, x.Leads, p, "%+v", x)
+	}
+	require.NotEmpty(t, all.Spelled)
+	for _, x := range all.Spelled {
+		require.Equal(t, x.Leads, strings.Join(Spelled(x.Written, strings.Split(x.In, "|")), "|"), "%+v", x)
 	}
 	for _, x := range all.Slug {
 		require.Equal(t, x.Leads, Slug(x.Written))

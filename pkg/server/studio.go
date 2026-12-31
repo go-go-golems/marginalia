@@ -182,7 +182,7 @@ func (s *Server) getStudioWork(r *http.Request, who asker) (any, error) {
 	x, on := s.names.Of(""), []thread{}
 	for _, t := range ts {
 		if t.URL != nil && studio.WorkOf(*t.URL) == w.ID {
-			meant(&t, x)
+			s.meant(r.Context(), &t, x)
 			on = append(on, t)
 		}
 	}
@@ -224,11 +224,11 @@ func (s *Server) getStudioPaper(r *http.Request, who asker) (any, error) {
 		return nil, err
 	}
 	address, lines, x := studio.Address("paper", w.ID, p.ID), repo.Split(p.Body), s.names.Of("")
-	d := documentAnswer{Meaning: x.Meaning(p.Body), Old: map[string]names.Brief{}, fileAnswer: fileAnswer{
+	d := documentAnswer{Meaning: x.Meaning(p.Body), Own: s.own(ctx, "", p.Body).To, Old: map[string]names.Brief{}, fileAnswer: fileAnswer{
 		Text: strings.Join(lines, "\n"), Threads: []located{}, Hunks: []repo.Hunk{}, Mentions: []project.Mention{}}}
 	for _, t := range ts {
 		if t.URL != nil && *t.URL == address {
-			meant(&t, x)
+			s.meant(ctx, &t, x)
 			d.Threads = append(d.Threads, locate(t, lines, ""))
 		}
 	}

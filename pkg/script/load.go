@@ -43,7 +43,8 @@ type description struct {
 		Of   string `json:"of"` // tickets or collection
 		Name string `json:"name"`
 	} `json:"lists"`
-	Pages   []pageRule `json:"pages"`
+	Pages   []pageRule  `json:"pages"`
+	Links   []*linkRule `json:"links"`
 	Sidebar []struct {
 		Files string `json:"files"`
 		At    string `json:"at"` // the line where it stands
@@ -61,6 +62,11 @@ func (d *description) check(c *config.Config) error {
 	for _, p := range d.Pages {
 		if why := c.Taken(p.Address); why != "" {
 			return errors.Errorf("page %q cannot have the address %q: %s\n  at %s", p.Name, p.Address, why, p.At)
+		}
+	}
+	for _, l := range d.Links {
+		if err := l.prepare(); err != nil {
+			return errors.Errorf("link %q: %s\n  at %s", l.Name, err, l.At)
 		}
 	}
 	for _, r := range d.Sidebar {

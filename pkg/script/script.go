@@ -60,6 +60,8 @@ type Script struct {
 type made struct {
 	folders map[string]Folders
 	labels  *Labels
+	links   map[asked]answered
+	noLinks error // why there are none
 }
 
 // Load reads the settings of the repository at root from its script, or from

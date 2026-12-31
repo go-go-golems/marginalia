@@ -22,7 +22,7 @@ import (
 )
 
 type Finding struct {
-	Kind    string // file, line, heading or name
+	Kind    string // file, line, heading, name or link
 	Path    string
 	Line    int
 	Written string
@@ -33,12 +33,16 @@ type Finding struct {
 type Options struct {
 	Paths   []string // files, folders or patterns; none for all collections
 	Tickets bool
+	// Own gives the words of a text that should lead somewhere by a rule of the script, and
+	// do not, each with the problem. It can be nil.
+	Own func(file, text string) map[string]string
 }
 
 type checker struct {
 	config  *config.Config
 	repo    *repo.Repo
 	project *project.Project
+	own     func(file, text string) map[string]string
 	old     *links.Files
 	worlds  map[string]links.World     // for each tag
 	places  map[string]map[string]bool // of each text
@@ -53,7 +57,7 @@ func Run(c *config.Config, r *repo.Repo, p *project.Project, o Options) ([]Findi
 	if err != nil {
 		return nil, 0, err
 	}
-	k := &checker{c, r, p, links.NewFiles(r.OldFiles()), map[string]links.World{}, map[string]map[string]bool{},
+	k := &checker{c, r, p, o.Own, links.NewFiles(r.OldFiles()), map[string]links.World{}, map[string]map[string]bool{},
 		map[string][]Finding{}, links.NewFiles(r.Deleted()), nil}
 	for _, f := range texts {
 		k.text(f)
@@ -128,8 +132,18 @@ func (k *checker) text(f string) {
 	if at != "" {
 		when = " at " + at
 	}
-	all, _ := read(f, k.repo.Read(f, ""))
+	source := k.repo.Read(f, "")
+	all, _ := read(f, source)
+	nowhere := map[string]string{}
+	if k.own != nil {
+		nowhere = k.own(f, source)
+	}
 	for _, s := range all {
+		if !s.url {
+			for _, w := range links.Spelled(s.text, slices.Collect(maps.Keys(nowhere))) {
+				add(s, "link", w, "%s", nowhere[w])
+			}
+		}
 		if s.url {
 			k.address(f, at, when, s, add)
 			continue

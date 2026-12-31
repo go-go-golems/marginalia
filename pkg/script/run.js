@@ -33,6 +33,18 @@ const TICKET = guard('a ticket'),
   PARAMS = guard('c.params');
 
 let world = { tickets: [], texts: {} };
+// for rules that look for one entry, by its name or with a function
+const which = (x, field) => (typeof x === 'function' ? x : y => y[field] === x);
+const REPO = new Proxy(
+  {
+    // two tickets can have one name: then it is the newest
+    ticket: id =>
+      sorted(world.tickets.filter(which(id, 'id')), 'newest')[0] ?? null,
+    text: path =>
+      Object.values(world.texts).flat().find(which(path, 'path')) ?? null,
+  },
+  guard('repo'),
+);
 const ticketAt = new Map(); // the path of its index.md -> the ticket
 // something that lies in the folder of a ticket, which comes as a path
 const inTicket = (x, how) => {
@@ -253,6 +265,29 @@ const answers = {
     for (const w of l.where ?? []) some = some.filter(x => f(w)(x));
     if (l.order) some = sorted(some, l.order);
     return split(some, l.folders ?? [], address, []);
+  },
+
+  // Each of all is a spelling that Go has found: n is the number of its rule, m what the
+  // pattern has matched.
+  links(all) {
+    return all.map(({ n, m, groups }) => {
+      const l = host.site.links[n],
+        match = m.map(x => x ?? undefined);
+      match.groups = groups;
+      try {
+        const entry = f(l.to)(match, REPO),
+          to = url(entry);
+        if (!to) return {};
+        if (!/^(\/|https?:\/\/)/.test(to))
+          throw new host.Misuse(
+            `"${to}" is no address: it has to begin with /, http:// or https://`,
+            '',
+          );
+        return { to, hint: l.hint && plain(f(l.hint)(match, entry)) };
+      } catch (e) {
+        return { problem: `link "${l.name}": ${mistake(e)}` };
+      }
+    });
   },
 
   // set: what stands behind the ? in its address

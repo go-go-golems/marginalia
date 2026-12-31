@@ -129,9 +129,10 @@ export function Text({
         at: f.tag,
         files: files && new Files(files),
         meaning: f.meaning,
+        own: f.own,
         old: f.old,
       }),
-      [world, f.path, f.tag, files, f.meaning, f.old],
+      [world, f.path, f.tag, files, f.meaning, f.own, f.old],
     ),
     lines = useMemo(() => f.text.split('\n'), [f.text]),
     all = useMemo(
@@ -217,6 +218,12 @@ export function Text({
           );
         }}
       >
+        {f.mistakes?.map(x => (
+          <div key={x} className="mistake">
+            <p>There is a mistake in the script:</p>
+            <pre>{x}</pre>
+          </div>
+        ))}
         {above ?? <Origin text={f.text} />}
         {all.map(piece =>
           piece.only && facet && piece.only !== facet ? null : (

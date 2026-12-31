@@ -164,6 +164,7 @@ export interface OwnPage {
   params: Param[];
   blocks: PageBlock[];
   meaning: Meaning;
+  own: OwnLinks;
 }
 // how a script calls a file in the list at the left
 export interface FileLabel {
@@ -198,6 +199,8 @@ export interface Brief {
   line: number;
 }
 export type Meaning = Record<string, Brief>;
+// where words of a text lead, as the script of the repository says
+export type OwnLinks = Record<string, { to: string; hint?: string }>;
 export type Mention = [path: string, title: string, lines: number[]];
 export interface Detail extends Brief {
   how: string;
@@ -239,6 +242,7 @@ export interface Thread extends Whereabouts {
   ts: number;
   messages: Message[];
   meaning: Meaning;
+  own: OwnLinks;
   // in a file: where its lines are now, and whether they or the picture are the same
   at?: number | null;
   to?: number | null;
@@ -268,6 +272,8 @@ export interface FileAnswer {
   tag?: string;
   blocks?: Block[]; // of an HTML text; Markdown is read here
   meaning?: Meaning;
+  own?: OwnLinks;
+  mistakes?: string[]; // in the rules for them
   old?: Meaning;
   files?: Change[]; // only a text that can have a milestone
   beside?: Change[];

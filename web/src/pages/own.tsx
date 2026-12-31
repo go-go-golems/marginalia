@@ -111,8 +111,8 @@ export function OwnPage({
 }) {
   const world = useWorld(),
     ctx = useMemo<Context>(
-      () => ({ world, meaning: p.meaning }),
-      [world, p.meaning],
+      () => ({ world, meaning: p.meaning, own: p.own }),
+      [world, p.meaning, p.own],
     ),
     { value, move } = useParams(page, p, answered);
   return (

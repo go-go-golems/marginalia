@@ -721,3 +721,78 @@ marginalia help javascript      # "Pages of your own", "What a reader can set"
 ```
 
 Then write example 8 of the guide into `.marginalia.js` of a copy of a repository, move the slider, and copy the address into another window.
+
+## Step 12: Words that become links
+
+A rule of the script can make links from words such as `GOJA-068` or `RFC 9110`, in texts, comments and own pages, and `marginalia check` reports words
+that should lead somewhere and do not. The server searches with Go's patterns and sends the spellings that it found. The browser looks for exactly these.
+
+### Prompt Context
+
+**User prompt (verbatim):** the second one in Step 8.
+
+**Assistant interpretation:** Step 5 of the guide.
+
+**Inferred user intent:** Names of tickets and standards in texts are links, without anybody writing Markdown for them.
+
+**Commit (code):** "Words that become links by a rule of the script"
+
+### What I did
+
+- `words.go`: `prepare` makes a pattern of Go from that of JavaScript, `questions` finds the spellings that nobody has asked for yet, and `Links` asks
+  the rules for them. Answers are kept until a file changes.
+- `pkg/links`: `Whole` and `Spelled`. The page has the same in `spelled` in `text/links.ts`, and both are tested with the new part `spelled` of
+  `references.json`.
+- `pkg/check`: findings of the kind `link`. The checker does not know the script. It gets a function.
+- `marginalia config` counts the texts of each link.
+
+### Why
+
+- **Why does the script not get the text?** Then each rule would search in JavaScript, whose patterns can take very long, and for each text. Now a rule is
+  asked once for a spelling, however many texts have it.
+- **Why does the message say what to write instead?** Go calls `(?<=PR )` an "invalid named capture". An author would look for a name.
+
+### What worked
+
+On a copy of go-go-goja, with about 1,050 texts:
+
+| Link | Texts | Different words |
+|---|---|---|
+| ticket, by its exact name | 220 | 35 |
+| ticket, or the beginning of its name | 500 | 81 |
+| standard (`RFC …`) | 27 | 81 |
+| pull request (`PR #…`) | 29 | 13 |
+
+`marginalia config` reads all texts for this table and takes 1.4 seconds.
+
+### What didn't work
+
+- The example of the guide, `repo.ticket(m[0])`, left most names of tickets without a link. `marginalia check --tickets` listed `GOJA-036` 86 times, and
+  the ticket is called `GOJA-036-MOVE-JS-BOBATEA`. The examples of the guide were tried with a name that is a plain number. `repo.ticket` takes
+  a function now.
+- Two of my tests expected the wrong words: goja says "Cannot read property 'here' of undefined" without "TypeError" when a rule is caught in our own
+  code, and the lines of the checker's tests begin with the kind.
+
+### What I learned
+
+- The field name `links` was taken in the answer for a file. I noticed it in the type of the page, `FileAnswer`, before it could overwrite anything.
+
+### What was tricky to build
+
+- **Borders of words.** `/G-\d/` finds `G-1` in `XG-1`. If the server accepts that, the page would make a link of another `G-1` in the same text, for
+  which nobody asked. So both sides use one rule, and letters such as "ß" count, too.
+
+### What warrants a second pair of eyes
+
+- `prepare` in `words.go`: which patterns of JavaScript does Go read differently, without a message? I know of `\s`, which is narrower in Go.
+
+### What should be done in the future
+
+- Messages of commits and the pages of tickets have no own links yet.
+
+### Code review instructions
+
+```text
+GOWORK=off go test ./pkg/script ./pkg/links ./pkg/check -run "Link|Refer"
+marginalia help javascript      # "Words that become links"
+```

@@ -15,7 +15,7 @@ The steps of the guide. Steps 1 to 4 were built first. The others follow in the 
 - [x] Step 2: A script instead of YAML, as one file or as a folder: `pkg/script`, both limits, `config.Finish`
 - [x] Step 3: Folders in the data and in `marginalia config`
 - [x] Step 4: Folders on the page, with addresses
-- [ ] Step 5: Own links, also in `marginalia check`
+- [x] Step 5: Own links, also in `marginalia check`
 - [x] Step 6: Index pages: queries, blocks, `GET /api/page`
 - [ ] Step 7: Cards: own contents for every kind of link, then `card`
 - [x] Step 8, second half: names in the list of files

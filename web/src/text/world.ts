@@ -8,6 +8,7 @@ import type {
   Folder,
   Folders,
   Meaning,
+  OwnLinks,
   Text,
   TextList,
 } from '../api/types.ts';
@@ -174,5 +175,6 @@ export interface Context {
   at?: string; // the milestone whose source it talks about
   files?: Files; // the files of that milestone
   meaning?: Meaning; // names of our source
+  own?: OwnLinks; // words for which the script has a rule
   old?: Meaning; // names that only the earlier project has
 }

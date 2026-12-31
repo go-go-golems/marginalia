@@ -43,6 +43,7 @@ func (s *Script) Report(ctx context.Context) []Finding {
 			out = append(out, Finding{"page " + h.Title, h.Address, n, strings.Join(append([]string{fmt.Sprintf("%d lines", n)}, wrong...), "\n")})
 		}
 	}
+	out = append(out, s.linked(ctx)...)
 	if rules := s.described().Sidebar; len(rules) > 0 {
 		patterns := []string{}
 		for _, r := range rules {
@@ -62,6 +63,49 @@ func (s *Script) described() description {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.rules.description
+}
+
+// linked counts in how many texts each link stands.
+func (s *Script) linked(ctx context.Context) []Finding {
+	rules := s.described().Links
+	texts, words, wrong := make([]int, len(rules)), make([]map[string]bool, len(rules)), []string{}
+	for _, f := range s.repo.Files("") {
+		if _, ok := s.project.Document(f); !ok || len(rules) == 0 {
+			continue
+		}
+		own := s.Links(ctx, f, s.repo.Read(f, ""))
+		for _, x := range own.Problems {
+			if !slices.Contains(wrong, x) {
+				wrong = append(wrong, x)
+			}
+		}
+		for i, l := range rules {
+			n := 0
+			for w, to := range own.To {
+				if to.rule != l.Name {
+					continue
+				}
+				if words[i] == nil {
+					words[i] = map[string]bool{}
+				}
+				words[i][w], n = true, n+1
+			}
+			if n > 0 {
+				texts[i]++
+			}
+		}
+	}
+	out := []Finding{}
+	for i, l := range rules {
+		note := []string{fmt.Sprintf("%d different words lead somewhere", len(words[i]))}
+		for _, x := range wrong {
+			if strings.HasPrefix(x, "links: ") || strings.HasPrefix(x, fmt.Sprintf("link %q: ", l.Name)) {
+				note = append(note, x)
+			}
+		}
+		out = append(out, Finding{"link " + l.Name, l.written(), texts[i], strings.Join(note, "\n")})
+	}
+	return out
 }
 
 // count gives the number of lines in blocks, and the mistakes in them.

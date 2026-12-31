@@ -244,6 +244,47 @@ module.exports = site("go-go-goja")
 What is set stands in the address, `/recent?many=20&status=active`, so that a link leads to exactly this list. A value there that the
 parameter does not allow counts as not set.
 
+## Words that become links
+
+In a text, names of files and of the source are links already. A rule in the script can add other words, such as the names of tickets:
+
+```js
+const { site } = require("marginalia");
+
+module.exports = site("go-go-goja")
+  .link("ticket", l => l
+    .match(/\bX?GOJA-\d+\b/)
+    .to((m, repo) => repo.ticket(m[0]))
+    .hint((m, t) => `${t.title} (${t.status})`)
+    .must())
+  .link("standard", l => l
+    .match(/\bRFC ?(\d{3,5})\b/)
+    .to(m => "https://www.rfc-editor.org/rfc/rfc" + m[1]))
+  .link("plan", l => l
+    .match("the plan")
+    .within("docs/**")
+    .to("/doc/docs/plan.md"));
+```
+
+| In a link | What it does |
+|---|---|
+| `match(/…/)`, `match("…")` | which words: a pattern, or exactly this text |
+| `to((m, repo) => …)` | where they lead: an address, or an entry. If it gives nothing, this rule makes no link |
+| `hint((m, x) => …)` | what appears when the pointer rests on the words; `x` is what `to` has given |
+| `must()` | `marginalia check` reports words that this rule finds and that lead nowhere |
+| `within("docs/**")` | only in these files |
+
+`m` has what the pattern has matched, as in JavaScript: `m[0]` is all of it, `m[1]` the first part in parentheses, and `m.groups` has the parts
+with a name. `repo.ticket("GOJA-068")` gives the ticket with this name, the newest if there are several, and `repo.text("docs/plan.md")` the text
+with this path. Both take a function, too, and give `null` if there is none. If texts say `GOJA-036` and the ticket is called
+`GOJA-036-MOVE-JS`, then `repo.ticket(t => t.id.startsWith(m[0] + "-"))` finds it.
+
+- The rules count in Markdown and HTML texts, in comments, and on your own pages. They do not change the words of a text.
+- Each different spelling is asked for once after a change, and the first rule that gives something for it wins. Such a link counts before the name
+  of a file or of the source at the same place.
+- The search itself runs in Go. So a pattern cannot look at what stands around it, with `(?<=…)` or `(?=…)`, and cannot repeat a part of
+  itself with `\1`. Let it match all that matters: `/PR #(\d+)/` and not `/#(\d+)/`, which would also find an issue.
+
 ## Names in the list of files
 
 The list at the left shows names of files, and some of them are long: `01-which-code-is-indexed-and-what-a-change-costs.md`. A rule
