@@ -4,7 +4,6 @@
 import {
   type CSSProperties,
   type KeyboardEvent,
-  type PointerEvent,
   type ReactNode,
   useEffect,
   useLayoutEffect,
@@ -13,6 +12,7 @@ import {
 } from 'react';
 import { flushSync } from 'react-dom';
 import { useStore } from 'react-redux';
+import { Divider } from '../shell/Divider.tsx';
 import { type RootState, useApp, useSend } from '../state/store.ts';
 import { drag, STRIP } from './drag.ts';
 import { dock, drawn } from './slice.ts';
@@ -232,51 +232,17 @@ function Strip({
 const STEP = 0.03; // for an arrow key
 function GutterView({ g }: { g: Gutter }) {
   const send = useSend(),
-    row = g.dir === 'row',
     set = (share: number) => send(dock.resized({ at: g.at, i: g.i, share }));
-  const begin = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.button) return;
-    e.preventDefault();
-    const it = e.currentTarget,
-      at = (x: { clientX: number; clientY: number }) =>
-        row ? x.clientX : x.clientY,
-      from = at(e),
-      off = new AbortController(),
-      on = { signal: off.signal },
-      end = () => {
-        off.abort();
-        document.body.classList.remove('resizing-x', 'resizing-y');
-      };
-    it.setPointerCapture(e.pointerId);
-    document.body.classList.add(row ? 'resizing-x' : 'resizing-y');
-    it.addEventListener(
-      'pointermove',
-      (m: globalThis.PointerEvent) => set(g.share + (at(m) - from) / g.both),
-      on,
-    );
-    it.addEventListener('pointerup', end, on);
-    it.addEventListener('pointercancel', end, on);
-  };
-  const keys = (e: KeyboardEvent) => {
-    const by = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[
-      e.key
-    ];
-    if (!by) return;
-    e.preventDefault();
-    set(g.share + by * STEP);
-  };
   return (
-    <div
+    <Divider
+      name="Resize the tiles"
       className={'dgutter ' + g.dir}
-      role="separator"
-      aria-label="Resize the tiles"
-      aria-orientation={row ? 'vertical' : 'horizontal'}
-      aria-valuenow={Math.round(g.share * 100)}
-      tabIndex={0}
+      upright={g.dir === 'row'}
+      now={g.share * 100}
       style={placed(g)}
-      onPointerDown={begin}
-      onKeyDown={keys}
-      onDoubleClick={() => set(0.5)}
+      start={() => by => set(g.share + by / g.both)}
+      nudge={by => set(g.share + by * STEP)}
+      reset={() => set(0.5)}
     />
   );
 }

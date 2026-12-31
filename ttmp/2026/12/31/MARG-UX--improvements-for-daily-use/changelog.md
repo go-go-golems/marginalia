@@ -19,3 +19,7 @@ Entry 8: .cc files are no links, with the cause and a tried rule
 ## 2026-12-31
 
 Entry 9: change the width of the two side columns
+
+## 2026-12-31
+
+Built entries 7, 8 and 9: colours, links to any file, width of the columns

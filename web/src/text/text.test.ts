@@ -4,7 +4,7 @@ import { highlight } from './highlight.ts';
 import { blockHTML, blocks, oneLine, rich } from './markdown.ts';
 import references from './references.json';
 import { slug } from './html.ts';
-import { pick } from './links.ts';
+import { FILE, pick } from './links.ts';
 import { target } from './target.ts';
 import { type Context, makeWorld, srcURL } from './world.ts';
 
@@ -104,6 +104,15 @@ describe('where references lead, as pkg/links says it too', () => {
     said = (x: object) => JSON.stringify(x);
   it.each(all.pick.map(x => [said(x), x] as const))('%s', (_, x) => {
     expect(pick(x.written, { world: w, path: x.in }, !!x.old)).toBe(x.leads);
+  });
+  it.each(all.words.map(x => [said(x), x] as const))('%s', (_, x) => {
+    const ctx = { world: w, path: x.in };
+    expect(
+      [...x.written.matchAll(FILE)]
+        .map(m => pick(m[1]!, ctx, false))
+        .filter(Boolean)
+        .join(' '),
+    ).toBe(x.leads);
   });
   it.each(all.target.map(x => [said(x), x] as const))('%s', (_, x) => {
     const [p = '', hash] = x.leads.split('#');
@@ -230,6 +239,57 @@ describe('nothing in a text becomes HTML or a script', () => {
   it('in a comment of a source file', () => {
     expect(highlight('/* </span><script> */', 'c', { world })[0]).toBe(
       '<span class="c">/* &lt;/span&gt;&lt;script&gt; */</span>',
+    );
+  });
+});
+
+describe('the colours of source', () => {
+  // each piece with its class before it: k:const s:"a"
+  const colours = (s: string, lang: string) =>
+    highlight(s, lang, { world })
+      .join('\n')
+      .match(/<span class="\w">.*?<\/span>/g)!
+      .map(x => x.replace(/<span class="(\w)">(.*)<\/span>/, '$1:$2'))
+      .join(' ')
+      .replaceAll('&quot;', '"')
+      .replaceAll('&#39;', "'")
+      .replaceAll('&amp;', '&');
+  it('a pattern with quotes in it', () => {
+    expect(colours('const m = /^[`"\'/]+$/i.exec(a);\nreturn "b"', 'ts')).toBe(
+      'k:const s:/^[`"\'/]+$/i k:return s:"b"',
+    );
+  });
+  it.each([
+    ['a / b / c', 'k:if'],
+    ['f(a) / 2 / n[0] / 3', 'k:if n:2 n:0 n:3'],
+    ['i++ / 2 / 3', 'k:if n:2 n:3'],
+    ['"a" / 2 / 3', 'k:if s:"a" n:2 n:3'],
+    ['x => /a/', 'k:if s:/a/'],
+    ['typeof /a/g', 'k:if k:typeof s:/a/g'],
+    ['a = 1 // b/c', 'k:if n:1 c:// b/c'],
+  ])('/ divides or begins a pattern: %s', (s, is) =>
+    expect(colours('if ' + s, 'js')).toBe(is),
+  );
+  it('code in a template, and a template in that', () => {
+    expect(colours('`a ${f({ b: `c ${1} d` })} \\` $ e` + "g"', 'ts')).toBe(
+      's:`a ${ s:`c ${ n:1 s:} d` s:} \\` $ e` s:"g"',
+    );
+  });
+  it('a template over several lines, and one without an end', () => {
+    expect(colours('`a\nb ${1}\nc`; 2', 'js')).toBe(
+      's:`a s:b ${ n:1 s:} s:c` n:2',
+    );
+    expect(colours('1; `a ${', 'js')).toBe('n:1 s:`a ${');
+    expect(colours('1; `a \\', 'js')).toBe('n:1 s:`a \\');
+  });
+  it('C++', () => {
+    expect(
+      colours(
+        '#include <map>\nconstexpr auto n = 1\'000; // a\nR"x(a")" )x" "b"',
+        'cpp',
+      ),
+    ).toBe(
+      'p:#include &lt;map&gt; k:constexpr t:auto n:1\'000 c:// a s:R"x(a")" )x" s:"b"',
     );
   });
 });

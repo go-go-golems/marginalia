@@ -10,9 +10,10 @@ import {
   word,
 } from './world.ts';
 
-// boot/image.c, boot/image.c:90 and boot/image.c:90-94,120
-const FILE =
-  /((?:[\w.-]+\/)*[\w.-]*[\w-]\.(?:c|h|S|ld|py|sh|md|mjs|js|jsx|ts|tsx|css|html|txt|cfg|go|mod|yaml|yml|json|toml|sql)\b)(?::(\d+)(?:[-–](\d+))?((?:,\d+(?:[-–]\d+)?)*))?/g;
+// boot/image.c, boot/image.c:90 and boot/image.c:90-94,120. Any word with a dot can be
+// a file: whether there is one, pick() says. "written" in pkg/links is the same.
+export const FILE =
+  /((?:[\w.-]+\/)*[\w.-]*[\w-]\.[A-Za-z]\w*\b)(?::(\d+)(?:[-–](\d+))?((?:,\d+(?:[-–]\d+)?)*))?/g;
 
 // Which file a text means by p: ours, if there is one; the earlier project's, if
 // the text around it speaks of that, or if only that has it.

@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/go-go-golems/marginalia/pkg/config"
+	"github.com/go-go-golems/marginalia/pkg/links"
 	"github.com/go-go-golems/marginalia/pkg/repo"
 )
 
@@ -186,10 +187,9 @@ type mentions struct{ name, file map[string][]spot }
 type Mention [3]any
 
 var (
-	fileName = regexp.MustCompile(`(?:[\w.-]+/)*[\w-]+\.(?:c|h|S|ld|sh|py|mjs|js|jsx|ts|tsx|go)\b`)
-	meant    = regexp.MustCompile("`([^`\\n]+)`|\\b([A-Za-z_]\\w+)\\(\\)|\\b(?:struct|union|enum) (\\w+)")
-	calls    = regexp.MustCompile(`\b([A-Za-z_]\w+)\(`)
-	word     = regexp.MustCompile(`[A-Za-z_]\w+`)
+	meant = regexp.MustCompile("`([^`\\n]+)`|\\b([A-Za-z_]\\w+)\\(\\)|\\b(?:struct|union|enum) (\\w+)")
+	calls = regexp.MustCompile(`\b([A-Za-z_]\w+)\(`)
+	word  = regexp.MustCompile(`[A-Za-z_]\w+`)
 )
 
 // find reads all documents: the texts of the first page first, then the newest.
@@ -274,8 +274,8 @@ func listen(f, text string) said {
 			}
 		}
 		files := map[string]bool{}
-		for _, x := range fileName.FindAllString(s, -1) {
-			if !files[x] {
+		for _, m := range links.Written.FindAllStringSubmatch(s, -1) {
+			if x := m[1]; !files[x] {
 				files[x] = true
 				out.files = append(out.files, spoken{x, i + 1})
 			}

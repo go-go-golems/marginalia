@@ -107,12 +107,12 @@ func (k *checker) world(at string) links.World {
 }
 
 var (
-	// as in web/src/text/links.ts
-	file = regexp.MustCompile(`((?:[\w.-]+/)*[\w.-]*[\w-]\.(?:c|h|S|ld|py|sh|md|mjs|js|jsx|ts|tsx|css|html|txt|cfg|go|mod|yaml|yml|json|toml|sql)\b)(?::(\d+)(?:[-–](\d+))?((?:,\d+(?:[-–]\d+)?)*))?`)
-	more = regexp.MustCompile(`\d+`)
-	call = regexp.MustCompile(`\b([A-Za-z_]\w{2,})\(\)`)
-	kind = regexp.MustCompile(`^(?:struct|union|enum) (\w+)$`)
-	word = regexp.MustCompile(`[A-Za-z_]\w+`)
+	// A file that is not there is a mistake only if the word is surely a file. "e.g" is not.
+	endings = regexp.MustCompile(`\.(?:c|cc|cpp|cxx|h|hh|hpp|hxx|S|ld|py|sh|md|mjs|js|jsx|ts|tsx|css|html|txt|cfg|go|mod|rs|yaml|yml|json|toml|sql)$`)
+	more    = regexp.MustCompile(`\d+`)
+	call    = regexp.MustCompile(`\b([A-Za-z_]\w{2,})\(\)`)
+	kind    = regexp.MustCompile(`^(?:struct|union|enum) (\w+)$`)
+	word    = regexp.MustCompile(`[A-Za-z_]\w+`)
 )
 
 func (k *checker) text(f string) {
@@ -135,7 +135,7 @@ func (k *checker) text(f string) {
 			continue
 		}
 		old := earlier != "" && strings.Contains(strings.ToLower(s.near), earlier)
-		for _, m := range file.FindAllStringSubmatchIndex(s.text, -1) {
+		for _, m := range links.Written.FindAllStringSubmatchIndex(s.text, -1) {
 			p, written := s.text[m[2]:m[3]], s.text[m[0]:m[1]]
 			if m[0] > 0 && strings.ContainsRune("/~$*{}<>@", rune(s.text[m[0]-1])) {
 				continue // the end of a longer path that is not ours
@@ -143,7 +143,7 @@ func (k *checker) text(f string) {
 			to, several := w.Pick(p, f, old)
 			if to == "" {
 				// what came after the tag, or a file that is not in git, is no mistake
-				if now, _ := k.world("").Pick(p, f, old); now == "" && !several && !old && !k.there(p, f) {
+				if now, _ := k.world("").Pick(p, f, old); now == "" && !several && !old && endings.MatchString(p) && !k.there(p, f) {
 					if problem := k.dead(p, f); problem != "" {
 						add(s, "file", written, "%s", problem)
 						k.out[len(k.out)-1].missing = path.Clean(p)

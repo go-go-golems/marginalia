@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-go-golems/marginalia/pkg/config"
 	"github.com/go-go-golems/marginalia/pkg/htmltext"
+	"github.com/go-go-golems/marginalia/pkg/links"
 )
 
 // ---- texts in HTML
@@ -48,8 +49,8 @@ func listenHTML(text string) said {
 				name(m[3])
 			}
 		}
-		for _, x := range fileName.FindAllString(s.Text, -1) {
-			if !seen["/"+x] {
+		for _, m := range links.Written.FindAllStringSubmatch(s.Text, -1) {
+			if x := m[1]; !seen["/"+x] {
 				seen["/"+x] = true
 				out.files = append(out.files, spoken{x, line})
 			}

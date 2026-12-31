@@ -8,11 +8,14 @@ export interface Prefs {
   wrap: boolean;
   removed: boolean; // lines that are gone are shown
   hideFiles: boolean;
+  files: number; // the width of the list of files, in pixels
+  side: number; // and of the outlines
   parts: string[]; // open sections of the list of files
   folders: string[]; // open folders there
   threads: Record<string, boolean>; // open or folded, if not as usual
   folded: string[]; // sections of texts, until the page is loaded again
 }
+export const LEAST = 160; // pixels, for both widths
 export const usual: Prefs = {
   theme: null,
   facet: '',
@@ -20,6 +23,8 @@ export const usual: Prefs = {
   wrap: true,
   removed: false,
   hideFiles: false,
+  files: 244,
+  side: 208,
   parts: [],
   folders: [],
   threads: {},

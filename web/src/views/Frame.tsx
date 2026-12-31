@@ -9,6 +9,9 @@ import {
   useRef,
   useState,
 } from 'react';
+import { Divider } from '../shell/Divider.tsx';
+import { LEAST, prefs, usual } from '../state/prefs.ts';
+import { useApp, useSend } from '../state/store.ts';
 
 export interface Side {
   name: string;
@@ -49,6 +52,7 @@ export function Frame({
         <Scroller active={active} version={version}>
           {children}
         </Scroller>
+        {side && <Edge />}
         {side && (
           <aside className="side" aria-label={side.name} ref={s.ref}>
             {side.children}
@@ -56,6 +60,33 @@ export function Frame({
         )}
       </div>
     </div>
+  );
+}
+// The line between a text and the list beside it. The text keeps some room; style.css
+// has the same rule, for a view that became narrower.
+const TEXT = 450,
+  KEY = 16;
+const beside = (line: HTMLElement) => line.nextElementSibling as HTMLElement;
+function Edge() {
+  const send = useSend(),
+    now = useApp(s => s.prefs.side),
+    set = (width: number, line: HTMLElement) => {
+      const most = Math.max(usual.side, line.parentElement!.clientWidth - TEXT);
+      width = Math.round(Math.max(LEAST, Math.min(most, width)));
+      send(prefs.set({ side: width }));
+    };
+  return (
+    <Divider
+      name="Width of the list beside the text"
+      className="edge"
+      now={now}
+      start={line => {
+        const from = beside(line).offsetWidth;
+        return by => set(from - by, line);
+      }}
+      nudge={(by, line) => set(beside(line).offsetWidth - by * KEY, line)}
+      reset={() => send(prefs.set({ side: usual.side }))}
+    />
   );
 }
 export const Toggle = ({

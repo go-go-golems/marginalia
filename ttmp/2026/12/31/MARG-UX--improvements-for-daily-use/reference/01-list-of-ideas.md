@@ -25,22 +25,22 @@ WhenToUse: ""
 
 # List of ideas
 
-Wishes and two mistakes that came up while using Marginalia, to come back to later. Nothing here is decided or begun. Each entry has the wish in the words of the person who had it, what happens today, and a first thought. "Today" was read in the
+Wishes and two mistakes that came up while using Marginalia, to come back to later. Entries 7, 8 and 9 are built, the others are neither decided nor begun. Each entry has the wish in the words of the person who had it, what happens today, and a first thought. "Today" was read in the
 code at commit `c83e154`. Sizes are estimates: small is one place in the code, medium is server and page, large needs a design first.
 
 The wishes about cards and kinds of documents that need a script are in the ticket MARG-JS.
 
-| Nr. | Idea | Size |
-|---|---|---|
-| 1 | Show a file in the file manager | small |
-| 2 | Write several comments, send them at once | medium |
-| 3 | Wait for one folder only, with a lock | large |
-| 4 | A card for every link | medium |
-| 5 | What "Explained in" refers to | medium |
-| 6 | See which words a comment is about | small to medium |
-| 7 | Mistake: a regular expression with a backquote breaks the colours | small |
-| 8 | Mistake: `.cc` files are no links | small |
-| 9 | Change the width of the two side columns | small to medium |
+| Nr. | Idea | Size | State |
+|---|---|---|---|
+| 1 | Show a file in the file manager | small | |
+| 2 | Write several comments, send them at once | medium | |
+| 3 | Wait for one folder only, with a lock | large | |
+| 4 | A card for every link | medium | |
+| 5 | What "Explained in" refers to | medium | |
+| 6 | See which words a comment is about | small to medium | |
+| 7 | Mistake: a regular expression with a backquote breaks the colours | small | done, 31 December 2026 |
+| 8 | Mistake: `.cc` files are no links | small | done, 31 December 2026 |
+| 9 | Change the width of the two side columns | small to medium | done, 31 December 2026 |
 
 ## 1. Show a file in the file manager
 
@@ -151,6 +151,8 @@ The four that it misses stand inside of `${…}` in a template. This is a second
 
 **Repair, in two parts:** add the rule for patterns after the one for comments. Then read templates piece by piece, so that `${…}` is code again. The second part also gives colours and cards to the code inside of templates. Both need cases in `web/src/text/text.test.ts`.
 
+**Built** in both parts. `scripts/03-colours.mjs` compares the colour of each token with TypeScript's parser, on the same 96 files: before, 2,431 of 98,788 tokens had a wrong colour, now none has. Names inside of `${…}` are links now, too.
+
 ## 8. Mistake: `.cc` files are no links
 
 > I'm not sure why cc links here are not recognized
@@ -182,6 +184,8 @@ The middle column counts every word with a known ending, also those that lead no
 **Repair:** remove the list from the first and the third place. `marginalia check` still needs one, because it reports files that do *not* exist, and "e.g" is not one: there `cc`, `cpp`, `hpp` and some others are added. The colours for C fit C++ with a few more
 words. Symbols of C++ are a task of their own. Cases for the first two places belong into `web/src/text/references.json`, which both sides read.
 
+**Built.** Any word with a dot can be a link, if there is such a file. Go has one pattern for this (`Written` in `pkg/links`) instead of two. `marginalia check` keeps a list of endings only for files that do not exist. On Marginalia and Glimmung OS it reports the same as before. C++ has colours of its own.
+
 ## 9. Change the width of the two side columns
 
 > make the outline sidebar resizable (as well as the browser side bar on the left, which can also be collapsed
@@ -200,5 +204,8 @@ component for all three.
 - Smallest width about 160 px. Who drags the list further to the edge closes it. "Files" opens it with the width from before.
 - The largest width leaves room for the text. For the outline, the limit of 860 px becomes a computation: the width of the view without the outline has to be at least 650 px.
 - On a phone the list covers the page. There the width stays as it is.
+
+**Built**, with two differences. The limit of 860 px stays, and instead the outline gives way: it leaves 450 px to the text. So an outline does not vanish in another view because it was made wider in this one. And the key `/` did not
+open a hidden list, although the entry above says so: the code for the key was part of the list, and went away with it. It works now.
 
 Names in the list that are shorter or say more, such as titles, are part of the ticket MARG-JS ("Names in the list of files").

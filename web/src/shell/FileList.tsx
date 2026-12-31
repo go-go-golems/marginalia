@@ -7,7 +7,6 @@ import {
   useRef,
   useState,
 } from 'react';
-import { flushSync } from 'react-dom';
 import { api } from '../api/client.ts';
 import type { LogEntry } from '../api/types.ts';
 import { lastPart, parse, pathOf } from '../navigation/address.ts';
@@ -30,29 +29,14 @@ const SOURCE = 'Source',
   OLD = 'The earlier project';
 
 export function FileList() {
-  const send = useSend(),
-    field = useRef<HTMLInputElement>(null),
-    tree = useRef<HTMLDivElement>(null),
+  const tree = useRef<HTMLDivElement>(null),
     [typed, setTyped] = useState(''),
     words = useDeferredValue(typed.trim().toLowerCase());
-  useEffect(() => {
-    const slash = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== '/' || e.ctrlKey || e.metaKey) return;
-      if ((e.target as Element).closest?.('input, textarea, select')) return;
-      e.preventDefault();
-      // at once: the next letters are typed already
-      flushSync(() => void send(prefs.set({ hideFiles: false })));
-      field.current?.focus();
-    };
-    document.addEventListener('keydown', slash);
-    return () => document.removeEventListener('keydown', slash);
-  }, [send]);
   return (
     <nav id="files" aria-label="Files">
       <input
         className="field"
         id="filter"
-        ref={field}
         type="search"
         placeholder="Find a file or a name  /"
         aria-label="Find a file or a name"

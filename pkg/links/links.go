@@ -83,6 +83,11 @@ func (w World) Pick(p, in string, old bool) (string, bool) {
 	return "", len(mine)+len(theirs) > 0
 }
 
+// Written finds what can be a file in the words of a text: boot/image.c, boot/image.c:90
+// and boot/image.c:90-94,120. Its parts are the path, two lines, and more lines. Any word
+// with a dot can be a file: whether there is one, Pick says. It is FILE in links.ts.
+var Written = regexp.MustCompile(`((?:[\w.-]+/)*[\w.-]*[\w-]\.[A-Za-z]\w*\b)(?::(\d+)(?:[-–](\d+))?((?:,\d+(?:[-–]\d+)?)*))?`)
+
 var (
 	scheme = regexp.MustCompile(`^[\w+.-]+:`)
 	lines  = regexp.MustCompile(`^L(\d+)(?:-L?(\d+))?$`)

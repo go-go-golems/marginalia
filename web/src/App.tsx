@@ -6,6 +6,7 @@ import { parse } from './navigation/address.ts';
 import { labels } from './navigation/open.ts';
 import { Bar } from './shell/Bar.tsx';
 import { Card } from './shell/Card.tsx';
+import { Columns } from './shell/Columns.tsx';
 import { FileList } from './shell/FileList.tsx';
 import { addMenu } from './shell/addMenu.ts';
 import { Go } from './shell/Html.tsx';
@@ -37,8 +38,7 @@ export function App() {
 }
 
 function Window() {
-  const hideFiles = useApp(s => s.prefs.hideFiles),
-    theme = useApp(s => s.prefs.theme);
+  const theme = useApp(s => s.prefs.theme);
   usePointer();
   useEffect(() => {
     if (theme) document.documentElement.dataset.theme = theme;
@@ -47,10 +47,9 @@ function Window() {
     <>
       <Bar />
       <Stale />
-      <div className="cols">
-        {!hideFiles && <FileList />}
+      <Columns list={<FileList />}>
         <Views />
-      </div>
+      </Columns>
       <Card />
       <Menu />
       <div id="corner">

@@ -80,7 +80,7 @@ of the source can link to exactly that state, by a git tag.
 
 ![The list of tickets, in dark colours](docs/images/tickets.png)
 
-Tabs and tiles can be dragged, split and moved with the keyboard. `/` finds a file or a name.
+Tabs and tiles can be dragged, split and moved with the keyboard. So can the edges of the list of files and of the outline. `/` finds a file or a name.
 
 ## Installation
 
