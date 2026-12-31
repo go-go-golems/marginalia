@@ -26,7 +26,7 @@ func NewConfigCommand() *ConfigCommand {
 	return &ConfigCommand{cmds.NewCommandDescription("config",
 		cmds.WithShort("Show the settings of a repository, what they find, and where the page shows it"),
 		cmds.WithLong("The settings are in "+config.Name+" at the top of the repository. For a collection, "+
-			"`files` counts its texts:\nonly Markdown is shown as a text. See: marginalia help configuration"),
+			"`files` counts its texts:\nonly Markdown and HTML are shown as texts. See: marginalia help configuration"),
 		cmds.WithFlags(common.RepoFlag()),
 	)}
 }

@@ -8,8 +8,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 
+	"github.com/go-go-golems/marginalia/pkg/comments"
 	"github.com/stretchr/testify/require"
 )
 
@@ -124,4 +126,44 @@ func TestDoing(t *testing.T) {
 	out, err = run(t, "doing", "--repo", d)
 	require.NoError(t, err)
 	require.Contains(t, out, "no task")
+}
+
+// An agent relies on this: `wait` gives all that waits, a limit is only one of the
+// output, and nothing but an answer takes a comment away.
+func TestWaitPrintsAllThatWait(t *testing.T) {
+	d := repository(t, map[string]string{"a.c": "int a;\nint b;\nint c;\n"})
+	ctx := context.Background()
+	store, err := comments.Open(ctx, filepath.Join(d, ".marginalia"))
+	require.NoError(t, err)
+	var first string
+	lines := []string{"int a;", "int b;", "int c;"}
+	for i, line := range lines {
+		id, err := store.NewThread(ctx, comments.Comment,
+			comments.Place{Path: "a.c", Line: i + 1, End: i + 1, Lines: lines},
+			comments.Draft{Text: "Why " + line, Author: comments.Reader, Ask: true})
+		require.NoError(t, err)
+		if i == 0 {
+			first = id
+		}
+	}
+	defer func() { require.NoError(t, store.Close()) }()
+
+	out, err := run(t, "comments", "wait", "--repo", d)
+	require.NoError(t, err)
+	require.Equal(t, 3, strings.Count(out, "\n--- READER"))
+	require.Contains(t, out, "3 waiting for an answer")
+	pending, err := run(t, "comments", "pending", "--repo", d)
+	require.NoError(t, err)
+	require.Equal(t, out, pending)
+
+	out, err = run(t, "comments", "wait", "--repo", d, "--with-glaze-output", "--format", "csv",
+		"--output-fields", "text", "--max-output-rows", "2")
+	require.NoError(t, err)
+	require.Equal(t, "text\nWhy int a;\nWhy int b;\n", out)
+
+	require.NoError(t, store.Say(ctx, first, comments.Draft{Text: "Because.", Author: "claude"}))
+	out, err = run(t, "comments", "wait", "--repo", d)
+	require.NoError(t, err)
+	require.NotContains(t, out, first)
+	require.Contains(t, out, "2 waiting for an answer")
 }
