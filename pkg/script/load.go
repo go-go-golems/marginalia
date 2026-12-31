@@ -48,6 +48,10 @@ type description struct {
 		Name string `json:"name"`
 	} `json:"lists"`
 	Chooses bool `json:"chooses"` // whether a rule says what words mean
+	// what has an explanation, such as "page Security"
+	Docs []struct {
+		Of string `json:"of"`
+	} `json:"docs"`
 	// the patterns for which symbols(…) is asked
 	Symbols []struct {
 		Files string `json:"files"`

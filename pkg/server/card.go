@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -32,8 +33,16 @@ type cardAnswer struct {
 
 // getCard: kind and id say what the link leads to, place is what stands behind the #, and
 // from is the text with the link. If a rule of the script has made it: rule, word and to.
+// The kind "doc" is for a part of the script itself, such as "page Security".
 func (s *Server) getCard(r *http.Request, _ asker) (any, error) {
 	q := r.URL.Query()
+	if q.Get("kind") == "doc" {
+		b := s.explained(r.Context(), q.Get("id"))
+		if len(b) == 0 {
+			return nil, Wrong{http.StatusNotFound, "There is no explanation."}
+		}
+		return s.withMeaning(r.Context(), "", b), nil
+	}
 	l := script.Rest{Kind: q.Get("kind"), From: q.Get("from"), Rule: q.Get("rule"), Word: q.Get("word"), To: q.Get("to")}
 	own, base, err := s.ownCard(&l, q.Get("id"), q.Get("place"), q.Get("at"))
 	if err != nil {
@@ -56,9 +65,28 @@ func (s *Server) getCard(r *http.Request, _ asker) (any, error) {
 			}
 		}
 	}
+	if l.Rule != "" {
+		blocks = append(blocks, s.explained(r.Context(), "link "+l.Rule)...)
+	}
+	return s.withMeaning(r.Context(), base, blocks), nil
+}
+
+func (s *Server) withMeaning(ctx context.Context, base string, blocks []script.Block) cardAnswer {
 	words := script.Words(blocks)
-	meaning, _ := s.meaning(r.Context(), s.names.Of(""), words)
-	return cardAnswer{base, blocks, meaning, s.own(r.Context(), base, words).To}, nil
+	meaning, _ := s.meaning(ctx, s.names.Of(""), words)
+	return cardAnswer{base, blocks, meaning, s.own(ctx, base, words).To}
+}
+
+// explained is what the script says about one of its parts, or why it cannot.
+func (s *Server) explained(ctx context.Context, of string) []script.Block {
+	if s.script == nil {
+		return nil
+	}
+	b, err := s.script.Doc(ctx, of)
+	if err != nil {
+		return []script.Block{{Kind: "mistake", Text: err.Error()}}
+	}
+	return b
 }
 
 // ownCard says what Marginalia itself shows, and completes l for the script.
@@ -136,9 +164,9 @@ func plain(s string) string { return signs.ReplaceAllString(s, "") }
 // facts leaves out what is not known.
 func facts(pairs ...string) script.Block {
 	b := script.Block{Kind: "facts"}
-	for i := 0; i < len(pairs); i += 2 {
-		if pairs[i+1] != "" {
-			b.Facts = append(b.Facts, [2]string{pairs[i], pairs[i+1]})
+	for p := range slices.Chunk(pairs, 2) {
+		if x := [2]string(p); x[1] != "" {
+			b.Facts = append(b.Facts, x)
 		}
 	}
 	return b

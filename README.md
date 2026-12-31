@@ -205,6 +205,7 @@ module.exports = site("go-go-goja").tickets(t => t
 
 - The script can say all that YAML can: `marginalia help javascript` ([as a file](pkg/doc/javascript.md)). It cannot read files outside of the
   repository, start programs or use the network.
+- `marginalia types > marginalia.d.ts` lets an editor offer the words of a script and mark mistakes.
 - It can also make pages of its own, turn words into links, fill the cards, show documents of one kind in another way, and choose what a name in a
   text means.
 - `studio: .studio` names the folder of an art direction studio.

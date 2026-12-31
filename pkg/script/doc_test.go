@@ -37,7 +37,7 @@ module.exports = site(JSON.stringify(words()));`})
 
 	folder, single := files{}, 0
 	for _, m := range regexp.MustCompile("(?s)```js\n(.*?)```").FindAllStringSubmatch(page, -1) {
-		if name, ok := strings.CutPrefix(strings.SplitN(m[1], "\n", 2)[0], "// "); ok {
+		if name, ok := strings.CutPrefix(strings.SplitN(m[1], "\n", 2)[0], "// "); ok && strings.HasSuffix(name, ".js") {
 			folder[name] = m[1]
 			continue
 		}
@@ -45,7 +45,7 @@ module.exports = site(JSON.stringify(words()));`})
 		_, _, err := load(t, files{Name: m[1]})
 		require.NoError(t, err, m[1])
 	}
-	require.Equal(t, 12, single)
+	require.Equal(t, 14, single)
 	require.Len(t, folder, 3)
 	_, _, err = load(t, folder)
 	require.NoError(t, err)

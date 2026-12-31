@@ -157,7 +157,7 @@ func TestMistakes(t *testing.T) {
 		says  []string // each of these
 	}{
 		"unknown word": {one(site + `module.exports = site("x")
-  .tickets(t => t.folder(by.year));`), []string{`.tickets() has no "folder". Did you mean "folders"?`, "It has: folders, order, where, use\n  at .marginalia.js:3"}},
+  .tickets(t => t.folder(by.year));`), []string{`.tickets() has no "folder". Did you mean "folders"?`, "It has: folders, order, where, doc, use\n  at .marginalia.js:3"}},
 		"unknown word in an object": {one(site + `module.exports = site("x").collection("A", { file: "a.md" });`),
 			[]string{`collection "A" has no "file". Did you mean "files"?`, "at .marginalia.js:2"}},
 		"a word of every object": {one(site + `module.exports = site("x").constructor("y");`), []string{`.site() has no "constructor"`}},

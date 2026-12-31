@@ -32,8 +32,9 @@ export interface Config {
   glossary: Record<string, Entry>;
   studio: boolean; // there are pages of an art direction studio
   pages: { title: string; address: string }[]; // that a script describes
-  // why changes of the script do not count
   cards: string[]; // for which the script has cards
+  docs: string[]; // what it explains: "page Security"
+  // why changes of the script do not count
   problems: { about: string; text?: string }[];
 }
 

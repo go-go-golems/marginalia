@@ -112,7 +112,7 @@ module.exports = site("go-go-goja")
     .folders(x => (x.open > 0 ? "With open tasks" : "Done"), f => f
       .about((key, some) => `${some.length} tickets`)
       .order((a, b) => (a < b ? 1 : -1)))
-    .folders(by.month, f => f.title(m => MONTHS[m - 1]))
+    .folders(by.month, f => f.title(m => MONTHS[+m - 1]))
     .folders(by.topic, f => f.above(20).rest("Without a topic")))
   .collection("Notes", c => c
     .files("notes/**/*.md")
@@ -498,7 +498,7 @@ export default s => s.tickets(t => t
 // .marginalia.d/lib/months.js
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-export const monthName = m => MONTHS[m - 1];
+export const monthName = m => MONTHS[+m - 1];
 ```
 
 - One of the files may export a site instead: `export default site("Its name")`. Without that, the title is the name of the folder.
@@ -528,6 +528,60 @@ module.exports = site("Sample")
 ```
 
 `words()` gives all words of the grammar with a sentence about each, for a tool that wants to show them.
+
+## Explanations for the readers
+
+`doc` says to the readers what something is for. A page, a parameter, the tickets, a collection and a view then have a small question mark
+beside their title, and a link has the explanation in its card:
+
+```js
+const { site, tickets } = require("marginalia");
+
+module.exports = site("go-go-goja")
+  .link("ticket", l => l
+    .doc({
+      text: "The name of a ticket opens its page.",
+      example: "GOJA-069",
+      see: "docs/tickets.md",
+    })
+    .match(/\bX?GOJA-\d+\b/)
+    .to((m, repo) => repo.ticket(m[0])))
+  .page("Security", p => p
+    .doc(c => `Made from ${c.get(tickets()).length} tickets.`)
+    .at("/security")
+    .text("Nothing yet."));
+```
+
+It takes a text in Markdown, an object, or a function that gives one of them. The function is asked each time somebody opens the explanation. `see` is
+a file of the repository or an address.
+
+## In an editor
+
+`marginalia types` prints all words with their arguments as TypeScript declarations. An editor such as VS Code then offers the words while you type,
+shows the sentence about each, and marks what is wrong:
+
+```text
+marginalia types > marginalia.d.ts
+```
+
+The script begins with two lines for the editor. For Marginalia they are only comments:
+
+```js
+// @ts-check
+/// <reference path="./marginalia.d.ts" />
+const { site, tickets } = require("marginalia");
+
+module.exports = site("go-go-goja")
+  .page("Newest", p => p
+    .at("/newest")
+    .list(tickets().newest().take(10), t => ({ side: t.status })));
+```
+
+With `t.topic` in place of `t.topics`, for example, the editor says: *Property 'topic' does not exist on type 'Ticket'. Did you mean 'topics'?*
+
+- A part in `.marginalia.d` says what it gets: `/** @type {import("marginalia").Part} */` above `export default s => …`.
+- An editor does not know the words of a fragment, and marks them.
+- The file belongs to the version of Marginalia that has printed it. Print it again after an update.
 
 ## Mistakes
 

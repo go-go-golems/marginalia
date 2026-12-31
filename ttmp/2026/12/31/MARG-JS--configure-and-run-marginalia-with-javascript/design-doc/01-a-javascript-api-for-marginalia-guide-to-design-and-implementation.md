@@ -2014,6 +2014,12 @@ use the blocks of step 6. The first half of step 7 needs no script, and could co
   tickets and texts, for the patterns that stand in the queries. A repository can have many thousands, and
   `repo.symbol(name)` in a link needs all of them. What a rule has asked for is kept until a file or the names
   change. The time that Go needs for it does not count for the limit of the script.
+- **`doc` is a word of the six parts that a reader sees:** the tickets, a collection, a page, a parameter, a link and a
+  view. A folder has `about` already, and the others, such as `source`, have no place on the page. All six are
+  shown by the cards: a small question mark beside a title is one more thing that has a card. So the request is
+  `GET /api/card?kind=doc&id=page Security`, and `/api/config` says in `docs` what has an explanation.
+- **The signatures in the grammar are TypeScript.** What rules get, such as a ticket, is declared from the Go types
+  by reflection. The fixed part is `pkg/script/types.d.ts`. A test gives TypeScript all examples of the help page.
 - **`choose` is called once for each word of a text, but Go asks only once for each text.** Its mistake stands
   above the text, and then the usual rule counts.
 - **There is no function `Finish`.** `config.Read(root, from, bytes)` takes settings from anywhere. The script

@@ -10,7 +10,7 @@ import { textMenu } from '../comments/textMenu.ts';
 import { type Address, lastPart } from '../navigation/address.ts';
 import { open } from '../navigation/open.ts';
 import { Blocks } from '../pages/blocks.tsx';
-import { plural } from '../pages/parts.tsx';
+import { plural, Why } from '../pages/parts.tsx';
 import { Go, Html } from '../shell/Html.tsx';
 import {
   type Draft,
@@ -250,6 +250,11 @@ export function Text({
             <pre>{x}</pre>
           </div>
         ))}
+        {f.view && world.config.docs.includes(`view ${f.view.name}`) && (
+          <p className="eyebrow">
+            {f.view.name} <Why of={`view ${f.view.name}`} />
+          </p>
+        )}
         {above ??
           (f.view?.head ? (
             <div className="above">

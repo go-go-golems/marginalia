@@ -369,6 +369,29 @@ const answers = {
     };
   },
 
+  // What the script says about one of its parts, as blocks
+  doc({ of, today }) {
+    const d = host.site.docs.find(d => d.of === of);
+    if (!d) return null;
+    const { c } = context({ params: {}, today }),
+      { text, example, see } = host.documented(f(d.doc)(c));
+    return [
+      { kind: 'text', text: text ?? '' },
+      {
+        kind: 'facts',
+        facts: [
+          ['Example', example && `\`${example}\``],
+          // the name of a file becomes a link by itself, wherever it stands
+          [
+            'See',
+            see &&
+              (/^(\/|https?:)/.test(see) ? `[${see}](${see})` : `\`${see}\``),
+          ],
+        ].filter(([, x]) => x),
+      },
+    ].filter(b => b.text || b.facts?.length);
+  },
+
   // Which of the symbols a word means: words gives all of them for each word, and the
   // answer has the place of one.
   choose({ words, text }) {

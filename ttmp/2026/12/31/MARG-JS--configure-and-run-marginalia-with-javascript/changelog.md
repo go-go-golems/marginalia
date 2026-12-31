@@ -80,3 +80,11 @@ Symbols as a query, repo.symbol and choose: step 9 is complete
 ### Related Files
 
 - pkg/script/symbols.go — looks up symbols, asks choose
+
+## 2026-12-31
+
+marginalia types, and doc for the readers: step 10 is complete
+
+### Related Files
+
+- pkg/script/types.go — declarations from the grammar and the Go types

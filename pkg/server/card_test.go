@@ -1,6 +1,7 @@
 package server
 
 import (
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -150,4 +151,30 @@ module.exports = site("Sample").collection("Labs", c => c.files("labs/*.md").hom
 			require.Equal(t, x.mistake, strings.Join(a.Mistakes, ""))
 		})
 	}
+}
+
+func TestExplanations(t *testing.T) {
+	f := startFrom(t, script.Name, `const { site, tickets, param } = require("marginalia");
+module.exports = site("Sample")
+  .collection("Labs", c => c.files("labs/*.md").home().doc({ text: "What *labs* are.", see: "labs/01-start.md" }))
+  .tickets(t => t.doc(c => c.get(tickets()).length + " tickets"))
+  .link("lab", l => l.match("lab").to("/").doc({ example: "lab 1", see: "https://example.com/" }))
+  .page("P", p => p.at("/p").doc(c => c.nme).param(param("n", x => x.range(1, 9).doc("How many."))));`).withTexts()
+	for of, is := range map[string]string{
+		"collection Labs": "What *labs* are.|See=`labs/01-start.md`;",
+		"tickets":         "1 tickets",
+		"link lab":        "Example=`lab 1`;See=[https://example.com/](https://example.com/);",
+		"param P/n":       "How many.",
+		"page P":          "<mistake>the context has no \"nme\".\n  It has: params, today, get\n  at .marginalia.js:6",
+	} {
+		require.Equal(t, is, drawn(f.card("kind=doc&id="+of).Blocks), of)
+	}
+	require.Equal(t, http.StatusNotFound, f.do(request{path: "/api/card?kind=doc&id=page+Q"}).Code)
+	require.Equal(t, "Example=`lab 1`;See=[https://example.com/](https://example.com/);",
+		drawn(f.card("kind=&rule=lab&word=lab&to=/").Blocks), "in the card of the link")
+	var c struct {
+		Docs []string `json:"docs"`
+	}
+	f.ok(request{path: "/api/config"}, &c)
+	require.ElementsMatch(t, []string{"tickets", "collection Labs", "page P", "param P/n", "link lab"}, c.Docs)
 }

@@ -1,5 +1,5 @@
 // The card beside a link: what a name of the source, a word of the glossary, a file, a
-// text, a ticket or a commit is. The script of the repository can extend or replace it.
+// text, a ticket or a commit is, or what the script says about a part of the page. The script of the repository can extend or replace it.
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { api } from '../api/client.ts';
 import { Blocks } from '../pages/blocks.tsx';
@@ -20,9 +20,9 @@ function About({ card }: { card: CardState }) {
     { kind, id, at } = about,
     // of these two, the page itself knows more than the server's blocks can say
     ours = kind === 'symbol' || kind === 'word',
-    { cards } = world.config,
+    { cards, docs } = world.config,
     asks =
-      by && cards.includes(by.rule)
+      by && (cards.includes(by.rule) || docs.includes('link ' + by.rule))
         ? true
         : ours
           ? cards.includes(kind)

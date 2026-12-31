@@ -7,7 +7,7 @@ import { useWorld } from '../state/selectors.ts';
 import { when } from '../text/dates.ts';
 import { listURL, rawURL, srcURL } from '../text/world.ts';
 import { List, ticketURL, undone } from './lists.tsx';
-import { Line, Page, plural, Row, Section, shorten } from './parts.tsx';
+import { Line, Page, plural, Row, Section, shorten, Why } from './parts.tsx';
 
 const StepRow = ({ s, ticket }: { s: Step; ticket?: Ticket }) => (
   <Row
@@ -35,7 +35,9 @@ export function Home({ d }: { d: Work }) {
   return (
     <Page>
       <header className="lead">
-        <h1>{title}</h1>
+        <h1>
+          {title} {home && <Why of={`collection ${home.name}`} />}
+        </h1>
         {lead && <p>{lead}</p>}
         {guide && (
           <p>
@@ -50,7 +52,11 @@ export function Home({ d }: { d: Work }) {
           .map(c => (
             <Section
               key={c.name}
-              title={c.name}
+              title={
+                <>
+                  {c.name} <Why of={`collection ${c.name}`} />
+                </>
+              }
               more={<Go to={listURL(c)}>all</Go>}
             >
               {c.texts.length > 0 && <List d={d} at={c.address} />}
@@ -100,7 +106,9 @@ export function Texts({ d, name }: { d: Work; name: string }) {
   const c = d.collections.find(c => c.name === name)!;
   return (
     <Page>
-      <h1>{c.name}</h1>
+      <h1>
+        {c.name} <Why of={`collection ${c.name}`} />
+      </h1>
       {c.about && <p className="lead">{c.about}</p>}
       <List d={d} at={c.address} />
     </Page>
@@ -109,7 +117,9 @@ export function Texts({ d, name }: { d: Work; name: string }) {
 
 export const Tickets = ({ d }: { d: Work }) => (
   <Page>
-    <h1>Tickets</h1>
+    <h1>
+      Tickets <Why of="tickets" />
+    </h1>
     <List d={d} at="/tickets" />
   </Page>
 );

@@ -1032,3 +1032,84 @@ In the 29 texts where example 7 changes something, 157 words lead to another sym
 GOWORK=off go test ./pkg/script -run "Symbol|Choose|NewRules"
 GOWORK=off go test ./pkg/server -run Meaning
 ```
+
+## Step 16: Types for an editor, and explanations for the readers
+
+Both parts of this step are about help. `marginalia types` tells an editor which words a script can use, so that a mistake is marked while one types.
+`doc` tells the readers of the page what a part of it is for. The types come from the same table as the builders, so they cannot disagree with them.
+
+### Prompt Context
+
+**User prompt (verbatim):** the second one in Step 8.
+
+**Assistant interpretation:** Step 10 of the guide, with example 10.
+
+**Inferred user intent:** Somebody who writes a script should not have to look up each word, and somebody who reads the page should not have to
+ask its author.
+
+**Commit (code):** "Types for an editor, and explanations for the readers"
+
+### What I did
+
+- Each word in `grammar.js` has its arguments now, as TypeScript writes them, beside its sentence.
+- `pkg/script/types.go` joins three things: the fixed part `types.d.ts`, the words of the table, and what rules get. The last comes from the Go
+  types (`ticket`, `text`, `Symbol` and so on) by reflection.
+- `web/src/types.test.ts` gives all examples of the help page to TypeScript, and five typical mistakes.
+- `doc` in the grammar, `answers.doc` in `run.js`, `Script.Docs` and `Script.Doc`, and in the page the component `Why`.
+
+### Why
+
+- **Why cards and not a new kind of window?** A card already opens at rest or by a press, closes with Escape, draws blocks and knows links. The sign
+  `?` only had to be added to what has a card, in `shell/pointer.ts`.
+- **Why a file in `testdata`, if the command computes its output each time?** The test in the page needs it and runs without Go. And a change of the API
+  shows in a review.
+
+### What worked
+
+- TypeScript finds all five mistakes, and says the right word for four of them:
+
+  ```text
+  Property 'ticket' does not exist on type 'SiteBuilder'. Did you mean 'tickets'?
+  Property 'topic' does not exist on type 'Ticket'. Did you mean 'topics'?
+  Argument of type '"newst"' is not assignable to parameter of type …
+  Property 'nme' does not exist on type 'File'. Did you mean 'name'?
+  Property 'lines' does not exist on type 'SourceSymbol'. Did you mean 'line'?
+  ```
+
+- The object form is checked, too: in `{ above: "3" }` it wants a number. The type `How<B>` takes the first argument of each word.
+
+### What didn't work
+
+- **An example of the help page was unclean.** `MONTHS[m - 1]` computes with a text. JavaScript does that, and TypeScript marks it. It is `+m - 1` now.
+- **I wrote messages from memory, and two were wrong.** The help said that TypeScript suggests `date` for `state`, and a test expected a suggestion for
+  `c.nme`. There is none in either case. The help now has a message from the test.
+- **The security scan on GitHub failed for the push before this step:** `G602 (CWE-118): slice index out of range` in `pkg/server/card.go`, at
+  `pairs[i+1]`. The function always gets pairs, so nothing was wrong at run time. It now uses `slices.Chunk`. The scan runs here in a few seconds, and
+  belongs to the checks before a push.
+
+### What I learned
+
+- TypeScript 7 is a program and has no interface for other programs that I could use here. The test starts `tsc`, which takes 0.35 seconds.
+- VS Code does not complain about parameters without a type in a file without a project. The test uses the same setting.
+
+### What was tricky to build
+
+- **What a function in a block gets depends on the place.** On a page it gets the context, on a card first the thing and then the context, and in a
+  section the same as around it. `Given` is a list of arguments with names, and each builder of blocks has it as a parameter of its type. So the editor
+  shows `(thing: Ticket, c: Context)` in a card for tickets.
+
+### What warrants a second pair of eyes
+
+- The words of a fragment are unknown to TypeScript, and it marks them. I found no way for a plain JavaScript file that keeps the check of all other
+  words.
+
+### What should be done in the future
+
+- Sentences for the fields of a ticket, a text and so on. Now an editor shows only their names and types.
+
+### Code review instructions
+
+```text
+GOWORK=off go test ./pkg/script -run "Types|Help" && GOWORK=off go test ./pkg/server -run Expl
+cd web && npx vitest run src/types.test.ts
+```

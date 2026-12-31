@@ -32,6 +32,20 @@ export const Line = ({ text, inLink }: { text: string; inLink?: boolean }) => {
   return <Html html={inLink ? noLinks(html) : html} />;
 };
 
+// A sign that shows what the script says about a part of the page, if it does. Resting on
+// it is enough: shell/pointer.ts
+export const Why = ({ of }: { of: string }) =>
+  useWorld().config.docs.includes(of) && (
+    <button
+      type="button"
+      className="why"
+      data-doc={of}
+      aria-label="What is it?"
+    >
+      ?
+    </button>
+  );
+
 // a part of a page; without content nothing is shown, not even its title
 export function Section({
   title,

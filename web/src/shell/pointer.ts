@@ -22,7 +22,8 @@ import { LINK, linkItems } from './linkItems.ts';
 import { showMenu } from './overlay.ts';
 
 // links with a card. The place above some code has none: the code is there already
-const RESTS = '[data-id]:is(a, .nm), .reg, a[data-in]:not(.from), a[data-rule]';
+const RESTS =
+  '[data-id]:is(a, .nm), .reg, a[data-in]:not(.from), a[data-rule], .why';
 const REST = 550, // milliseconds until the card appears
   LEAVE = 350, // and until it goes away again
   WIDE = 1100; // px; there, source opens beside the first text
@@ -42,8 +43,9 @@ const KIND: Partial<Record<Address['kind'], CardKind>> = {
 };
 // what a link is about, or null if there is nothing to say
 function aboutOf(link: HTMLElement, w: World, from: Address | null) {
-  const { id, reg, rule } = link.dataset,
+  const { id, reg, rule, doc } = link.dataset,
     none = { place: '', at: '' };
+  if (doc) return { ...none, kind: 'doc' as const, id: doc };
   if (reg) return { ...none, kind: 'word' as const, id: reg };
   if (id) {
     const at = link.dataset.at ?? (from && 'at' in from ? from.at : '');
@@ -141,7 +143,7 @@ export function usePointer() {
     const click = (e: MouseEvent) => {
       const t = element(e),
         special = e.ctrlKey || e.metaKey || e.shiftKey || e.button,
-        word = t?.closest<HTMLElement>('.lines :is(.nm, .reg)'),
+        word = t?.closest<HTMLElement>('.lines :is(.nm, .reg), .why'),
         link = t?.closest<HTMLElement>(LINK + ', .nm');
       if (!t || e.defaultPrevented) return;
       if (!link && !word) {
@@ -150,7 +152,7 @@ export function usePointer() {
       }
       if (special) return;
       e.preventDefault();
-      // in source, a name shows its card; in the card, a name leads to its source
+      // in source, a name shows its card, and so does the sign for an explanation; in the card, a name leads to its source
       if (word) {
         clearTimeout(timer);
         resting = false;
@@ -172,7 +174,7 @@ export function usePointer() {
       clearTimeout(timer);
       if (inCard(t)) return;
       const word = t.closest<HTMLElement>(RESTS),
-        here = word?.closest('.prose, .lines');
+        here = word?.closest('.prose, .lines, .why');
       if (here && e.pointerType === 'mouse' && !e.buttons)
         timer = setTimeout(() => {
           resting = true;

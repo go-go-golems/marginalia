@@ -76,17 +76,24 @@ const ordered = (o, known) =>
       ? o
       : fail(`.order() needs a function or one of: ${known.join(', ')}`);
 
-// ---- the words, each with a sentence about it
-const one = (word, about) => [about, (n, s) => (n[word] = text(s, word))];
+// ---- the words: each has a sentence about it, its arguments as TypeScript writes them
+// (marginalia types prints both), and what it does. types.d.ts explains the names in there
+const one = (word, about) => [
+  about,
+  '(text: string)',
+  (n, s) => (n[word] = text(s, word)),
+];
 const many = (word, about) => [
   about,
+  '(...texts: (string | string[])[])',
   (n, ...all) => (n[word] = texts(all, word)),
 ];
 let part = ''; // the file of .marginalia.d that speaks now
 const said = new WeakMap(); // site -> word -> where it was said, and in which part
 // in one file only: otherwise the order of the files would decide
-const once = (word, [about, f]) => [
+const once = (word, [about, takes, f]) => [
   about,
+  takes,
   (n, ...args) => {
     const all = said.get(n) ?? said.set(n, {}).get(n),
       was = all[word];
@@ -96,9 +103,11 @@ const once = (word, [about, f]) => [
     f(n, ...args);
   },
 ];
+const typeOf = kind => kind[0].toUpperCase() + kind.slice(1) + 'Builder';
 // something of which there are several, each with a name of its own
 const several = (kind, list, about) => [
   about,
+  `(name: string, how?: How<${typeOf(kind)}>)`,
   (n, name, how) => {
     if (typeof name !== 'string' || !name) fail(`a ${kind} needs a name`);
     const same = n[list]?.find(x => x.name === name);
@@ -115,19 +124,43 @@ const level = (n, list, by, how) => {
   list.push(f);
   configure('folder', f, how, n);
 };
+// for the readers of the page: what it is, and how to use it
+const DOC = {
+  doc: [
+    'explains it to the readers: a text, or an object with text, example and see',
+    '(doc: string | Doc | ((c: Context) => string | Doc))',
+    (n, x) => {
+      if (!isFunction(x)) documented(x);
+      n.doc = isFunction(x) ? keep(x, 'doc') : keep(() => x, 'doc');
+    },
+  ],
+};
+function documented(x) {
+  if (typeof x === 'string') return { text: x };
+  const known = ['text', 'example', 'see'];
+  if (!x || typeof x !== 'object') fail('.doc() needs a text or an object');
+  for (const [k, v] of Object.entries(x)) {
+    if (!known.includes(k)) fail(unknown('a doc', k, known));
+    if (v != null) text(v, 'doc');
+  }
+  return x;
+}
 const LIST = {
   // of a collection and of the tickets
   folders: [
     'one more level of folders: to which one, or to which ones, an entry belongs',
+    '(by: (entry: T, above: string[]) => Keys, how?: How<FolderBuilder<T>>)',
     (n, by, how) => level(n, ((n.list ??= {}).folders ??= []), by, how),
   ],
   order: [
     'newest, oldest, name, or a function that compares two entries',
+    "(order: 'newest' | 'oldest' | 'name' | Compare<T>)",
     (n, o) =>
       ((n.list ??= {}).order = ordered(o, ['newest', 'oldest', 'name'])),
   ],
   where: [
     'which entries are shown there',
+    '(fits: (entry: T) => unknown)',
     (n, f) => push((n.list ??= {}), 'where', keep(f, 'where')),
   ],
 };
@@ -136,15 +169,18 @@ const block = (n, kind, more) => push(n, 'blocks', { kind, ...more });
 const BLOCKS = {
   text: [
     'Markdown, or a function that makes it',
+    '(markdown: string | ((...given: Given) => unknown))',
     (n, x) => block(n, 'text', { text: told(x, 'text') }),
   ],
   list: [
     'a line for each entry; a function can say what is in the line',
+    '<E>(query: Query<E>, line?: (entry: E, c: Context) => Line | null | undefined)',
     (n, q, row) =>
       block(n, 'list', { of: query(q), row: row && keep(row, 'list') }),
   ],
   table: [
     'a row for each entry: the title of each column, and what is in it',
+    '<E>(query: Query<E>, columns: Record<string, (entry: E, c: Context) => unknown>)',
     (n, q, columns) => {
       const all = Object.entries(columns ?? {});
       if (!all.length) fail('.table() needs columns: { Title: x => x.title }');
@@ -157,6 +193,7 @@ const BLOCKS = {
   ],
   folders: [
     'the entries in folders, with as many levels as wanted',
+    '<E>(query: Query<E>, by: (entry: E, above: string[]) => Keys, how?: How<FolderBuilder<E>>)',
     (n, q, by, how) => {
       const levels = [];
       block(n, 'folders', { of: query(q), levels });
@@ -165,6 +202,7 @@ const BLOCKS = {
   ],
   section: [
     'a part with a title and blocks of its own',
+    '(title: string, how: How<SectionBuilder<Given>>)',
     (n, title, how) => {
       const s = { kind: 'section', title: text(title, 'section') };
       push(n, 'blocks', s);
@@ -173,6 +211,7 @@ const BLOCKS = {
   ],
   facts: [
     'a name and a value in each line; without a value there is no line',
+    '(facts: Record<string, string | ((...given: Given) => unknown)>)',
     (n, all) =>
       block(n, 'facts', {
         facts: Object.entries(all ?? {}).map(([name, x]) => [
@@ -198,14 +237,17 @@ const KINDS = {
     collection: several('collection', 'collections', 'a set of texts'),
     tickets: once('tickets', [
       'how the tickets are shown',
+      '(how: How<TicketsBuilder>)',
       (n, how) => configure('tickets', (n.tickets ??= {}), how, n),
     ]),
     source: once('source', [
       'which code there is, and whose names are known',
+      '(how: How<SourceBuilder>)',
       (n, how) => configure('source', (n.source ??= {}), how, n),
     ]),
     names: [
       'who tells what the names in some files mean; .names() alone: nobody',
+      '(files?: string, how?: How<NamesBuilder>)',
       (n, files, how) => {
         n.names ??= [];
         if (files === undefined) return;
@@ -216,6 +258,7 @@ const KINDS = {
     ],
     facet: [
       'a kind of reader, for whom a part of a text can be',
+      '(id: string, label?: string)',
       (n, id, label = id) =>
         push(n, 'facets', {
           id: text(id, 'facet'),
@@ -224,6 +267,7 @@ const KINDS = {
     ],
     earlier: once('earlier', [
       'a second repository, only on this computer: its name and its path',
+      '(name: string, path: string)',
       (n, name, path) =>
         (n.earlier = {
           name: text(name, 'earlier'),
@@ -236,17 +280,20 @@ const KINDS = {
     ),
     compileCommands: once('compileCommands', [
       'the file that tells clang how to read C',
+      '(path: string)',
       (n, s) => (n.compile_commands = text(s, 'compileCommands')),
     ]),
     studio: once('studio', one('studio', 'the folder of a studio')),
     check: once('check', [
       'for the command marginalia check',
+      '(how: How<CheckBuilder>)',
       (n, how) => configure('check', (n.check ??= {}), how, n),
     ]),
     page: several('page', 'pages', 'a page of your own, in the bar'),
     link: several('link', 'links', 'words in a text that lead somewhere'),
     card: [
       `what appears when the pointer rests on a link: for ${THINGS.join(', ')}, or for the name of a link or a view`,
+      '<K extends keyof Things | (string & {})>(kind: K, how: How<CardBuilder<K extends keyof Things ? Things[K] : any>>)',
       (n, name, how) => {
         const x = placed({ name: text(name, 'card') });
         push(n, 'cards', x);
@@ -256,41 +303,49 @@ const KINDS = {
     view: several('view', 'views', 'how documents of one kind are shown'),
     sidebar: once('sidebar', [
       'how files are named in the list at the left',
+      '(how: How<SidebarBuilder>)',
       (n, how) => configure('sidebar', (n.sidebar ??= {}), how, n),
     ]),
   },
   collection: {
     files: [
       'patterns, in the order that the texts have',
+      '(...patterns: (string | string[])[])',
       (n, ...all) => push(n, 'files', ...texts(all, 'files')),
     ],
     one: one('one', 'what one of them is called: Lab gives "Lab 2"'),
     about: one('about', 'a sentence; it also gives a page of its own'),
     home: [
       'shown one by one on the first page',
+      '(yes?: boolean)',
       (n, yes = true) => (n.home = !!yes),
     ],
     milestone: one('milestone', 'text 02 belongs to the tag of this and 02'),
     facet: one('facet', 'only for this kind of reader'),
     style: one('style', 'a style sheet for the drawings in HTML texts'),
     ...LIST,
+    ...DOC,
   },
-  tickets: LIST,
+  tickets: { ...LIST, ...DOC },
   folder: {
     title: [
       'what the page calls it, from its key',
+      '(title: (key: string) => unknown)',
       (n, f) => (n.title = keep(f, 'title')),
     ],
     about: [
       'a sentence below its title, from its key and its entries',
+      '(about: (key: string, entries: T[]) => unknown)',
       (n, f) => (n.about = keep(f, 'about')),
     ],
     order: [
       'name, newest, size, or a function that compares two keys',
+      "(order: 'name' | 'newest' | 'size' | Compare<string>)",
       (n, o) => (n.order = ordered(o, ['name', 'newest', 'size'])),
     ],
     above: [
       'only where there are more than so many entries',
+      '(count: number)',
       (n, k) =>
         (n.above = Number.isInteger(k)
           ? k
@@ -299,6 +354,7 @@ const KINDS = {
     rest: one('rest', 'the name for entries that belong to no folder'),
     folders: [
       'a level inside of this one',
+      '(by: (entry: T, above: string[]) => Keys, how?: How<FolderBuilder<T>>)',
       (n, by, how) => level(n, n.levels, by, how),
     ],
   },
@@ -309,6 +365,7 @@ const KINDS = {
     without: many('without', "other people's code; without words: none"),
     choose: [
       'which symbol a word in a text means: a function that gives one of them',
+      '(choose: (word: string, all: SourceSymbol[], text: string) => SourceSymbol | null | undefined)',
       (n, how) => (n.choose = keep(how, 'choose')),
     ],
   },
@@ -322,11 +379,14 @@ const KINDS = {
   page: {
     at: [
       'its address, such as /security',
+      '(address: string)',
       (n, s) => (n.address = text(s, 'at')),
     ],
     about: one('about', 'a sentence below its title'),
+    ...DOC,
     param: [
       'something that a reader can set',
+      '(param: Param)',
       (n, p) => {
         const x = nodes.get(p);
         if (!x?.param) fail('.param() needs a param("…", …)');
@@ -339,19 +399,23 @@ const KINDS = {
   card: {
     where: [
       'only for these; the first card that fits is used',
+      '(fits: (thing: T, c: Context) => unknown)',
       (n, f) => push(n, 'where', keep(f, 'where')),
     ],
-    own: ['what Marginalia shows by itself', n => block(n, 'own')],
+    own: ['what Marginalia shows by itself', '()', n => block(n, 'own')],
     ...BLOCKS,
   },
   view: {
     files: many('files', 'patterns for these documents'),
+    ...DOC,
     head: [
       'what stands above the text',
+      '(how: How<HeadBuilder>)',
       (n, how) => configure('head', (n.head ??= { blocks: [] }), how, n),
     ],
     section: [
       'what happens to the sections whose title fits a pattern',
+      '(title: RegExp | string, how: How<PartBuilder>)',
       (n, x, how) => {
         const s = placed({ match: pattern(x, 'section', '/^Step \\d+/') });
         push(n, 'sections', s);
@@ -360,49 +424,59 @@ const KINDS = {
     ],
   },
   head: {
-    own: ['the usual line with ticket and date', n => block(n, 'own')],
+    own: ['the usual line with ticket and date', '()', n => block(n, 'own')],
     ...BLOCKS,
   },
   part: {
     order: [
       'newest, or a function that compares two; other sections stay',
+      "(order?: 'newest' | Compare<Section>)",
       (n, x = 'newest') => (n.order = ordered(x, ['newest'])),
     ],
     fold: [
       'closed at first: all of them, or those for which a function says so',
+      '(fold?: (section: Section, all: Section[]) => unknown)',
       (n, how) => (n.fold = how === undefined || keep(how, 'fold')),
     ],
     hide: [
       'left out, and a line says so: all, or as a function says',
+      '(hide?: (section: Section, all: Section[]) => unknown)',
       (n, how) => (n.hide = how === undefined || keep(how, 'hide')),
     ],
     about: [
       'a sentence below the title',
+      '(about: string | ((section: Section, all: Section[]) => unknown))',
       (n, x) => (n.about = told(x, 'about')),
     ],
   },
   link: {
     match: [
       'which words: a pattern such as /RFC \\d+/, or exactly this text',
+      '(words: RegExp | string)',
       (n, x) => (n.match = pattern(x, 'match', '/RFC \\d+/')),
     ],
     to: [
       'where they lead: an address or an entry; nothing makes no link',
+      '(to: string | ((match: RegExpExecArray, repo: Repo) => string | Entry | null | undefined))',
       (n, x) => (n.to = told(x, 'to')),
     ],
     hint: [
       'what appears when the pointer rests on them',
+      '(hint: string | ((match: RegExpExecArray, found: any) => unknown))',
       (n, x) => (n.hint = told(x, 'hint')),
     ],
     must: [
       'marginalia check reports words that lead nowhere',
+      '()',
       n => (n.must = true),
     ],
     within: many('within', 'only in these files'),
+    ...DOC,
   },
   param: {
     range: [
       'a number from … to …, in steps of …',
+      '(from: number, to: number, step?: number)',
       (n, min, max, step = 1) => {
         if (![min, max, step].every(Number.isFinite) || min >= max || step <= 0)
           fail('.range() needs numbers: from, to, and perhaps a step');
@@ -411,15 +485,22 @@ const KINDS = {
     ],
     choice: [
       'one of these texts',
+      '(...texts: (string | string[])[])',
       (n, ...all) => (n.choice = texts(all, 'choice')),
     ],
-    toggle: ['yes or no', n => (n.toggle = true)],
+    toggle: ['yes or no', '()', n => (n.toggle = true)],
     label: one('label', 'what stands beside it'),
-    start: ['its value until a reader sets another', (n, x) => (n.start = x)],
+    ...DOC,
+    start: [
+      'its value until a reader sets another',
+      '(value: number | string | boolean)',
+      (n, x) => (n.start = x),
+    ],
   },
   sidebar: {
     file: [
       'files that fit a pattern; the first rule that fits counts',
+      '(pattern: string, how: How<FileBuilder>)',
       (n, pattern, how) => {
         const r = placed({ files: text(pattern, 'file') });
         push(n, 'rules', r);
@@ -430,10 +511,12 @@ const KINDS = {
   file: {
     label: [
       'what stands there in place of its name',
+      '(label: string | ((file: File) => unknown))',
       (n, x) => (n.label = told(x, 'label')),
     ],
     side: [
       'a short text in small letters at the right',
+      '(side: string | ((file: File) => unknown))',
       (n, x) => (n.side = told(x, 'side')),
     ],
   },
@@ -463,7 +546,7 @@ function builder(kind, node, parent) {
             ]),
           );
         return (...args) => {
-          if (own) own[1](node, ...args);
+          if (own) own[2](node, ...args);
           else if (theirs) theirs(b, ...args);
           else use(b, args, more);
           return b;
@@ -503,14 +586,20 @@ const queries = [];
 const query = q =>
   nodes.get(q)?.query ?? fail('this needs a query, such as tickets()');
 const steps = {
-  where: ['only these entries', f => ({ where: keep(f, 'where') })],
+  where: [
+    'only these entries',
+    '(fits: (entry: T, c: Context) => unknown)',
+    f => ({ where: keep(f, 'where') }),
+  ],
   order: [
     'newest, oldest, name, or a function that compares two entries',
+    "(order: 'newest' | 'oldest' | 'name' | Compare<T>)",
     o => ({ order: ordered(o, ['newest', 'oldest', 'name']) }),
   ],
-  newest: ['the newest first', () => ({ order: 'newest' })],
+  newest: ['the newest first', '()', () => ({ order: 'newest' })],
   take: [
     'only the first ones: how many, or a function that says it',
+    '(count: number | ((c: Context) => number))',
     k => ({
       take: Number.isInteger(k)
         ? k
@@ -530,7 +619,7 @@ function made(q) {
           if (!Object.hasOwn(steps, word))
             fail(unknown('a query', word, Object.keys(steps)));
           return (...args) =>
-            made({ from: n.query, ...steps[word][1](...args) });
+            made({ from: n.query, ...steps[word][2](...args) });
         },
       },
     );
@@ -599,6 +688,17 @@ exports.words = () =>
 
 // ---- for the program that runs it
 const host = {
+  grammar: () =>
+    JSON.stringify(
+      Object.entries({ ...KINDS, query: steps }).map(([name, words]) => ({
+        name,
+        words: Object.entries(words).map(([w, [about, takes]]) => [
+          w,
+          about,
+          takes,
+        ]),
+      })),
+    ),
   THINGS,
   functions,
   queries,
@@ -608,6 +708,7 @@ const host = {
   unknown,
   Misuse,
   fail: s => fail(s),
+  documented,
   speaks: name => {
     part = name;
   },
@@ -701,7 +802,19 @@ function described(site) {
         wrong.push(`link "${l.name}" has no ${word}(…)\n  at ${l.at}`);
   if (wrong.length) fail(wrong.join('\n'), '');
   settings.source = Object.keys(source).length ? source : undefined;
-  settings.collections = settings.collections?.map(({ list, ...c }) => c);
+  // each has a name of its own, which the page knows, too
+  const docs = [];
+  const explained = (of, x) => x?.doc && docs.push({ of, doc: x.doc });
+  explained('tickets', tickets);
+  for (const c of settings.collections ?? [])
+    explained(`collection ${c.name}`, c);
+  for (const p of pages ?? []) {
+    explained(`page ${p.name}`, p);
+    for (const x of p.params ?? []) explained(`param ${p.name}/${x.name}`, x);
+  }
+  for (const l of links ?? []) explained(`link ${l.name}`, l);
+  for (const v of views ?? []) explained(`view ${v.name}`, v);
+  settings.collections = settings.collections?.map(({ list, doc, ...c }) => c);
   const withLines = (all = []) => all.map(x => ({ ...x, at: x.at }));
   host.site = {
     collections: names,
@@ -712,6 +825,7 @@ function described(site) {
     views: withLines(views),
     sidebar: withLines(sidebar?.rules),
     choose,
+    docs,
   };
   return JSON.stringify({
     settings,

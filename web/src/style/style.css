@@ -1101,6 +1101,27 @@ a.row:hover b {
   gap: 8px;
   color: var(--quiet);
 }
+.params > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.why {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  vertical-align: middle;
+  color: var(--quiet);
+  font: 500 11px/1 var(--sans);
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  cursor: help;
+}
+.why:hover {
+  color: var(--link);
+  border-color: currentcolor;
+}
 .params output {
   min-width: 3ch;
   color: var(--ink);

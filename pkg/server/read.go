@@ -60,9 +60,9 @@ func (s *Server) getConfig(r *http.Request, who asker) (any, error) {
 	if !who.local {
 		c.Earlier = nil
 	}
-	pages, cards, problems := []script.PageHead{}, []string{}, []script.Problem{}
+	pages, cards, docs, problems := []script.PageHead{}, []string{}, []string{}, []script.Problem{}
 	if s.script != nil {
-		cards = s.script.Cards(r.Context())
+		cards, docs = s.script.Cards(r.Context()), s.script.Docs(r.Context())
 		pages, problems = s.script.Pages(r.Context()), s.script.Problems()
 	}
 	return struct {
@@ -72,8 +72,9 @@ func (s *Server) getConfig(r *http.Request, who asker) (any, error) {
 		Studio    bool              `json:"studio"`
 		Pages     []script.PageHead `json:"pages"`    // that a script describes
 		Cards     []string          `json:"cards"`    // what it has cards for
+		Docs      []string          `json:"docs"`     // what it explains: "page Security"
 		Problems  []script.Problem  `json:"problems"` // why changes of the script do not count
-	}{c, c.Milestone(), s.glossary, s.studio != nil, pages, cards, problems}, nil
+	}{c, c.Milestone(), s.glossary, s.studio != nil, pages, cards, docs, problems}, nil
 }
 
 // ---- comments, as somebody may see them

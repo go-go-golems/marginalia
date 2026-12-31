@@ -8,6 +8,7 @@ export type CardKind =
   | 'file'
   | 'ticket'
   | 'commit'
+  | 'doc' // a part of the script that it explains itself
   | ''; // another page of ours, or one elsewhere
 
 export interface Card {

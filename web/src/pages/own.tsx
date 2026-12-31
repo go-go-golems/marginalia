@@ -7,7 +7,7 @@ import { useApp, useSend } from '../state/store.ts';
 import type { Context } from '../text/world.ts';
 import { Failed } from '../views/Failed.tsx';
 import { Blocks } from './blocks.tsx';
-import { Line, Page } from './parts.tsx';
+import { Line, Page, Why } from './parts.tsx';
 
 const LATER = 150; // milliseconds after the last move, the server is asked
 const asText = (x: Param['value']) =>
@@ -117,7 +117,9 @@ export function OwnPage({
     { value, move } = useParams(page, p, answered);
   return (
     <Page className="own">
-      <h1>{p.title}</h1>
+      <h1>
+        {p.title} <Why of={`page ${p.title}`} />
+      </h1>
       {p.about && (
         <p className="lead">
           <Line text={p.about} />
@@ -126,12 +128,10 @@ export function OwnPage({
       {!!p.params.length && (
         <form className="params" onSubmit={e => e.preventDefault()}>
           {p.params.map(x => (
-            <Control
-              key={x.name}
-              x={x}
-              value={value(x)}
-              move={to => move(x.name, to)}
-            />
+            <span key={x.name}>
+              <Control x={x} value={value(x)} move={to => move(x.name, to)} />
+              <Why of={`param ${p.title}/${x.name}`} />
+            </span>
           ))}
         </form>
       )}

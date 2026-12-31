@@ -26,6 +26,7 @@ const config = {
   studio: false,
   pages: [],
   cards: [],
+  docs: [],
   problems: [],
   glossary: {
     CR2: manual('cr2'),
