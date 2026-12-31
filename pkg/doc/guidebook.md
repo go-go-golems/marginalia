@@ -7,10 +7,13 @@ Topics:
 - agents
 - comments
 Commands:
+- check
 - comments
+- config
 - doing
 - names
 - serve
+- texts
 Flags:
 - repo
 - network
@@ -29,12 +32,12 @@ server runs, and an open page shows your answer at once.
 ## The short version
 
 ```bash
-marginalia comments wait           # in the background, until one asks
-marginalia comments show 2bfca5    # the comment with its lines again
+marginalia comments wait           # in the background: all that wait
+marginalia comments show 2bfca5    # one of them again
 marginalia comments reply 2bfca5 <<'END'
 Nothing: the loop ends before its first step, see boot/image.c:81.
 END
-marginalia comments wait           # again
+marginalia comments wait           # again, when all have an answer
 ```
 
 All commands work from any folder of the repository. `--repo PATH` names another one.
@@ -52,8 +55,9 @@ marginalia texts       # the titles, in the order of the page
 
 The page has four kinds of things:
 
-- **Texts** are Markdown files (`.md`) that belong to a collection. Without settings there is one collection: the Markdown files at the
-  top and in `docs/`. Nothing else is shown as a text. HTML and `.txt` files are in the list of files and open as source.
+- **Texts** are Markdown (`.md`) and HTML files (`.html`) that belong to a collection. Without settings there is one collection: the Markdown
+  files at the top and in `docs/` or `doc/`. HTML is a text only if a collection in the settings has it. All other files are in the list of
+  files and open as source or as a picture.
 - **Tickets** are found by themselves: each `ttmp/<date>/<folder>/index.md` of docmgr with a `Ticket:` in its front matter. They have the pages
   `/tickets` and `/diary`, and need no collection. `/diary` shows the steps of the tickets' diaries. A diary elsewhere is a collection like any other.
 - **Source** is every file that git knows or does not ignore. Names in it have cards and links.
@@ -92,7 +96,7 @@ Call `marginalia config` again. The column `note` says where a collection is sho
 | indexed code | files whose names have cards | 1327 | |
 | names clang | `**/*.c` | 361 | may not run, so names are searched in the text |
 
-- A collection with 0 files has a wrong pattern, or its files are not Markdown.
+- A collection with 0 files has a wrong pattern, or its files are neither Markdown nor HTML.
 - If `indexed code` is several thousand, much of it is probably not the project's own. Name its folders in `source.only`, or what to
   leave out in `source.without`.
 - An unknown key is an error that names its line.
@@ -135,7 +139,8 @@ Commit `.marginalia.yaml`. The comments in `.marginalia/` are private, and git i
 
 ### Waiting
 
-`marginalia comments wait` looks once a second and ends with the first comment that waits. While it runs, the page says "LLM reads
+`marginalia comments wait` looks once a second. As soon as a comment waits for you, it prints **all** that do, the oldest first, and
+ends. If some wait already, it does so at once. While it waits, the page says "LLM reads
 comments", so people know that somebody will answer. Start it as a background task that wakes you when it ends. Do not call
 `pending` again and again instead: that costs you a turn each time, and the page does not show that you are there. If you have no background
 tasks, call it in the foreground with a limit, `timeout 600 marginalia comments wait`, and again when the time is over.
@@ -154,6 +159,7 @@ What does `map()` do if a part of the file is empty? It gets 0 bytes then.
 1 waiting for an answer
 ```
 
+- The last line says how many it has printed. There is no need to call `pending` after it.
 - `2bfca5` is the id for all other commands.
 - `>` marks the lines that the comment is on. The numbers are those of the file **as it is now**, also if it has changed.
 - `(changed since; it was 91-91)` means that the text of these lines is no longer the same. The old lines follow with `was |`. Read
@@ -226,7 +232,8 @@ If the comment asks for a change and it is within your task, make the change fir
 An answered comment no longer waits, and stays open. Leave resolving to the person who asked, unless they tell you to:
 `marginalia comments resolve ID`.
 
-Then start `wait` again. If two comments wait, it prints both; answer both first, or it ends at once.
+Reading a comment marks nothing. It waits until it has an answer or is resolved. So answer all that `wait` has printed, and then start it
+again. Otherwise it ends at once with the rest.
 
 ### Whose request it is
 
@@ -314,7 +321,14 @@ too:
 ```bash
 marginalia comments list --state waiting --format json
 marginalia comments pending --with-glaze-output --format json
+marginalia comments wait --with-glaze-output --max-output-rows 2
 ```
+
+- For `wait`, `pending` and `show`, `--with-glaze-output` has to be there. Without it, `--format` and `--max-output-rows` do nothing.
+- A row has the place and the **last** message of a comment. The lines, the earlier messages and the cutout of a picture are only in the text,
+  so read `comments show ID` before you answer. Of `show`, each message is a row.
+- `--max-output-rows 2` prints the first two. It does not say that more wait, and these two come again until they have an answer.
+- `--output-fields id,text` picks columns. `--help --long-help` shows all options.
 
 `--state` is `open` (default), `waiting`, `resolved` or `all`. Notes that people wrote to themselves appear in none of these. They are
 private: do not read them from the database.
