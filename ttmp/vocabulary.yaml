@@ -11,6 +11,8 @@ topics:
       description: The Go code of Marginalia
     - slug: marginalia
       description: Marginalia itself
+    - slug: javascript
+      description: JavaScript that a repository or a user gives to Marginalia
 docTypes:
     - slug: design-doc
       description: Structured rationale and architecture notes

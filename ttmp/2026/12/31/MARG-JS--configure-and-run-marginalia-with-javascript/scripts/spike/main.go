@@ -1,0 +1,401 @@
+//go:build ignore
+
+// The spike of MARG-JS: it runs a .marginalia.js and shows what comes out.
+package main
+
+import (
+	"context"
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/bmatcuk/doublestar/v4"
+	"github.com/dlclark/regexp2/v2"
+	"github.com/dop251/goja"
+	"github.com/dop251/goja_nodejs/require"
+	"github.com/go-go-golems/go-go-goja/pkg/engine"
+	"github.com/go-go-golems/marginalia/pkg/config"
+	"github.com/go-go-golems/marginalia/pkg/names"
+	"github.com/go-go-golems/marginalia/pkg/project"
+	"github.com/go-go-golems/marginalia/pkg/repo"
+)
+
+//go:embed grammar.js
+var grammar string
+
+//go:embed run.js
+var run string
+
+func must[T any](v T, err error) T {
+	if err != nil {
+		fmt.Println(err)
+		os.Exit(1)
+	}
+	return v
+}
+
+func open() *engine.Runtime {
+	f := must(engine.NewRuntimeFactoryBuilder(
+		engine.WithImplicitDefaultRegistryModules(false),
+		engine.WithDataOnlyDefaultRegistryModules(false),
+		engine.WithoutDefaultGlobals(engine.DefaultGlobals()...),
+		engine.WithRequireOptions(require.WithLoader(func(p string) ([]byte, error) { return nil, require.ModuleFileDoesNotExistError })),
+	).WithModules(engine.NativeModuleRegistrar{ModuleName: "marginalia", Loader: func(vm *goja.Runtime, m *goja.Object) {
+		for _, x := range [][2]string{{"grammar.js", grammar}, {"run.js", run}} {
+			p := goja.MustCompile("marginalia/"+x[0], "(function(exports){"+x[1]+"\n})", false)
+			fn, _ := goja.AssertFunction(must(vm.RunProgram(p)))
+			if _, err := fn(goja.Undefined(), m.Get("exports")); err != nil {
+				panic(err)
+			}
+		}
+	}}).Build())
+	return must(f.NewRuntime())
+}
+
+// call runs f on the thread of the script, and stops it after d.
+func call(rt *engine.Runtime, d time.Duration, f func(vm *goja.Runtime) (any, error)) (any, error) {
+	return rt.Owner.Call(context.Background(), "spike", func(_ context.Context, vm *goja.Runtime) (any, error) {
+		defer limited(vm, d)()
+		return f(vm)
+	})
+}
+
+// limited stops the script after a time, unless the function that it gives is called before.
+func limited(vm *goja.Runtime, d time.Duration) func() {
+	var mu sync.Mutex
+	over := false
+	t := time.AfterFunc(d, func() {
+		mu.Lock()
+		defer mu.Unlock()
+		if !over {
+			vm.Interrupt("it took longer than " + d.String())
+		}
+	})
+	return func() {
+		t.Stop()
+		mu.Lock()
+		over = true
+		mu.Unlock()
+		vm.ClearInterrupt()
+	}
+}
+
+// goja cannot interrupt a search with a pattern, but its library for them has a limit.
+func init() { regexp2.DefaultMatchTimeout = 200 * time.Millisecond }
+
+type entry struct {
+	ID     string   `json:"id"`
+	Title  string   `json:"title"`
+	Status string   `json:"status"`
+	Date   string   `json:"date"`
+	Topics []string `json:"topics"`
+	Open   int      `json:"open"`
+}
+
+var (
+	day    = regexp.MustCompile(`ttmp/(\d{4})/(\d\d)/(\d\d)/`)
+	topics = regexp.MustCompile(`(?m)^Topics:\n((?:\s+- .*\n)+)`)
+)
+
+func entries(root string) []entry {
+	c := must(config.Load(root))
+	r := must(repo.New(c))
+	out := []entry{}
+	for _, t := range project.New(c, r).Work().Tickets {
+		e := entry{ID: t.ID, Title: t.Title, Status: t.Status, Topics: []string{}}
+		if m := day.FindStringSubmatch(t.Base); m != nil {
+			e.Date = strings.Join(m[1:], "-")
+		}
+		if m := topics.FindStringSubmatch(r.Read(t.Index, "")); m != nil {
+			for _, s := range strings.Split(strings.TrimSpace(m[1]), "\n") {
+				e.Topics = append(e.Topics, strings.Trim(strings.TrimSpace(s), "- "))
+			}
+		}
+		for _, x := range t.Tasks {
+			if !x.Done {
+				e.Open++
+			}
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+// ask calls one of the questions in run.js, and gives its JSON.
+func ask(rt *engine.Runtime, lib *goja.Object, d time.Duration, name string, words ...string) (string, error) {
+	v, err := call(rt, d, func(vm *goja.Runtime) (any, error) {
+		f, _ := goja.AssertFunction(lib.Get(name))
+		args := []goja.Value{}
+		for _, w := range words {
+			args = append(args, vm.ToValue(w))
+		}
+		v, err := f(goja.Undefined(), args...)
+		if err != nil || goja.IsUndefined(v) {
+			return "", err
+		}
+		return v.String(), nil
+	})
+	if err != nil {
+		return "", err
+	}
+	return v.(string), nil
+}
+
+func main() {
+	start := time.Now()
+	rt := open()
+	defer func() { _ = rt.Close(context.Background()) }()
+	opened := time.Since(start)
+	file := os.Args[1]
+	src := must(os.ReadFile(file))
+	var lib *goja.Object
+	load := func(vm *goja.Runtime) (any, error) {
+		v, err := rt.Require.Require("marginalia")
+		if err != nil {
+			return nil, err
+		}
+		lib = v.ToObject(vm)
+		p, err := goja.Compile(filepath.Base(file), "(function(module,exports,require){"+string(src)+"\n})", true)
+		if err != nil {
+			return nil, err
+		}
+		f, err := vm.RunProgram(p)
+		if err != nil {
+			return nil, err
+		}
+		fn, _ := goja.AssertFunction(f)
+		m := vm.NewObject()
+		_ = m.Set("exports", vm.NewObject())
+		real, _ := goja.AssertFunction(vm.Get("require"))
+		only := func(c goja.FunctionCall) goja.Value {
+			if n := c.Argument(0).String(); n != "marginalia" && !strings.HasPrefix(n, "./") {
+				panic(vm.NewTypeError("there is no module %q here: a .marginalia.js can load \"marginalia\" and files of the repository, such as \"./tools/pages.js\"", n))
+			}
+			return must(real(goja.Undefined(), c.Argument(0)))
+		}
+		if _, err := fn(goja.Undefined(), m, m.Get("exports"), vm.ToValue(only)); err != nil {
+			return nil, err
+		}
+		done, _ := goja.AssertFunction(lib.Get("_done"))
+		out, err := done(goja.Undefined(), m.Get("exports"))
+		if err != nil {
+			return nil, err
+		}
+		return out.String(), nil
+	}
+	start = time.Now()
+	ir, err := call(rt, 2*time.Second, load)
+	loaded := time.Since(start)
+	if err != nil {
+		if x, ok := err.(*goja.Exception); ok {
+			fmt.Println(x.Value())
+		} else {
+			fmt.Println(err)
+		}
+		os.Exit(1)
+	}
+	if len(os.Args) < 3 {
+		fmt.Println(ir)
+		return
+	}
+	es := entries(os.Args[2])
+	texts := map[string][]text{}
+	k := must(config.Load(os.Args[2]))
+	for _, c := range project.New(k, must(repo.New(k))).Work().Collections {
+		for _, t := range c.Texts {
+			texts[c.Name] = append(texts[c.Name], text{t.Path, t.Title, t.About, t.Date, t.Words})
+		}
+	}
+	what, words := os.Args[3], os.Args[4:]
+	if what == "times" {
+		n := 1
+		fmt.Sscan(words[0], &n)
+		real := es
+		for i := 1; i < n; i++ {
+			es = append(es, real...)
+		}
+	}
+	b := must(json.Marshal(map[string]any{"tickets": es, "texts": texts, "today": "2026-12-31",
+		"symbols": symbols(k, ir.(string))}))
+	start = time.Now()
+	must(ask(rt, lib, 5*time.Second, "_give", string(b)))
+	gave := time.Since(start)
+	start = time.Now()
+	out := ""
+	switch what {
+	case "folders", "times":
+		out = must(ask(rt, lib, 5*time.Second, "_folders"))
+	case "page":
+		out = must(ask(rt, lib, time.Second, "_page", append(words, "")[0], append(words, "", "")[1]))
+	case "card":
+		to := map[string]any{"kind": words[0], "id": words[1]}
+		if words[0] == "text" {
+			for _, t := range project.New(k, must(repo.New(k))).Work().Tickets {
+				for _, d := range t.Docs {
+					if d.Path == words[1] {
+						to["thing"] = map[string]any{"path": d.Path, "title": d.Title, "about": d.About, "words": d.Words, "ticket": t.ID}
+					}
+				}
+			}
+		}
+		out = must(ask(rt, lib, time.Second, "_card", string(must(json.Marshal(to)))))
+	case "view":
+		out = must(ask(rt, lib, time.Second, "_view", document(os.Args[2], words[0], ir.(string))))
+	case "links":
+		out = must(ask(rt, lib, time.Second, "_links", matches(ir.(string), string(must(os.ReadFile(words[0]))))))
+	}
+	took := time.Since(start)
+	if what != "times" {
+		fmt.Println(out)
+	}
+	fmt.Fprintf(os.Stderr, "%d tickets, %d bytes; runtime %v, load %v, give %v, %s %v\n", len(es), len(b),
+		opened.Round(10*time.Microsecond), loaded.Round(10*time.Microsecond), gave.Round(10*time.Microsecond), what, took.Round(10*time.Microsecond))
+}
+
+type symbol struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Kind string `json:"kind"`
+	Path string `json:"path"`
+	Line int    `json:"line"`
+}
+
+// symbols reads in the data which queries need them, and looks up only those.
+func symbols(k *config.Config, ir string) map[string][]symbol {
+	var d struct{ Queries []struct{ From string } }
+	if err := json.Unmarshal([]byte(ir), &d); err != nil {
+		panic(err)
+	}
+	out := map[string][]symbol{}
+	for _, q := range d.Queries {
+		files, ok := strings.CutPrefix(q.From, "symbols ")
+		if !ok || out[files] != nil {
+			continue
+		}
+		r := must(repo.New(k))
+		n := names.New(k, r)
+		for _, p := range r.Files("") {
+			if ok, _ := doublestar.Match(files, p); ok {
+				for _, b := range n.Of("").File(p).Outline {
+					out[files] = append(out[files], symbol{b.ID, b.Name, b.Kind, b.Path, b.Line})
+				}
+			}
+		}
+		n.Close()
+	}
+	return out
+}
+
+type section struct {
+	Title string `json:"title"`
+	Level int    `json:"level"`
+	Line  int    `json:"line"`
+	End   int    `json:"end"`
+	Text  string `json:"text"`
+	Words int    `json:"words"`
+}
+
+// document gives what a view needs: the lines between --- at the top, and the sections.
+func document(root, path, ir string) string {
+	var d struct {
+		Views []struct {
+			Name  string
+			Files []string
+		}
+	}
+	if err := json.Unmarshal([]byte(ir), &d); err != nil {
+		panic(err)
+	}
+	name := ""
+	for _, v := range d.Views {
+		for _, p := range v.Files {
+			if ok, _ := doublestar.Match(p, path); ok && name == "" {
+				name = v.Name
+			}
+		}
+	}
+	if name == "" {
+		fmt.Println("no view fits", path)
+		os.Exit(1)
+	}
+	lines := strings.Split(string(must(os.ReadFile(filepath.Join(root, path)))), "\n")
+	front, at, code, all := map[string]string{}, 0, false, []section{}
+	if lines[0] == "---" {
+		for at = 1; at < len(lines) && lines[at] != "---"; at++ {
+			if k, v, ok := strings.Cut(lines[at], ": "); ok && k == strings.TrimSpace(k) {
+				front[k] = strings.Trim(v, `"'`)
+			}
+		}
+	}
+	for i := at; i < len(lines); i++ {
+		if strings.HasPrefix(lines[i], "```") {
+			code = !code
+		}
+		mark, title, ok := strings.Cut(lines[i], " ")
+		if n := len(mark); !code && ok && n > 0 && n < 5 && strings.Trim(mark, "#") == "" {
+			all = append(all, section{Title: title, Level: n, Line: i + 1})
+		}
+	}
+	for i := range all {
+		s := &all[i]
+		s.End = len(lines)
+		for _, next := range all[i+1:] {
+			if next.Level <= s.Level {
+				s.End = next.Line - 1
+				break
+			}
+		}
+		s.Text = strings.TrimSpace(strings.Join(lines[s.Line:s.End], "\n"))
+		s.Words = len(strings.Fields(s.Text))
+	}
+	return string(must(json.Marshal(map[string]any{"name": name, "path": path, "front": front, "sections": all})))
+}
+
+type matched struct {
+	Name    string     `json:"name"`
+	Matches [][]string `json:"matches"`
+}
+
+// matches searches with Go's patterns, which take time in proportion to the text.
+func matches(ir, text string) string {
+	var d struct {
+		Links []struct {
+			Name  string
+			Match struct{ Source, Flags string }
+		}
+	}
+	if err := json.Unmarshal([]byte(ir), &d); err != nil {
+		panic(err)
+	}
+	out := []matched{}
+	for _, l := range d.Links {
+		p, err := regexp.Compile(map[bool]string{true: "(?i)"}[strings.Contains(l.Match.Flags, "i")] + l.Match.Source)
+		if err != nil {
+			fmt.Printf("link %q: %v\n", l.Name, err)
+			os.Exit(1)
+		}
+		m, seen := matched{l.Name, [][]string{}}, map[string]bool{}
+		for _, x := range p.FindAllStringSubmatch(text, -1) {
+			if !seen[x[0]] {
+				seen[x[0]] = true
+				m.Matches = append(m.Matches, x)
+			}
+		}
+		out = append(out, m)
+	}
+	return string(must(json.Marshal(out)))
+}
+
+type text struct {
+	Path  string `json:"path"`
+	Title string `json:"title"`
+	About string `json:"about"`
+	Date  string `json:"date"`
+	Words int    `json:"words"`
+}

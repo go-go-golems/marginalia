@@ -1,0 +1,212 @@
+---
+Title: Diary
+Ticket: MARG-JS
+Status: active
+Topics:
+    - marginalia
+    - go
+    - javascript
+DocType: reference
+Intent: long-term
+Owners: []
+RelatedFiles:
+    - Path: repo://ttmp/2026/12/31/MARG-JS--configure-and-run-marginalia-with-javascript/scripts/02-examples.sh
+      Note: runs every example
+    - Path: repo://ttmp/2026/12/31/MARG-JS--configure-and-run-marginalia-with-javascript/scripts/facts/main.go
+      Note: limits of goja
+    - Path: repo://ttmp/2026/12/31/MARG-JS--configure-and-run-marginalia-with-javascript/scripts/live/main.go
+      Note: the direct API
+ExternalSources: []
+Summary: 'How the guide for the JavaScript API came about: the spike, the wrong turns, and the wishes that were added'
+LastUpdated: 2026-12-31T11:01:20.049025713-05:00
+WhatFor: ""
+WhenToUse: ""
+---
+
+# Diary
+
+## Goal
+
+This diary records how the guide for a JavaScript API of Marginalia was made: what was tried, what was wrong at first, and what a
+reviewer should look at.
+
+## Step 1: Reading, a spike, and the guide
+
+The question was whether a repository can describe its folders, pages and links in JavaScript, with go-go-goja. I read Marginalia and
+go-go-goja first, and then wrote a small program outside of Marginalia, the *spike*. It runs the examples of the guide on the 149
+tickets of go-go-goja, so that no example and no message in the guide is invented.
+
+The result is the guide in `design-doc/`. Nothing in Marginalia itself was changed.
+
+### Prompt Context
+
+**User prompt (verbatim):**
+
+```text
+Ok, let's add a go-go-goja JS API to configure / run the system.
+
+For exampe, i would like to be able to specify how to create subdirectories
+for like, copious amounts ot tickets, or be abl eto create index pages, or
+which symbolsl to turn into what, etc...
+
+Create a JS API based on a fluent builder pattern around a core grammar of
+composable components that can be customized with lambdas (that can be run at
+build time, but also at runtime depending on the component / grammar), with an
+IR / DAG pattern, or a more direct one (say, mutations) if used for runtime
+stuff like an agent interacting with the environment. You don't need to build
+your own parser or interpreter, JS even if not sandboxed is fine. The JS can
+define parameters (sliders, etc...). Implementation can use proxy objects to
+return better diagnostics when the API is used improperly. You can use
+"fragments" to extend individual components methods / attributes.
+Output only examples, from simple to complex, on how to manage this.
+
+Also allow  different objects / constructs to take a doc() method with object
+doc({}) or doc(x => ...) in order to have dynamic docs, to do rich doc /
+highlights / autocomplete / etc...
+
+Create a new docmgr ticket for that and Create  a detailed analysis / design /
+implementation guide that is for a new intern, explaining all the parts of the
+system needed to understand what it is, with prose paragraphs and bullet point
+sand pseudocode and diagrams and api references and file references. It should
+be very clear and technical. Store in the ticket and the nupload to remarkable.
+```
+
+(The lines are wrapped here. The part from "Create a JS API" to "etc..." was pasted text.)
+
+**Assistant interpretation:** A ticket and a guide for a newcomer. No implementation yet.
+
+**Inferred user intent:** Decide about the form of the API before it is built, with a document that somebody else could build from.
+
+### What I did
+
+- Read `pkg/config`, `pkg/project`, `pkg/names`, `pkg/server`, `pkg/repo` and the page in `web/src`, at `c83e154`.
+- Read `pkg/engine` and `pkg/runtimeowner` of go-go-goja.
+- Wrote `scripts/spike/` (grammar, run, host), `scripts/live/` (the direct API) and `scripts/facts/` (limits of goja).
+- Wrote 15 examples and 9 scripts with one mistake each, and ran them with `scripts/02-examples.sh`.
+- Measured with 149, 2,086 and 10,132 tickets, and the size of the program with `scripts/03-size.sh`.
+
+### Why
+
+A guide without a running program would have contained at least five statements that are wrong. They are listed below.
+
+### What worked
+
+- One table of words gives the builders, the messages and later the declarations for an editor.
+- 149 tickets are divided into folders in 3.6 ms, and handing them over takes 1.6 ms.
+- The answers of an agent reach a comment through `marginalia/live`, on a repository made for the test.
+
+### What didn't work
+
+- **`vm.Interrupt` does not stop a regular expression.** `/^(a+)+$/` on 28 letters ran for 29 s with a limit of 200 ms. goja looks for an
+  interrupt between two instructions, and a search is one instruction. `regexp2.DefaultMatchTimeout` of the library below it helps: 300 ms.
+- **No reply was written, and no error appeared.** `c.line === 2` was false for a comment on line 2, because `Thread.Line` is a pointer
+  in Go, and goja shows a pointer as an object.
+- **Two folders had one address.** I made small letters of the keys, and go-go-goja has both `XGOJA-018` and `xgoja-jsverbs-…`.
+- **The index of words counted a ticket twice** if a title has a word twice. The keys go through a `Set` now.
+- **`Object.freeze` was slow:** 54 ms for 2,086 tickets, 20 ms with a Proxy that refuses to write.
+
+### What I learned
+
+- Three tickets of go-go-goja have the same name. Only the folder on the disk identifies a ticket.
+- Go's own structures in a script are writable. `ticket.title = "mine"` changes the data of the server.
+- Go refuses lookbehind in a pattern with the message "invalid named capture", which does not help anybody.
+
+### What was tricky to build
+
+Links are found in the browser today, but the functions of a script live in the server. Sending patterns to the browser would let a
+foreign repository block the reader's page. The guide sends the *spellings* that the server has found, as it does for symbols already.
+
+### What warrants a second pair of eyes
+
+- A script runs without a permission, although its memory has no limit.
+- The order of the locks: rules must never run inside of `Project.Work()`.
+- The timer of the limit can fire just after a script has ended (see `limited` in the guide).
+
+### What should be done in the future
+
+The twelve steps in `tasks.md`, if the guide is accepted.
+
+### Code review instructions
+
+```text
+cd scripts
+./01-build.sh /tmp/marg-js
+./02-examples.sh /tmp/marg-js PATH-OF-GO-GO-GOJA
+```
+
+Start with `spike/grammar.js`, then `spike/run.js`.
+
+## Step 2: Cards and kinds of documents
+
+While the guide was being written, a list of wishes arrived. Two of them belong into the API: what a card shows, and how a kind of
+document is shown. They are in the spike and in the guide now. The other six change the page or the commands for everybody. They are
+in the new ticket MARG-UX.
+
+### Prompt Context
+
+**User prompt (verbatim):**
+
+```text
+Features I am thinking of whilie using:
+
+- add a "show in finder" option for files
+- add "queuing comments" to send at once
+- allow wiating / pending on subfolders (and exclusive lock / getting warnigns)
+- hovering over code link (or link in general) shows the relevant part in a
+  hoveer window (like functions)
+
+- allow the JS API to specify tooltips for links / types of documents (say, a
+  link to a ticket document could show information about the tickeet and such)
+- allow the JS API to configure / override / extend the tooltips for say,
+  source links or symbol links
+- the "explained in" in the Outline on code files for example, do they apply to
+  the whole file? symbols in it? then we should highlight which parts things
+  belong to
+- if a comment was created by highlighting, the highlighted section should be
+  "visible", so we can see exactly what was commented upon.
+- configuring out a type of document is rendered as well (in case for example I
+  want to render diaries or their metadata in a certain way)
+
+Some of these are JS API related and could be integrated/modify into your
+current design, others you should note in a "UX improvement" ticket's idea list
+(so we can come back to it later)
+```
+
+**Assistant interpretation:** Extend the design with cards and views. Write the others down, and build none of them.
+
+**Inferred user intent:** Keep the ideas without losing the thread of the present work.
+
+### What I did
+
+- Added `card` and `view` to the grammar, and the examples `14-cards.js` and `15-diary.js`.
+- Let pages, cards and heads use the same blocks, with `own()` for what Marginalia shows itself.
+- Created MARG-UX with one entry for each wish.
+
+### What didn't work
+
+- `order("newest")` for a whole view moved the section "Goal" of a diary to the end. The order belongs to the sections that fit one
+  pattern. They change places among themselves, and the others stay.
+- Card and view looked broken for a while. My own `grep` had removed the line with the result.
+
+### What I learned
+
+"Explained in" stands for the whole file: `Project.OfFile` looks for texts that contain the *name of the file*. Line numbers in these
+texts are thrown away.
+
+### What warrants a second pair of eyes
+
+A view must not change the text, because comments remember lines and words. This excludes some ways of rendering a document.
+
+## Step 3: Second reading
+
+I reread the whole guide after the additions. The reading and one more run of the spike found these mistakes:
+
+- The card for a link to a *document of a ticket*, one of the wishes, had no example. `14-cards.js` has it now, with the ticket behind
+  `d.ticket`.
+- The guide claimed two limits, but the spike had only one of them. Now it has both, with the protection against a late timer. The
+  slow pattern in a rule ends with "match timeout after 200ms" and the place in the script.
+- My edit of the spike failed once without my noticing, and the slow pattern ran for two minutes, until I stopped it. Tests of a limit
+  now run below `timeout`.
+- A mistake in the colours of source code was reported in the meantime. It is entry 7 of MARG-UX, with a tried rule.
+
+After the changes, all examples gave the same output as before.

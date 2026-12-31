@@ -1,0 +1,148 @@
+---
+Title: List of ideas
+Ticket: MARG-UX
+Status: active
+Topics:
+    - marginalia
+DocType: reference
+Intent: long-term
+Owners: []
+RelatedFiles:
+    - Path: repo://ttmp/2026/12/31/MARG-UX--improvements-for-daily-use/scripts/01-regular-expressions.mjs
+      Note: tried rule for entry 7
+    - Path: repo://web/src/shell/linkItems.ts
+      Note: menu of a link, entry 1
+    - Path: repo://web/src/text/highlight.ts
+      Note: rules for colours, entry 7
+ExternalSources: []
+Summary: Six wishes and one mistake from daily use, with what happens today and a first thought for each
+LastUpdated: 2026-12-31T11:12:39.466546206-05:00
+WhatFor: ""
+WhenToUse: ""
+---
+
+# List of ideas
+
+Wishes and one mistake that came up while using Marginalia, to come back to later. Nothing here is decided or begun. Each entry has the wish in the words of the person who had it, what happens today, and a first thought. "Today" was read in the
+code at commit `c83e154`. Sizes are estimates: small is one place in the code, medium is server and page, large needs a design first.
+
+The wishes about cards and kinds of documents that need a script are in the ticket MARG-JS.
+
+| Nr. | Idea | Size |
+|---|---|---|
+| 1 | Show a file in the file manager | small |
+| 2 | Write several comments, send them at once | medium |
+| 3 | Wait for one folder only, with a lock | large |
+| 4 | A card for every link | medium |
+| 5 | What "Explained in" refers to | medium |
+| 6 | See which words a comment is about | small to medium |
+| 7 | Mistake: a regular expression with a backquote breaks the colours | small |
+
+## 1. Show a file in the file manager
+
+> add a "show in finder" option for files
+
+**Today:** The menu of the right button has "Open on the right", "Open below", "Open as a tab here" and "Copy the link" (`web/src/shell/linkItems.ts`).
+
+**First thought:** One more item in this menu, and in the menu of a tab. The browser cannot open a file manager, so the server has to start the program. Three conditions:
+
+- Only for a request from the computer itself (`asker.local` in `pkg/server/server.go`). A visitor from the network must not open windows here, and does not see the item.
+- Only for paths that `Repo.Known` accepts.
+- The program gets the path as an argument, without a shell.
+
+To find out: on macOS, `open -R` selects the file. On Linux, `xdg-open` opens the folder only, and selecting needs a call over D-Bus.
+
+## 2. Write several comments, send them at once
+
+> add "queuing comments" to send at once
+
+**Today:** Each comment is saved when it is sent. `marginalia comments wait` ends with the first one that asks the LLM. So the LLM begins to answer while the reader still
+writes the second one, which may change the meaning of the first.
+
+**First thought:** Drafts are kept in the browser already and survive a reload (`web/src/state/drafts.ts`). A second button "Later" beside "Send" marks a draft as finished. The bar shows
+"3 comments not sent", with "Send all". The server gets all in one request and writes them in one transaction, so that `wait` sees either none or all of them. It already prints all that wait.
+
+**Open:** Should it be a setting, so that "Later" is what Enter does?
+
+## 3. Wait for one folder only, with a lock
+
+> allow wiating / pending on subfolders (and exclusive lock / getting warnigns)
+
+**Today:** `comments wait` and `comments pending` have no filter. That somebody waits is a file `watching`, touched each second (`Beat` in `pkg/comments/watch.go`). It does not say who or for
+what. If two agents wait, both get the same comment, and both answer.
+
+**First thought, in three parts:**
+
+1. **Filter:** `marginalia comments wait docs/ pkg/server`, with the same patterns as `marginalia check`. This is small and useful alone. Comments on pages without a file need a rule: only a wait without a filter gets them.
+2. **Who waits for what:** one small file for each waiting program, with its folders, a name and the time. If the folders of two overlap, the second one prints a warning. With `--exclusive`, it refuses to start. A file without a new time for 6 s counts for nothing, as today.
+3. **Who answers what:** `wait` ends as soon as it has printed a comment. A lock on waiting alone therefore protects nothing during the minutes in which the answer is written. The *comment* has to be marked as taken, by whom and since when, until an answer comes or a time is over.
+   The page could show "is being answered by …".
+
+**Depends on it:** `m.comments.wait({ within })` in MARG-JS.
+
+## 4. A card for every link
+
+> hovering over code link (or link in general) shows the relevant part in a hoveer window (like functions)
+
+**Today:** Only symbols and words of the glossary have a card. A link such as `pkg/server/read.go:179` has none (`showCard` in `web/src/shell/pointer.ts`).
+
+**First thought:** A link to lines of source shows these lines, with some around them. A link to a heading shows the beginning of the section. A link to a text, a ticket or a commit shows its title and first paragraph.
+`Card.tsx` gets these kinds. The table with all of them is in the guide of MARG-JS, section "Cards".
+
+**Relation:** This is the first half of step 7 of MARG-JS. It needs no script and could be made first. Whoever makes it should use the same names for the kinds.
+
+## 5. What "Explained in" refers to
+
+> the "explained in" in the Outline on code files for example, do they apply to the whole file? symbols in it? then we should highlight which parts things belong to
+
+**Today:** It applies to the whole file. The list has the texts that contain the *name of the file*, such as `read.go` (`Project.OfFile` in `pkg/project/project.go`). Symbols do not count: a text that explains `getFile()` without
+naming the file is not in the list. It is only on the page of the symbol. If a text says `read.go:179`, the number is thrown away. And if two files have the name that the text uses, it is counted for neither.
+
+**First thought:**
+
+- Keep the lines that a text names. `read.go:179-230` then belongs to the function at these lines.
+- Add the texts that mention a symbol of the file, below this symbol in "Defined here".
+- Two groups: "About this file" and "About parts of it".
+- If the pointer rests on such a text, the lines or symbols that it is about are marked in the source. A small sign in the margin shows which parts are explained somewhere.
+
+## 6. See which words a comment is about
+
+> if a comment was created by highlighting, the highlighted section should be "visible", so we can see exactly what was commented upon.
+
+**Today:** The words are saved (`sel` of a thread) and shown as a quotation in the comment. In the text itself, nothing is marked.
+
+**First thought:** Mark them in the text, more strongly while the pointer is on the comment. The page already marks what other people have selected, with the browser's *CSS Custom Highlight API* (`::highlight(person-0)` in
+`web/src/style/style.css`), which does not change the text's HTML. The same way fits here.
+
+Two cases need care. A comment knows its lines and the words, but not at which place in the line they stand. If they occur twice in a paragraph, the first place would be marked, perhaps wrongly. New comments could save
+the place as well. And if the words are no longer in the text, nothing is marked, and the quotation remains.
+
+## 7. Mistake: a regular expression with a backquote breaks the colours
+
+> There's a synta highlighting bug here, I'm nt sure if that's a common one / how you would addres it (or if we should just change the original code)
+
+**What one sees:** After a line such as this one, everything has the colour of a string, until the next backquote. From there on, strings look like code and code like strings.
+
+```js
+const m = /^([\w!#$%&'*+.^`|~-]+): (.*)$/.exec(line);
+```
+
+**Cause:** The highlighter (`web/src/text/highlight.ts`) has rules for comments, templates, strings and numbers of JavaScript and TypeScript, but none for regular expressions. It takes the backquote in the pattern for the
+beginning of a template. Quotes and `//` in a pattern are misread in the same way, but only to the end of the line.
+
+This is a common mistake of simple highlighters, because `/` has two meanings. `a / b` divides, `= /b/` begins a pattern. Which one it is depends on what stands before it.
+
+**The code that is shown should stay as it is.** It is correct, and the next file would have the same problem. (`\x60` instead of the backquote would hide the mistake.)
+
+**Tried:** a rule that accepts `/` as the beginning of a pattern only after an operator, an opening bracket, a comma, `=>`, or words such as `return`. `scripts/01-regular-expressions.mjs` compares it with TypeScript's own parser, on 96 files of
+Marginalia's page and of `js/` in glimmung-os:
+
+| | |
+|---|---|
+| regular expressions in the files | 165 |
+| found by the rule | 161 |
+| something else taken for one | 0 |
+
+The four that it misses stand inside of `${…}` in a template. This is a second gap: the rule for templates goes from one backquote to the next, and a template inside of a template ends the outer one too early (12 places in these files).
+
+**Repair, in two parts:** add the rule for patterns after the one for comments. Then read templates piece by piece, so that `${…}` is code again. The second part also gives colours and cards to the code inside of templates. Both need cases in `web/src/text/text.test.ts`.
