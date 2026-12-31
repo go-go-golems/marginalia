@@ -33,6 +33,7 @@ export interface Config {
   studio: boolean; // there are pages of an art direction studio
   pages: { title: string; address: string }[]; // that a script describes
   // why changes of the script do not count
+  cards: string[]; // for which the script has cards
   problems: { about: string; text?: string }[];
 }
 
@@ -141,7 +142,15 @@ export interface Group extends Shelf {
   n: number;
 }
 export interface PageBlock extends Shelf {
-  kind: 'text' | 'list' | 'table' | 'folders' | 'section' | 'facts' | 'mistake';
+  kind:
+    | 'text'
+    | 'list'
+    | 'table'
+    | 'folders'
+    | 'section'
+    | 'facts'
+    | 'mistake'
+    | 'own'; // on a card, what the page itself knows
   text?: string; // Markdown, or the message of a mistake
   title?: string; // of a section
   blocks?: PageBlock[];
@@ -200,7 +209,10 @@ export interface Brief {
 }
 export type Meaning = Record<string, Brief>;
 // where words of a text lead, as the script of the repository says
-export type OwnLinks = Record<string, { to: string; hint?: string }>;
+export type OwnLinks = Record<
+  string,
+  { to: string; hint?: string; rule: string }
+>;
 export type Mention = [path: string, title: string, lines: number[]];
 export interface Detail extends Brief {
   how: string;
@@ -400,4 +412,11 @@ export interface Paper extends FileAnswer {
   work: string;
   of: string; // the title of the work
   pictures: Picture[];
+}
+
+export interface CardAnswer {
+  path?: string; // relative links lead from here
+  blocks: PageBlock[];
+  meaning: Meaning;
+  own: OwnLinks;
 }

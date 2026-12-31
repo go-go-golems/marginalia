@@ -5,16 +5,24 @@ import { useStore } from 'react-redux';
 import { bookmark } from '../comments/actions.ts';
 import { drag } from '../dock/drag.ts';
 import { dock, kindOf, openKeys } from '../dock/slice.ts';
-import { labelOf, parse, urlOf } from '../navigation/address.ts';
+import {
+  labelOf,
+  parse,
+  pathOf,
+  urlOf,
+  type Address,
+} from '../navigation/address.ts';
 import { viewAround } from '../navigation/arrive.ts';
 import { labels, open } from '../navigation/open.ts';
-import { card } from '../state/card.ts';
+import { card, type CardKind } from '../state/card.ts';
 import { selectWorld } from '../state/selectors.ts';
 import type { Store, Thunk } from '../state/store.ts';
-import { isOld } from '../text/world.ts';
+import { isOld, type World } from '../text/world.ts';
 import { LINK, linkItems } from './linkItems.ts';
 import { showMenu } from './overlay.ts';
 
+// links with a card. The place above some code has none: the code is there already
+const RESTS = '[data-id]:is(a, .nm), .reg, a[data-in]:not(.from), a[data-rule]';
 const REST = 550, // milliseconds until the card appears
   LEAVE = 350, // and until it goes away again
   WIDE = 1100; // px; there, source opens beside the first text
@@ -26,21 +34,55 @@ const addressAt = (e: Element, store: Store) => {
   return w && href && !e.closest('.brand') ? parse(href, w) : null;
 };
 
+const KIND: Partial<Record<Address['kind'], CardKind>> = {
+  doc: 'text',
+  file: 'file',
+  ticket: 'ticket',
+  commit: 'commit',
+};
+// what a link is about, or null if there is nothing to say
+function aboutOf(link: HTMLElement, w: World, from: Address | null) {
+  const { id, reg, rule } = link.dataset,
+    none = { place: '', at: '' };
+  if (reg) return { ...none, kind: 'word' as const, id: reg };
+  if (id) {
+    const at = link.dataset.at ?? (from && 'at' in from ? from.at : '');
+    return { ...none, kind: 'symbol' as const, id, at: isOld(w, id) ? '' : at };
+  }
+  const a = parse(link.getAttribute('href') ?? '', w),
+    kind = a && KIND[a.kind];
+  if (!kind) return rule ? { ...none, kind: '' as const, id: '' } : null;
+  return {
+    kind,
+    id: 'path' in a ? a.path : 'id' in a ? a.id : '',
+    place: decodeURIComponent(a.hash.slice(1)),
+    at: 'at' in a ? a.at : '',
+  };
+}
 const showCard =
-  (word: HTMLElement): Thunk =>
+  (link: HTMLElement): Thunk =>
   (send, get) => {
     const w = selectWorld(get()),
       view =
-        viewAround(word)?.dataset.key ?? inCard(word)?.dataset.view ?? null,
+        viewAround(link)?.dataset.key ?? inCard(link)?.dataset.view ?? null,
       from = w && view ? parse(view, w) : null,
-      { id, reg } = word.dataset,
-      { top, bottom, left } = word.getBoundingClientRect(),
-      at = word.dataset.at ?? (from && 'at' in from ? from.at : '');
-    if (!w || (!id && !reg)) return;
+      about = w && aboutOf(link, w, from),
+      { rule, hint = '' } = link.dataset,
+      { top, bottom, left } = link.getBoundingClientRect();
+    if (!about) return;
     send(
       card.shown({
-        about: reg ? { word: reg } : { id: id!, at: isOld(w, id!) ? '' : at },
+        about,
+        by: rule
+          ? {
+              rule,
+              hint,
+              word: link.textContent,
+              to: link.getAttribute('href') ?? '',
+            }
+          : undefined,
         view,
+        from: pathOf(from) ?? '',
         top,
         bottom,
         left,
@@ -129,7 +171,7 @@ export function usePointer() {
       if (!t) return;
       clearTimeout(timer);
       if (inCard(t)) return;
-      const word = t.closest<HTMLElement>('[data-id]:is(a, .nm), .reg'),
+      const word = t.closest<HTMLElement>(RESTS),
         here = word?.closest('.prose, .lines');
       if (here && e.pointerType === 'mouse' && !e.buttons)
         timer = setTimeout(() => {

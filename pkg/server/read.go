@@ -60,8 +60,9 @@ func (s *Server) getConfig(r *http.Request, who asker) (any, error) {
 	if !who.local {
 		c.Earlier = nil
 	}
-	pages, problems := []script.PageHead{}, []script.Problem{}
+	pages, cards, problems := []script.PageHead{}, []string{}, []script.Problem{}
 	if s.script != nil {
+		cards = s.script.Cards(r.Context())
 		pages, problems = s.script.Pages(r.Context()), s.script.Problems()
 	}
 	return struct {
@@ -70,8 +71,9 @@ func (s *Server) getConfig(r *http.Request, who asker) (any, error) {
 		Glossary  Glossary          `json:"glossary"`
 		Studio    bool              `json:"studio"`
 		Pages     []script.PageHead `json:"pages"`    // that a script describes
+		Cards     []string          `json:"cards"`    // what it has cards for
 		Problems  []script.Problem  `json:"problems"` // why changes of the script do not count
-	}{c, c.Milestone(), s.glossary, s.studio != nil, pages, problems}, nil
+	}{c, c.Milestone(), s.glossary, s.studio != nil, pages, cards, problems}, nil
 }
 
 // ---- comments, as somebody may see them
@@ -264,14 +266,16 @@ func (s *Server) getFile(r *http.Request, who asker) (any, error) {
 	return sourceAnswer{a, s.names.Of(at).File(p)}, nil
 }
 
+func (s *Server) detail(id, at string) *names.Detail {
+	if s.old(id) {
+		return s.names.OldDetail(id)
+	}
+	return s.names.Of(at).Detail(id)
+}
+
 func (s *Server) getName(r *http.Request, _ asker) (any, error) {
 	id, at := r.URL.Query().Get("id"), r.URL.Query().Get("at")
-	var d *names.Detail
-	if s.old(id) {
-		d = s.names.OldDetail(id)
-	} else {
-		d = s.names.Of(at).Detail(id)
-	}
+	d := s.detail(id, at)
 	if d == nil {
 		return nil, Wrong{http.StatusNotFound, "There is no such name."}
 	}

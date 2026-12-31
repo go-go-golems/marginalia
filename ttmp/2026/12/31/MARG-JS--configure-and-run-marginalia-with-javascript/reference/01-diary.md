@@ -796,3 +796,78 @@ On a copy of go-go-goja, with about 1,050 texts:
 GOWORK=off go test ./pkg/script ./pkg/links ./pkg/check -run "Link|Refer"
 marginalia help javascript      # "Words that become links"
 ```
+
+## Step 13: Cards for every kind of link
+
+Until now, only names of the source and words of the glossary had a card. Now a link to a file, a text, a ticket or a commit has one, too, in every
+repository. A script can add to a card or replace it.
+
+### Prompt Context
+
+**User prompt (verbatim):** the second one in Step 8.
+
+**Assistant interpretation:** Step 7 of the guide.
+
+**Inferred user intent:** See what a link leads to without leaving the text, and decide what is worth showing.
+
+**Commit (code):** "Cards for every kind of link, which a script can change"
+
+### What I did
+
+- `pkg/server/card.go`: `ownCard` says what Marginalia shows by itself, and `getCard` puts it at the place of `own()`.
+- `pkg/links/sections.go`: `Sections` divides a Markdown text at its headings. The views of the next step need it, too.
+- `pkg/script/cards.go`: `Card` hands over the thing behind the link. Tickets are known to the script already, so for them only the path is sent.
+- The page: `state/card.ts` has a kind, a name and a place instead of two special cases. `aboutOf` in `shell/pointer.ts` makes them from a link.
+
+### Why
+
+- **Why does the card appear all at once?** The own content of a symbol and the blocks of the script come from two requests. If the card appeared with
+  the first one, it would grow under the pointer. It waits for both.
+- **Why is no request sent for a link to another server?** Without a card or a hint for its rule there is nothing to show. The page knows from
+  `/api/config` for which names the script has cards.
+
+### What worked
+
+Example 14 of the guide on the copy of go-go-goja. The card of `GOJA-068` says "complete", "2026-07-15" and "1 other tickets began on this day", as the
+guide does.
+
+| Request | First | Second |
+|---|---|---|
+| ticket, with the card of the script | 602 ms | 11 ms |
+| text, own content and facts of the script | 31 ms | 9 ms |
+| lines of a file | 11 ms | 2 ms |
+| commit | 23 ms | 27 ms |
+
+The 602 ms are the first question of all to this server: it reads 1,050 texts and gives them to the script.
+
+### What didn't work
+
+- **The first comment of a file was often not about the file.** For `pkg/server/read.go` the card said "Glossary has words with a link to a manual", which
+  explains a type in line 24. Now a comment counts only if nothing but `package`, `#include` and the like stands above it.
+- **The first card was mostly empty space.** Texts have the margins of a page, 34 pixels at the left and 100 below. A picture showed that, no test did.
+- Tests with wrong expectations: the link of `map_image()` has no parentheses, the name of a symbol is `a.py/start` and not `a.py:start`, and
+  `HEAD` is a valid name for a commit.
+- The first version of the browser test needed 14 seconds, because each card waits for 550 ms and goes after 350 ms. Now the browser shows four cards, and
+  24 requests in Go check the content in a tenth of a second.
+
+### What was tricky to build
+
+- **Code in a card.** The lines of a file are sent as Markdown with a fence. A file that contains three backticks would end the fence. So
+  the fence gets longer until the lines do not contain it.
+
+### What warrants a second pair of eyes
+
+- `getCard` and access: other computers may not ask for files of the earlier project. The check looks at every value of the request, and `id` is
+  a value with the whole path.
+
+### What should be done in the future
+
+- Links in lists, such as the page of all tickets, have no cards.
+- A link to a picture could show the picture.
+
+### Code review instructions
+
+```text
+GOWORK=off go test ./pkg/server -run Card
+marginalia serve      # rest on any link in a text
+```

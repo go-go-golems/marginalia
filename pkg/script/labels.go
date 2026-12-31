@@ -2,7 +2,6 @@ package script
 
 import (
 	"context"
-	"path"
 
 	"github.com/bmatcuk/doublestar/v4"
 )
@@ -57,11 +56,7 @@ func (s *Script) named() []named {
 			if ok, _ := doublestar.Match(r.Files, p); !ok {
 				continue
 			}
-			x := file{Path: p, Name: path.Base(p), Front: map[string]any{}, Ticket: owner(p)}
-			if d, ok := s.project.Document(p); ok {
-				x.Title, x.Front = d.Title, d.Front
-			}
-			out = append(out, named{i, x})
+			out = append(out, named{i, fileOf(s.project, p, owner)})
 			break
 		}
 	}

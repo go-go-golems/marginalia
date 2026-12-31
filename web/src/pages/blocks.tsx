@@ -38,7 +38,12 @@ const Inside = ({ s, ctx }: { s: Shelf; ctx: Context }) => (
   </>
 );
 
-function One({ b, ctx, deep }: { b: PageBlock; ctx: Context; deep: number }) {
+interface Drawn {
+  ctx: Context;
+  deep?: number; // sections in sections
+  own?: ReactNode; // what stands in the place of a block "own"
+}
+function One({ b, ctx, deep = 0, own }: Drawn & { b: PageBlock }) {
   const nothing = <p className="dim">There is nothing in it.</p>;
   switch (b.kind) {
     case 'text':
@@ -96,6 +101,8 @@ function One({ b, ctx, deep }: { b: PageBlock; ctx: Context; deep: number }) {
         </section>
       );
     }
+    case 'own':
+      return own;
     case 'mistake':
       return (
         <div className="mistake">
@@ -114,10 +121,6 @@ const Pair = ({ name, children }: { name: string; children: ReactNode }) => (
 
 export const Blocks = ({
   list,
-  ctx,
-  deep = 0,
-}: {
-  list: PageBlock[] | undefined;
-  ctx: Context;
-  deep?: number;
-}) => list?.map((b, i) => <One key={i} b={b} ctx={ctx} deep={deep} />);
+  ...how
+}: Drawn & { list: PageBlock[] | undefined }) =>
+  list?.map((b, i) => <One key={i} b={b} {...how} />);

@@ -7,7 +7,7 @@ import (
 
 // Block is a part of a page. A script gives data and no HTML: the page draws it.
 type Block struct {
-	Kind string `json:"kind"` // text, list, table, folders, section, facts or mistake
+	Kind string `json:"kind"` // text, list, table, folders, section, facts, mistake or own
 
 	Text   string      `json:"text,omitempty"`  // Markdown, or the message of a mistake
 	Title  string      `json:"title,omitempty"` // of a section
@@ -62,11 +62,11 @@ func (s Shelf) safe() {
 	}
 }
 
-// words are all texts in which names of the source can stand.
-func words(blocks []Block) string {
+// Words are all texts in which names of the source can stand.
+func Words(blocks []Block) string {
 	out := strings.Builder{}
 	for _, b := range blocks {
-		out.WriteString(b.Text + "\n" + words(b.Blocks))
+		out.WriteString(b.Text + "\n" + Words(b.Blocks))
 		for _, f := range b.Facts {
 			out.WriteString(f[1] + "\n")
 		}

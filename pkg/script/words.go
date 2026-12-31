@@ -23,7 +23,7 @@ type Links struct {
 type Link struct {
 	To   string `json:"to"`
 	Hint string `json:"hint,omitempty"`
-	rule string
+	Rule string `json:"rule"` // which has made it
 }
 
 type linkRule struct {

@@ -56,3 +56,11 @@ Words that become links by a rule of the script (step 5)
 ### Related Files
 
 - pkg/script/words.go — searches and asks the rules
+
+## 2026-12-31
+
+Cards for every kind of link, which a script can change (step 7)
+
+### Related Files
+
+- pkg/server/card.go — own contents of cards

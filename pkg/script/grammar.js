@@ -182,6 +182,8 @@ const BLOCKS = {
       }),
   ],
 };
+// what a link can lead to, and what a card can be for
+const THINGS = ['symbol', 'word', 'file', 'text', 'ticket', 'commit'];
 const KINDS = {
   site: {
     lead: once('lead', one('lead', 'a sentence for the first page')),
@@ -237,6 +239,14 @@ const KINDS = {
     ]),
     page: several('page', 'pages', 'a page of your own, in the bar'),
     link: several('link', 'links', 'words in a text that lead somewhere'),
+    card: [
+      `what appears when the pointer rests on a link: for ${THINGS.join(', ')}, or for the name of a link`,
+      (n, name, how) => {
+        const x = placed({ name: text(name, 'card') });
+        push(n, 'cards', x);
+        configure('card', x, how, n);
+      },
+    ],
     sidebar: once('sidebar', [
       'how files are named in the list at the left',
       (n, how) => configure('sidebar', (n.sidebar ??= {}), how, n),
@@ -315,6 +325,14 @@ const KINDS = {
     ...BLOCKS,
   },
   section: BLOCKS,
+  card: {
+    where: [
+      'only for these; the first card that fits is used',
+      (n, f) => push(n, 'where', keep(f, 'where')),
+    ],
+    own: ['what Marginalia shows by itself', n => block(n, 'own')],
+    ...BLOCKS,
+  },
   link: {
     match: [
       'which words: a pattern such as /RFC \\d+/, or exactly this text',
@@ -536,6 +554,7 @@ exports.words = () =>
 
 // ---- for the program that runs it
 const host = {
+  THINGS,
   functions,
   queries,
   query,
@@ -588,7 +607,7 @@ const host = {
 // The settings, with the names of the YAML file, and beside them what only a script can
 // say. Each part has the line where it stands, for the messages.
 function described(site) {
-  const { tickets, pages, links, sidebar, ...settings } = site,
+  const { tickets, pages, links, cards, sidebar, ...settings } = site,
     lists = [{ of: 'tickets', ...tickets?.list }],
     wrong = [];
   for (const c of settings.collections ?? []) {
@@ -617,6 +636,13 @@ function described(site) {
       );
     at.set(p.address, p);
   }
+  const things = [...THINGS, ...(links ?? []).map(l => l.name)];
+  for (const c of cards ?? [])
+    if (!things.includes(c.name))
+      wrong.push(
+        `card "${c.name}" is for nothing. It can be for: ` +
+          `${[...new Set(things)].join(', ')}\n  at ${c.at}`,
+      );
   for (const l of links ?? [])
     for (const word of ['match', 'to'])
       if (!l[word])
@@ -629,6 +655,7 @@ function described(site) {
     lists: lists.filter(l => l.folders || l.order || l.where),
     pages: withLines(pages),
     links: withLines(links),
+    cards: withLines(cards),
     sidebar: withLines(sidebar?.rules),
   };
   return JSON.stringify({ settings, ...host.site });

@@ -1985,6 +1985,14 @@ use the blocks of step 6. The first half of step 7 needs no script, and could co
 - **Parameters were built together with the pages** (step 6), because both share the request and the queries. The
   request is `GET /api/page?address=/recent&set=many%3D5`: what is set comes in one field, so that a parameter
   can be called "address".
+- **`GET /api/card` gets the kind and the name of a thing,** not an address. Only the page can read an address: a
+  text of a collection has a shorter one, for example. The request is
+  `?kind=file&id=pkg/server/read.go&place=L179&from=docs/plan.md`, and for a link by a rule also `rule`, `word`
+  and `to`.
+- **The server writes the own content of files, texts, tickets and commits** as blocks, in `pkg/server/card.go`.
+  For symbols and words, the page draws it, because it could do that already.
+- **`own()` stands only at the top of a card,** not in a section.
+- **There is no card with the name of a view yet.** It comes with the views.
 - **Own links are sent as `own`,** beside `meaning`, because `links` is taken: with a source file, it has the
   places of its names. A mistake in a rule comes in `mistakes`, and stands above the text.
 - **`repo.ticket` and `repo.text` take a function, too.** In go-go-goja only 37 of 150 tickets have a plain number

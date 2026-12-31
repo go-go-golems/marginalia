@@ -73,4 +73,4 @@ func (s *Script) Page(ctx context.Context, address string, set url.Values) (*Pag
 }
 
 // Words are the texts of the page, for looking up what names in them mean.
-func (p *Page) Words() string { return p.About + "\n" + words(p.Blocks) }
+func (p *Page) Words() string { return p.About + "\n" + Words(p.Blocks) }

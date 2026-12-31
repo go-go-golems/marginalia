@@ -1,34 +1,62 @@
-// The card beside a word: what a name of the source or a word of the glossary is.
-import { useLayoutEffect, useRef } from 'react';
+// The card beside a link: what a name of the source, a word of the glossary, a file, a
+// text, a ticket or a commit is. The script of the repository can extend or replace it.
+import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { api } from '../api/client.ts';
+import { Blocks } from '../pages/blocks.tsx';
 import { NameDetails } from '../pages/NamePage.tsx';
 import type { Card as CardState } from '../state/card.ts';
 import { useWorld } from '../state/selectors.ts';
 import { useApp } from '../state/store.ts';
+import type { Context } from '../text/world.ts';
 import { entry } from '../text/world.ts';
 
 export function Card() {
   const card = useApp(s => s.card);
-  if (!card) return null;
-  return 'word' in card.about ? (
-    <Box card={card}>
-      <Manual word={card.about.word} />
-    </Box>
-  ) : (
-    <NameCard card={card} about={card.about} />
-  );
+  return card && <About card={card} />;
 }
-function NameCard({
-  card,
-  about,
-}: {
-  card: CardState;
-  about: { id: string; at: string };
-}) {
-  const { currentData: n } = api.useNameQuery(about);
-  return n ? (
+function About({ card }: { card: CardState }) {
+  const world = useWorld(),
+    { about, by, from } = card,
+    { kind, id, at } = about,
+    // of these two, the page itself knows more than the server's blocks can say
+    ours = kind === 'symbol' || kind === 'word',
+    { cards } = world.config,
+    asks =
+      by && cards.includes(by.rule)
+        ? true
+        : ours
+          ? cards.includes(kind)
+          : !!kind,
+    name = api.useNameQuery({ id, at }, { skip: kind !== 'symbol' }),
+    answer = api.useCardQuery(
+      {
+        ...about,
+        from,
+        ...(by && { rule: by.rule, word: by.word, to: by.to }),
+      },
+      { skip: !asks },
+    ),
+    a = asks ? answer.currentData : undefined,
+    ctx = useMemo<Context>(
+      () => ({ world, path: a?.path, meaning: a?.meaning, own: a?.own }),
+      [world, a],
+    ),
+    own =
+      kind === 'symbol' ? (
+        name.currentData && <NameDetails n={name.currentData} />
+      ) : kind === 'word' ? (
+        <Manual word={id} />
+      ) : null;
+  // it appears with all that it has, and does not grow under the pointer
+  if ((asks && !a && !answer.isError) || (kind === 'symbol' && name.isFetching))
+    return null;
+  const inside = a
+    ? a.blocks.length > 0 && <Blocks list={a.blocks} ctx={ctx} own={own} />
+    : own;
+  return inside || by?.hint ? (
     <Box card={card}>
-      <NameDetails n={n} />
+      {by?.hint && <p className="hint">{by.hint}</p>}
+      {inside}
     </Box>
   ) : null;
 }
@@ -47,14 +75,8 @@ function Manual({ word }: { word: string }) {
   ) : null;
 }
 
-// below the word, or above it, or where there is room
-function Box({
-  card,
-  children,
-}: {
-  card: CardState;
-  children: React.ReactNode;
-}) {
+// below the link, or above it, or where there is room
+function Box({ card, children }: { card: CardState; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const e = box.current!,
@@ -75,7 +97,7 @@ function Box({
     <div
       id="card"
       role="dialog"
-      aria-label="About this name"
+      aria-label="About this link"
       data-view={card.view ?? undefined}
       ref={box}
     >

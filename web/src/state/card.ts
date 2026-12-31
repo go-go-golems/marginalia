@@ -1,10 +1,22 @@
-// The card of a name or of a word in the glossary: what it is about, and where.
+// The card beside a link: what it leads to, and where the link is.
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 
+export type CardKind =
+  | 'symbol'
+  | 'word' // of the glossary
+  | 'text'
+  | 'file'
+  | 'ticket'
+  | 'commit'
+  | ''; // another page of ours, or one elsewhere
+
 export interface Card {
-  about: { id: string; at: string } | { word: string };
-  view: string | null; // the view that the word is in
-  top: number; // of the word, in pixels
+  about: { kind: CardKind; id: string; place: string; at: string };
+  // a rule of the script has made the link from this word
+  by?: { rule: string; word: string; to: string; hint: string };
+  view: string | null; // the view that the link is in
+  from: string; // the path of its text
+  top: number; // of the link, in pixels
   bottom: number;
   left: number;
 }

@@ -25,6 +25,7 @@ const config = {
   collections: [],
   studio: false,
   pages: [],
+  cards: [],
   problems: [],
   glossary: {
     CR2: manual('cr2'),
@@ -133,7 +134,7 @@ describe('where references lead, as pkg/links says it too', () => {
     for (const x of all.slug) expect(slug(x.written)).toBe(x.leads);
     for (const x of all.spelled) {
       const own = Object.fromEntries(
-        x.in.split('|').flatMap(w => (w ? [[w, { to: '/x' }]] : [])),
+        x.in.split('|').flatMap(w => (w ? [[w, { to: '/x', rule: 'x' }]] : [])),
       );
       expect(
         [...x.written.matchAll(spelled(own))].join('|'),

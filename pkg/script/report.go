@@ -82,7 +82,7 @@ func (s *Script) linked(ctx context.Context) []Finding {
 		for i, l := range rules {
 			n := 0
 			for w, to := range own.To {
-				if to.rule != l.Name {
+				if to.Rule != l.Name {
 					continue
 				}
 				if words[i] == nil {

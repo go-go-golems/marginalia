@@ -230,7 +230,7 @@ The server is Go with the standard library's HTTP. The page is TypeScript with R
 ```
 cmd/marginalia/cmds   the commands
 pkg/config            .marginalia.yaml, and what the user has allowed
-pkg/script            .marginalia.js: runs it, and divides lists into folders
+pkg/script            .marginalia.js: runs it, and asks its rules for folders, links, cards and pages
 pkg/repo              files, tags, changes: everything from git
 pkg/names             what the names in the source mean: the index, and when sources run
 pkg/names/source      what a source has to give; clang, golang, scip and lines are four

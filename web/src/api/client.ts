@@ -4,6 +4,7 @@ import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
 import type {
   Area,
   Brief,
+  CardAnswer,
   Commit,
   Config,
   Detail,
@@ -65,6 +66,10 @@ export const api = createApi({
     work: b.query<Work, void>({ query: () => 'work', providesTags: ['Tree'] }),
     page: b.query<OwnPage, { address: string; set: string }>({
       query: params => ({ url: 'page', params }),
+      providesTags: ['Tree', 'Names'],
+    }),
+    card: b.query<CardAnswer, Record<string, string>>({
+      query: params => ({ url: 'card', params }),
       providesTags: ['Tree', 'Names'],
     }),
     old: b.query<string[], void>({ query: () => 'old' }),

@@ -74,6 +74,7 @@ export interface Ref {
   name?: Brief;
   manual?: string; // an entry of the glossary instead
   hint?: string;
+  rule?: string; // of the script, which has made this link
 }
 // The places in a text that can be links. "code" is for text between
 // `backquotes`, where a name needs no () behind it.
@@ -131,8 +132,8 @@ export function refs(
   }
   // what the script says counts before what else begins there
   const own = [...(ctx.own ? text.matchAll(spelled(ctx.own)) : [])].map(m => {
-    const { to: url, hint } = ctx.own![m[0]]!;
-    return { from: m.index, to: m.index + m[0].length, url, hint };
+    const { to: url, ...more } = ctx.own![m[0]]!;
+    return { from: m.index, to: m.index + m[0].length, url, ...more };
   });
   out.unshift(...own);
   out.sort((x, y) => x.from - y.from);
@@ -143,13 +144,16 @@ export function refs(
 export const toManual = (ctx: Context, k: string) =>
   `<a class="reg" data-reg="${esc(k)}" href="${esc(entry(ctx.world, k)!.url)}"` +
   ' target="_blank" rel="noopener noreferrer">';
-const hinted = (r: Ref) => (r.hint ? ` title="${esc(r.hint)}"` : '');
+// of a rule in the script: the card asks for it, and begins with the hint
+const byRule = (r: Ref) =>
+  (r.rule ? ` data-rule="${esc(r.rule)}"` : '') +
+  (r.hint ? ` data-hint="${esc(r.hint)}"` : '');
 export const open = (r: Ref, ctx: Context, cls = '') =>
   r.manual
     ? toManual(ctx, r.manual)
     : !r.url.startsWith('/')
-      ? `<a href="${esc(r.url)}"${hinted(r)} target="_blank" rel="noopener noreferrer">`
-      : `<a data-in${cls} href="${esc(r.url)}"${hinted(r)}${
+      ? `<a href="${esc(r.url)}"${byRule(r)} target="_blank" rel="noopener noreferrer">`
+      : `<a data-in${cls} href="${esc(r.url)}"${byRule(r)}${
           r.name
             ? ` data-id="${esc(r.name.id)}" data-at="${esc(ctx.at || '')}"`
             : ''

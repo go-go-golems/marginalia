@@ -290,6 +290,32 @@ const answers = {
     });
   },
 
+  // What a link leads to is thing, or for a ticket the one at this path. A link by a rule
+  // of the script has also the words in the text, and where they lead.
+  card({ kind, path, thing, rule, word, to, from, today }) {
+    const c = context({ params: {}, from, today }),
+      x =
+        kind === 'ticket'
+          ? ticketAt.get(path)
+          : kind === 'text' || kind === 'file'
+            ? inTicket(thing, kind === 'text' ? TEXT : FILE)
+            : thing && new Proxy(thing, guard(`a ${kind}`)),
+      first = (name, x) => {
+        const card =
+          x &&
+          host.site.cards.find(
+            k => k.name === name && (k.where ?? []).every(w => f(w)(x, c.c)),
+          );
+        return card && draw(card.blocks, `card "${name}"`, c, x);
+      };
+    return (
+      (!host.THINGS.includes(rule) &&
+        first(rule, new Proxy({ word, to }, guard('a link')))) ||
+      first(kind, x) ||
+      null
+    );
+  },
+
   // set: what stands behind the ? in its address
   page({ n, set, today }) {
     const p = host.site.pages[n],

@@ -270,7 +270,7 @@ module.exports = site("go-go-goja")
 |---|---|
 | `match(/…/)`, `match("…")` | which words: a pattern, or exactly this text |
 | `to((m, repo) => …)` | where they lead: an address, or an entry. If it gives nothing, this rule makes no link |
-| `hint((m, x) => …)` | what appears when the pointer rests on the words; `x` is what `to` has given |
+| `hint((m, x) => …)` | the first line of the card that appears when the pointer rests on the words; `x` is what `to` has given |
 | `must()` | `marginalia check` reports words that this rule finds and that lead nowhere |
 | `within("docs/**")` | only in these files |
 
@@ -284,6 +284,64 @@ with this path. Both take a function, too, and give `null` if there is none. If 
   of a file or of the source at the same place.
 - The search itself runs in Go. So a pattern cannot look at what stands around it, with `(?<=…)` or `(?=…)`, and cannot repeat a part of
   itself with `\1`. Let it match all that matters: `/PR #(\d+)/` and not `/#(\d+)/`, which would also find an issue.
+
+## Cards
+
+When the pointer rests on a link for half a second, a card says what is there. Marginalia knows something about each kind:
+
+| Kind | The card without a script |
+|---|---|
+| `symbol` | what it is, its comment and code, who calls it, where it is explained |
+| `word` | what the glossary says |
+| `file` | the lines that the link names, or the comment at the beginning of the file |
+| `text` | title, first paragraph and number of words; for a link to a heading, the beginning of this section |
+| `ticket` | title, summary, status and tasks |
+| `commit` | subject, date and number of files |
+
+A script can add something, or show something else:
+
+```js
+const { site, tickets } = require("marginalia");
+
+module.exports = site("go-go-goja")
+  .card("ticket", c => c
+    .text(t => `**${t.title}**`)
+    .facts({
+      Status: t => t.status,
+      Begun: t => t.date,
+      "Open tasks": t => t.open || null,
+    })
+    .text((t, { get }) => {
+      const same = get(tickets()).filter(x => x.date === t.date);
+      return `${same.length - 1} other tickets began on this day.`;
+    }))
+  .card("symbol", c => c
+    .where(s => s.path.startsWith("pkg/xgoja/"))
+    .own()
+    .text("Part of xgoja. See `pkg/xgoja/doc.go`."));
+```
+
+| In a card | What it does |
+|---|---|
+| `where(x => …)` | only for these. Of the cards for one kind, the first that fits is used |
+| `own()` | the place of what Marginalia shows without a script. Without this word, the card replaces it |
+| `text`, `facts`, `list`, `table`, `folders`, `section`, `use` | the blocks of a page. In `text` and `facts`, the function gets what the link leads to, and then the context |
+
+What the functions get:
+
+| Kind | Fields |
+|---|---|
+| `ticket`, `text`, `file` | the same as in `tickets()`, `texts()` and `sidebar` |
+| `symbol` | `name`, `kind`, `path`, `line` and `about`, which is the comment above it |
+| `word` | `word`, `about`, `url` and `from` |
+| `commit` | `id`, `subject`, `date`, `about` and `files`, a number |
+| the name of a `link` | `word`, as it stands in the text, and `to` |
+
+- `c.from` in the context is the path of the text with the link.
+- The name of a `link` works like a kind: `card("standard", …)` is for the links of the rule `standard`, also if they lead to another server. It
+  counts before the card of the kind.
+- The `hint` of a link is the first line of its card.
+- The functions run when the pointer rests, and may take half a second.
 
 ## Names in the list of files
 

@@ -43,8 +43,11 @@ type description struct {
 		Of   string `json:"of"` // tickets or collection
 		Name string `json:"name"`
 	} `json:"lists"`
-	Pages   []pageRule  `json:"pages"`
-	Links   []*linkRule `json:"links"`
+	Pages []pageRule  `json:"pages"`
+	Links []*linkRule `json:"links"`
+	Cards []struct {
+		Name string `json:"name"`
+	} `json:"cards"`
 	Sidebar []struct {
 		Files string `json:"files"`
 		At    string `json:"at"` // the line where it stands

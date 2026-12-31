@@ -52,7 +52,7 @@ test('words lead where the script says', async () => {
       as.map(a => [
         a.textContent,
         a.getAttribute('href'),
-        a.getAttribute('title') ?? '',
+        a.getAttribute('data-hint') ?? '',
         a.getAttribute('target'),
       ]),
     );
