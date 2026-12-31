@@ -8,6 +8,8 @@ DocType: reference
 Intent: long-term
 Owners: []
 RelatedFiles:
+    - Path: repo://pkg/check/check.go
+      Note: list of file endings, entry 8
     - Path: repo://ttmp/2026/12/31/MARG-UX--improvements-for-daily-use/scripts/01-regular-expressions.mjs
       Note: tried rule for entry 7
     - Path: repo://web/src/shell/linkItems.ts
@@ -15,7 +17,7 @@ RelatedFiles:
     - Path: repo://web/src/text/highlight.ts
       Note: rules for colours, entry 7
 ExternalSources: []
-Summary: Six wishes and one mistake from daily use, with what happens today and a first thought for each
+Summary: Six wishes and two mistakes from daily use, with what happens today and a first thought for each
 LastUpdated: 2026-12-31T11:12:39.466546206-05:00
 WhatFor: ""
 WhenToUse: ""
@@ -23,7 +25,7 @@ WhenToUse: ""
 
 # List of ideas
 
-Wishes and one mistake that came up while using Marginalia, to come back to later. Nothing here is decided or begun. Each entry has the wish in the words of the person who had it, what happens today, and a first thought. "Today" was read in the
+Wishes and two mistakes that came up while using Marginalia, to come back to later. Nothing here is decided or begun. Each entry has the wish in the words of the person who had it, what happens today, and a first thought. "Today" was read in the
 code at commit `c83e154`. Sizes are estimates: small is one place in the code, medium is server and page, large needs a design first.
 
 The wishes about cards and kinds of documents that need a script are in the ticket MARG-JS.
@@ -37,6 +39,7 @@ The wishes about cards and kinds of documents that need a script are in the tick
 | 5 | What "Explained in" refers to | medium |
 | 6 | See which words a comment is about | small to medium |
 | 7 | Mistake: a regular expression with a backquote breaks the colours | small |
+| 8 | Mistake: `.cc` files are no links | small |
 
 ## 1. Show a file in the file manager
 
@@ -146,3 +149,34 @@ Marginalia's page and of `js/` in glimmung-os:
 The four that it misses stand inside of `${…}` in a template. This is a second gap: the rule for templates goes from one backquote to the next, and a template inside of a template ends the outer one too early (12 places in these files).
 
 **Repair, in two parts:** add the rule for patterns after the one for comments. Then read templates piece by piece, so that `${…}` is code again. The second part also gives colours and cards to the code inside of templates. Both need cases in `web/src/text/text.test.ts`.
+
+## 8. Mistake: `.cc` files are no links
+
+> I'm not sure why cc links here are not recognized
+
+**What one sees:** In an answer, `src/surface.js:13-30` is a link, and `src/main.cc:714-718` is not, although the repository has both files.
+
+**Cause:** A fixed list of endings decides what can be the name of a file. `cc` is not in it. The list exists three times:
+
+| Place | Effect of a missing ending |
+|---|---|
+| `FILE` in `web/src/text/links.ts` | no link on the page |
+| `file` in `pkg/check/check.go` | `marginalia check` does not report a dead reference |
+| `fileName` in `pkg/project/project.go` | the file has no "Explained in" for this text |
+
+Two more lists lack C++: `ENDINGS` in `web/src/text/highlight.ts`, so these files have no colours, and `cLike` in `pkg/names/patterns.go`, so the search by patterns finds no symbols in them.
+
+**First thought:** Not one more ending, but no list for links. The page knows all files of the repository. A name with a dot becomes a link if exactly one file fits. `pick` checks this already.
+
+**Tried:** `scripts/02-endings.py` counts which words would become links in addition.
+
+| Repository | Texts | Links with today's endings | In addition |
+|---|---|---|---|
+| Marginalia | 68 | 628 | 7 |
+| Glimmung OS | 162 | 2,253 | 16 |
+| the project before it | 1,877 | 33,804 | 1,803, of these 578 to `.cc` and 153 to `.cpp` |
+
+The middle column counts every word with a known ending, also those that lead nowhere. The 25 most frequent new words of the largest repository look like names of files, not like ordinary words.
+
+**Repair:** remove the list from the first and the third place. `marginalia check` still needs one, because it reports files that do *not* exist, and "e.g" is not one: there `cc`, `cpp`, `hpp` and some others are added. The colours for C fit C++ with a few more
+words. Symbols of C++ are a task of their own. Cases for the first two places belong into `web/src/text/references.json`, which both sides read.

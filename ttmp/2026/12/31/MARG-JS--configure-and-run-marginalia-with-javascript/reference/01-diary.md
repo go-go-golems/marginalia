@@ -12,6 +12,8 @@ Owners: []
 RelatedFiles:
     - Path: repo://ttmp/2026/12/31/MARG-JS--configure-and-run-marginalia-with-javascript/scripts/02-examples.sh
       Note: runs every example
+    - Path: repo://ttmp/2026/12/31/MARG-JS--configure-and-run-marginalia-with-javascript/scripts/04-folder.sh
+      Note: cases for a folder of scripts
     - Path: repo://ttmp/2026/12/31/MARG-JS--configure-and-run-marginalia-with-javascript/scripts/facts/main.go
       Note: limits of goja
     - Path: repo://ttmp/2026/12/31/MARG-JS--configure-and-run-marginalia-with-javascript/scripts/live/main.go
@@ -210,3 +212,52 @@ I reread the whole guide after the additions. The reading and one more run of th
 - A mistake in the colours of source code was reported in the meantime. It is entry 7 of MARG-UX, with a tried rule.
 
 After the changes, all examples gave the same output as before.
+
+## Step 4: A folder with several files
+
+One file can become long. The wish was a folder `.marginalia.d` whose files can import each other. The design has it now, and the spike runs
+it. The guide got a section "Several files", example 16, two decisions, and an open question about the recognition of file names.
+
+### Prompt Context
+
+**User prompt (verbatim):** "allow .marginalia.d to contain multiple JS files (that can import) instead of a single file"
+
+**A question that came shortly after (verbatim):** "is the list of supported files / how links are parsed something exposed in the JS API?"
+
+**Assistant interpretation:** Every file directly in the folder is a part of the site, and `import` works between them. The question gets an answer
+(no) and becomes open question 6 with a proposal. It does not change the design yet.
+
+**Inferred user intent:** Large settings stay readable, and one can add a page by adding a file.
+
+### What I did
+
+- `scripts/spike/main.go` loads one file or a folder, with a loader of its own and `pkg/tsscript` of go-go-goja for `import`.
+- `scripts/spike/grammar.js` joins the parts, and refuses what would depend on their order by accident.
+- `scripts/04-folder.sh` tries 16 cases, most of them mistakes. `scripts/examples/16-folder/` is the example.
+- All earlier examples gave the same output as before, apart from the message for a module that does not exist.
+
+### What didn't work
+
+- **The size of the program was measured wrongly.** `03-size.sh` imported the libraries without calling them, and the linker left out what nobody
+  calls. The translator seemed to cost 16 KB. With real calls it is 4.0 MB, and the engine costs 0.8 MB instead of 0.7.
+- **`require("./tools/pages.js")` stood in the guide, but the spike could not load any file.** It can now.
+- A review of the pull request found two mistakes in the spike: the keys `.`, `..` and `-` were not changed for addresses, although the guide
+  describes it, and `take(0)` gave everything. Both are repaired and tried in `04-folder.sh`.
+- An edit script of mine wrote its own text over the guide. The guide had no uncommitted changes, so the commit had all of it.
+
+### What I learned
+
+- `require` of goja_nodejs looks at symbolic links on the disk, relative to the folder where the program was started, before it asks the loader.
+- `BundleVirtualEntryFS` in go-go-goja reads a file with a full path from the disk, although it gets a file system of its own.
+
+### What warrants a second pair of eyes
+
+`tickets`, `source`, `lead` and `guide` may stand in one part only. This is stricter than necessary, and easier to loosen later than to tighten.
+
+### Code review instructions
+
+```text
+cd scripts
+./01-build.sh /tmp/marg-js
+./04-folder.sh /tmp/marg-js PATH-OF-GO-GO-GOJA
+```

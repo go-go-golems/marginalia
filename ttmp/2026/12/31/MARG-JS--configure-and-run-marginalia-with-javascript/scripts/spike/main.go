@@ -7,8 +7,12 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -19,7 +23,9 @@ import (
 	"github.com/dlclark/regexp2/v2"
 	"github.com/dop251/goja"
 	"github.com/dop251/goja_nodejs/require"
+	"github.com/evanw/esbuild/pkg/api"
 	"github.com/go-go-golems/go-go-goja/pkg/engine"
+	"github.com/go-go-golems/go-go-goja/pkg/tsscript"
 	"github.com/go-go-golems/marginalia/pkg/config"
 	"github.com/go-go-golems/marginalia/pkg/names"
 	"github.com/go-go-golems/marginalia/pkg/project"
@@ -40,12 +46,15 @@ func must[T any](v T, err error) T {
 	return v
 }
 
-func open() *engine.Runtime {
+func open(root string) *engine.Runtime {
 	f := must(engine.NewRuntimeFactoryBuilder(
 		engine.WithImplicitDefaultRegistryModules(false),
 		engine.WithDataOnlyDefaultRegistryModules(false),
 		engine.WithoutDefaultGlobals(engine.DefaultGlobals()...),
-		engine.WithRequireOptions(require.WithLoader(func(p string) ([]byte, error) { return nil, require.ModuleFileDoesNotExistError })),
+		engine.WithRequireOptions(
+			require.WithLoader(func(p string) ([]byte, error) { return own(root, p) }),
+			// the usual one looks at links on the disk, from the folder where the program was started
+			require.WithPathResolver(func(base, p string) string { return path.Join(base, p) })),
 	).WithModules(engine.NativeModuleRegistrar{ModuleName: "marginalia", Loader: func(vm *goja.Runtime, m *goja.Object) {
 		for _, x := range [][2]string{{"grammar.js", grammar}, {"run.js", run}} {
 			p := goja.MustCompile("marginalia/"+x[0], "(function(exports){"+x[1]+"\n})", false)
@@ -56,6 +65,100 @@ func open() *engine.Runtime {
 		}
 	}}).Build())
 	return must(f.NewRuntime())
+}
+
+// own reads a file of the repository. import and export become require and exports, line by line.
+func own(root, p string) ([]byte, error) {
+	f, err := os.OpenInRoot(root, p)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, require.ModuleFileDoesNotExistError
+	} else if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	if i, err := f.Stat(); err != nil || i.IsDir() {
+		return nil, require.ModuleFileDoesNotExistError
+	}
+	b, err := io.ReadAll(f)
+	if err != nil || path.Ext(p) != ".js" {
+		return b, err
+	}
+	a, err := tsscript.TransformSource(tsscript.Source{Path: path.Base(p), Contents: b},
+		tsscript.Options{Target: api.ESNext, Format: api.FormatCommonJS, Sourcemap: api.SourceMapInline})
+	if err != nil { // the translator knows only the last part of the path
+		return nil, errors.New(strings.Replace(err.Error(), "typescript transform failed: "+path.Base(p), p, 1))
+	}
+	return a.Code, nil
+}
+
+// loaded runs a .marginalia.js, or all files that lie directly in a .marginalia.d.
+func loaded(rt *engine.Runtime, vm *goja.Runtime, lib *goja.Object, root, name string) (goja.Value, error) {
+	tell := func(what string, args ...any) (goja.Value, error) {
+		f, _ := goja.AssertFunction(lib.Get(what))
+		vs := []goja.Value{}
+		for _, a := range args {
+			vs = append(vs, vm.ToValue(a))
+		}
+		return f(goja.Undefined(), vs...)
+	}
+	again := func(v goja.Value, err error) goja.Value { // a mistake goes on as the script's own
+		if x, ok := err.(*goja.Exception); ok {
+			panic(x.Value())
+		} else if err != nil {
+			return must2(tell("_fail", err.Error()))
+		}
+		return v
+	}
+	_ = vm.Set("require", func(c goja.FunctionCall) goja.Value {
+		n := c.Argument(0).String()
+		if n == "marginalia" {
+			return lib
+		}
+		if !strings.HasPrefix(n, "./") && !strings.HasPrefix(n, "../") {
+			return again(tell("_fail", fmt.Sprintf("there is no module %q here: a script can load \"marginalia\" and files of the repository, such as \"./lib/months.js\"", n)))
+		}
+		v, err := rt.Require.Require(n)
+		if errors.Is(err, require.InvalidModuleError) {
+			return again(tell("_fail", fmt.Sprintf("there is no file %q", n)))
+		}
+		return again(tell("_given", again(v, err), n))
+	})
+	files, folder := []string{name}, false
+	if i, err := os.Stat(filepath.Join(root, name)); err != nil {
+		return nil, err
+	} else if i.IsDir() {
+		folder, files = true, nil
+		for _, e := range must(os.ReadDir(filepath.Join(root, name))) { // sorted by name
+			if !e.IsDir() && path.Ext(e.Name()) == ".js" {
+				files = append(files, name+"/"+e.Name())
+			}
+		}
+	}
+	parts := []any{}
+	for _, f := range files {
+		if _, err := tell("_part", f); err != nil {
+			return nil, err
+		}
+		v, err := rt.Require.Require("./" + f)
+		if err != nil {
+			return nil, err
+		}
+		if v, err = tell("_default", v); err != nil {
+			return nil, err
+		}
+		if !folder {
+			return tell("_done", v)
+		}
+		parts = append(parts, vm.NewArray(f, v))
+	}
+	return tell("_join", vm.NewArray(parts...), filepath.Base(root))
+}
+
+func must2(_ goja.Value, err error) goja.Value {
+	if x, ok := err.(*goja.Exception); ok {
+		panic(x.Value())
+	}
+	panic(err)
 }
 
 // call runs f on the thread of the script, and stops it after d.
@@ -99,6 +202,7 @@ type entry struct {
 }
 
 var (
+	place  = regexp.MustCompile(`\bat (?:\S+ \()?((?:[^\s(]+/)*[^\s(/]+\.js:\d+):`)
 	day    = regexp.MustCompile(`ttmp/(\d{4})/(\d\d)/(\d\d)/`)
 	topics = regexp.MustCompile(`(?m)^Topics:\n((?:\s+- .*\n)+)`)
 )
@@ -149,11 +253,11 @@ func ask(rt *engine.Runtime, lib *goja.Object, d time.Duration, name string, wor
 
 func main() {
 	start := time.Now()
-	rt := open()
+	name := strings.TrimSuffix(os.Args[1], "/")
+	root := must(filepath.Abs(filepath.Dir(name)))
+	rt := open(root)
 	defer func() { _ = rt.Close(context.Background()) }()
 	opened := time.Since(start)
-	file := os.Args[1]
-	src := must(os.ReadFile(file))
 	var lib *goja.Object
 	load := func(vm *goja.Runtime) (any, error) {
 		v, err := rt.Require.Require("marginalia")
@@ -161,29 +265,7 @@ func main() {
 			return nil, err
 		}
 		lib = v.ToObject(vm)
-		p, err := goja.Compile(filepath.Base(file), "(function(module,exports,require){"+string(src)+"\n})", true)
-		if err != nil {
-			return nil, err
-		}
-		f, err := vm.RunProgram(p)
-		if err != nil {
-			return nil, err
-		}
-		fn, _ := goja.AssertFunction(f)
-		m := vm.NewObject()
-		_ = m.Set("exports", vm.NewObject())
-		real, _ := goja.AssertFunction(vm.Get("require"))
-		only := func(c goja.FunctionCall) goja.Value {
-			if n := c.Argument(0).String(); n != "marginalia" && !strings.HasPrefix(n, "./") {
-				panic(vm.NewTypeError("there is no module %q here: a .marginalia.js can load \"marginalia\" and files of the repository, such as \"./tools/pages.js\"", n))
-			}
-			return must(real(goja.Undefined(), c.Argument(0)))
-		}
-		if _, err := fn(goja.Undefined(), m, m.Get("exports"), vm.ToValue(only)); err != nil {
-			return nil, err
-		}
-		done, _ := goja.AssertFunction(lib.Get("_done"))
-		out, err := done(goja.Undefined(), m.Get("exports"))
+		out, err := loaded(rt, vm, lib, root, filepath.Base(name))
 		if err != nil {
 			return nil, err
 		}
@@ -191,10 +273,13 @@ func main() {
 	}
 	start = time.Now()
 	ir, err := call(rt, 2*time.Second, load)
-	loaded := time.Since(start)
+	loading := time.Since(start)
 	if err != nil {
 		if x, ok := err.(*goja.Exception); ok {
 			fmt.Println(x.Value())
+			if m := place.FindStringSubmatch(x.String()); m != nil && !strings.Contains(x.Value().String(), "\n  at ") {
+				fmt.Println("  at " + m[1])
+			}
 		} else {
 			fmt.Println(err)
 		}
@@ -255,7 +340,7 @@ func main() {
 		fmt.Println(out)
 	}
 	fmt.Fprintf(os.Stderr, "%d tickets, %d bytes; runtime %v, load %v, give %v, %s %v\n", len(es), len(b),
-		opened.Round(10*time.Microsecond), loaded.Round(10*time.Microsecond), gave.Round(10*time.Microsecond), what, took.Round(10*time.Microsecond))
+		opened.Round(10*time.Microsecond), loading.Round(10*time.Microsecond), gave.Round(10*time.Microsecond), what, took.Round(10*time.Microsecond))
 }
 
 type symbol struct {

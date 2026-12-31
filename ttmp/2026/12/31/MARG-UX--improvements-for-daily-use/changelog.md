@@ -11,3 +11,7 @@ List of six wishes and one mistake in the colours of JavaScript, with a tried ru
 ### Related Files
 
 - repo://ttmp/2026/12/31/MARG-UX--improvements-for-daily-use/reference/01-list-of-ideas.md — the list
+
+## 2026-12-31
+
+Entry 8: .cc files are no links, with the cause and a tried rule

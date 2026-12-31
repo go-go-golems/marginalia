@@ -84,6 +84,9 @@ The same file can also
 - say how a kind of document is shown, for example diaries with the newest step first and the others closed;
 - contain everything that `.marginalia.yaml` can say today.
 
+If one file becomes too long, a folder `.marginalia.d` takes its place. It holds several files, and they can
+import each other (see [Several files](#several-files)).
+
 A second part of the API is for programs and agents that *do* something while Marginalia is in use. It answers
 comments, begins new ones, looks up names and starts the server:
 
@@ -104,7 +107,7 @@ $ marginalia run triage.js
 This document explains the parts of Marginalia that the work touches, then the design, then the steps of the
 implementation. It is written for somebody who knows Go and JavaScript, but has seen neither Marginalia nor
 go-go-goja. **Nothing of it is implemented in Marginalia yet.** What exists is the spike in `scripts/` of this
-ticket: about 950 lines that run the examples of this guide.
+ticket: about 1,100 lines that run the examples of this guide.
 
 Each statement about the present code was read in Marginalia at commit `c83e154`. Numbers were measured on 31
 December 2026 on one desktop computer. Where something is a proposal or a guess, the text says so.
@@ -131,7 +134,8 @@ no link breaks. If the second one was meant, the change belongs in docmgr.
 | **Entry** | One thing in a list: a ticket, a text of a collection, or a symbol. |
 | **Symbol** | A definition in the source, such as the function `getFile`. Marginalia's Go code calls it a *name*. |
 | **Folder** | A group of entries on the page, with a title and an address. It is not a directory. |
-| **Script** | The file `.marginalia.js`. |
+| **Script** | The file `.marginalia.js`, or all files in the folder `.marginalia.d` together. |
+| **Part** | One file that lies directly in `.marginalia.d`. |
 | **Builder** | An object whose methods describe something and give the builder back: `f.above(20).order("size")`. |
 | **IR** | Intermediate representation: the plain data that the builders produce. Go reads it. |
 | **Query** | A description of a list of entries, such as `tickets().newest().take(3)`. |
@@ -343,7 +347,7 @@ These were tried with the version named above (`scripts/facts/main.go`).
 | Subject | Result |
 |---|---|
 | `Proxy`, `WeakMap`, named groups, lookbehind, `async` functions, `Object.groupBy` | work |
-| `import` and `export` | syntax error: a script uses `require` and `module.exports` |
+| `import` and `export` | syntax error in goja; a translator turns them into `require` and `exports` before, see [Several files](#several-files) |
 | `async function*` | "Async generators are not supported yet" |
 | `Intl`, `structuredClone` | do not exist |
 | an endless loop, `Interrupt` after 200 ms | stopped after 200 ms |
@@ -814,7 +818,52 @@ Step 1: Guide and its review                                     closed
 In my first version, `order` stood at the view and turned all sections around. "Goal" was then the last one.
 It belongs to a pattern: the sections that fit change places among themselves, and all others stay.
 
-### Example 16: a server with its own reaction (not run)
+### Example 16: a folder of scripts
+
+This is the folder `scripts/examples/16-folder/`:
+
+```text
+.marginalia.d/
+  10-site.js         gives the site
+  20-tickets.js      folders for tickets
+  30-security.js     a page
+  40-open.js         another page
+  lib/months.js      used by 20
+  lib/queries.js     used by 30 and 40
+```
+
+```js
+// 10-site.js
+import { site } from "marginalia";
+
+export default site("go-go-goja").lead("JavaScript for programs in Go.");
+
+// 20-tickets.js
+import { by } from "marginalia";
+import { monthName } from "./lib/months.js";
+
+export default s => s.tickets(t => t
+  .folders(by.year)
+  .folders(by.month, f => f.order("newest").title(monthName)));
+
+// 30-security.js
+import { security } from "./lib/queries.js";
+
+export default s => s.page("Security", p => p
+  .at("/security")
+  .list(security.newest().take(3)));
+
+// lib/queries.js
+import { tickets } from "marginalia";
+
+export const security = tickets().where(t => t.topics.includes("security"));
+```
+
+One file gives the site. Each of the others gives a function that gets this site and adds to it. `40-open.js`
+imports the same `security` and continues it with `.where(t => t.open > 0)`. In the data, both pages begin
+with the same query, as if everything stood in one file.
+
+### Example 17: a server with its own reaction (not run)
 
 Both halves together. The script opens the repository with a site of its own, reacts to new comments, and
 serves the page. This is a sketch for the last step of the implementation.
@@ -877,6 +926,68 @@ somebody else. A file for `marginalia run` is started like any program. `require
 Step 3 divides the IR into two parts. Title, collections, source folders and programs for names become the
 `Config` that the rest of Marginalia knows already. Nothing there has to learn about scripts. Folders, pages,
 links, cards, views and `choose` are new, and their functions stay in the runtime.
+
+### Several files
+
+A repository has *one* of these three: `.marginalia.yaml`, `.marginalia.js`, or a folder `.marginalia.d`. The
+rules for the folder are:
+
+- **Every `.js` file directly in the folder is a part.** The parts run in the order of their names. A number
+  in front, such as `20-`, makes the order visible.
+- **Folders below it are for helpers.** `lib/months.js` runs only when a part imports it. The name `lib` has
+  no special meaning.
+- **A part exports a function that gets the site.** One part may export the site itself, and it does not
+  matter which one. If none does, the title is the name of the repository's folder, as with a YAML file
+  without `title`.
+- **All parts share one runtime.** A file that two parts import runs once, and both get the same objects.
+
+```text
+ for each part, by name:   run it, and what it imports   ──> site or function
+ the site = the only one that was exported, or site(<name of the folder>)
+ for each function, by name:   function(site)
+ then as with one file: check, IR
+```
+
+The order matters where the order in one file matters: pages in the bar, collections, and the first link or
+card that fits. It must not matter by accident. Two calls of `.tickets(…)` *add* levels of folders. In one
+file, one sees both. In two files, renaming a file would turn "year, month" into "month, year". Therefore
+`tickets`, `source`, `lead` and `guide` may stand in one part only:
+
+```text
+Misuse: .tickets(…) stands in two files. The other place is
+  .marginalia.d/20-tickets.js:3
+  at .marginalia.d/40-more.js:2
+```
+
+**`import` and `export`.** goja does not know them. go-go-goja has a translator in `pkg/tsscript`, made with
+the library esbuild. The loader sends every script through it, also a single `.marginalia.js`. It turns
+`import` into `require` and adds a table of the original lines, which goja reads. So messages name the line
+that the author wrote. `require` and `module.exports` work as before, and both forms can be mixed between
+files.
+
+Only names that begin with `./` or `../` are files. `"marginalia"` is our module, and everything else is a
+mistake, also a package such as `lodash`: nobody has installed packages for a `.marginalia.d`.
+
+**What a file does not export.** In JavaScript, a misspelled name from `require` is `undefined`, and the
+mistake appears later at another place. What one file gives to another therefore stands behind the same kind
+of Proxy as the entries:
+
+```text
+Misuse: ./lib/months.js has no "monthNam". Did you mean "monthName"?
+  It has: monthName
+  at .marginalia.d/10-a.js:4
+```
+
+Three details of the loader:
+
+- `require` in goja_nodejs resolves links on the disk before it asks for the file, relative to the folder
+  where the program was *started*. The loader replaces this with a plain joining of paths. `os.OpenInRoot`
+  then decides whether a link leaves the repository.
+- The translator can also put all files into one. I did not use this: its resolver in go-go-goja leaves full
+  paths such as `/home/…` to esbuild, which reads them from the disk (tried with a file outside of the
+  repository). With one translation for each file, every file passes through our loader.
+- Two files that need each other's values while they load fail with "Cannot access a variable before
+  initialization" and a place. If they use them only inside of functions, it works.
 
 ### The data between script and program
 
@@ -1257,8 +1368,8 @@ It can name programs with `site.names(files, n => n.command(…))`, as the YAML 
 `marginalia names allow`. The permission is a hash of the resulting settings, so it does not matter which file
 they come from.
 
-`require("./tools/pages.js")` reads files of the repository through `repo.Open`, which cannot leave it
-(`os.OpenInRoot`).
+`import` and `require` read files of the repository through `repo.Open`, which cannot leave it
+(`os.OpenInRoot`). This was tried with `../../secret.json`, with a symbolic link and with a full path.
 
 ### Limits
 
@@ -1290,7 +1401,13 @@ mistake in a rule stays in its place, because the other parts are still right.
 | something is missing, all at once | `collection "Labs" has no files(…)` and `link "ticket" has no to(…)`, each with its line |
 | assignment instead of a call | `write .lead(…), not .lead = …` |
 | a text where a pattern belongs | `.match() needs a regular expression: /\bRFC ?(\d+)/` |
-| a module that does not exist here | `there is no module "fs" here: a .marginalia.js can load "marginalia" and files of the repository, …` |
+| a module that does not exist here | `there is no module "fs" here: a script can load "marginalia" and files of the repository, …` |
+| a file that does not exist | `there is no file "./lib/moths.js"` |
+| a name that a file does not export | `./lib/months.js has no "monthNam". Did you mean "monthName"?` |
+| two parts give a site | `two files give a site: .marginalia.d/10-a.js and .marginalia.d/20-b.js. …` |
+| a part gives nothing | `.marginalia.d/months.js gives no part of the site. …` |
+| two pages with one address | `the pages "A" and "B" have one address, /a`, with both places |
+| wrong syntax | `.marginalia.d/10-a.js:3:13: Expected ")" but found ";"` |
 | a field that an entry does not have | `a ticket has no "topic". Did you mean "topics"?` |
 | writing to an entry | `a ticket is only for reading: "title" cannot be set` |
 | endless loop | `it took longer than 2s at loop.js:1` |
@@ -1329,11 +1446,15 @@ handled in the same way today (`studio *studio.Studio // or nil` in `server.go`)
 ### The package script
 
 ```go
-// Package script runs .marginalia.js: what a repository says about itself.
+// Package script runs .marginalia.js or the files of .marginalia.d: what a
+// repository says about itself.
 package script
 
-// Name of the file at the top of a repository.
-const Name = ".marginalia.js"
+// One of them can lie at the top of a repository.
+const (
+	Name   = ".marginalia.js"
+	Folder = ".marginalia.d"
+)
 
 // Load reads the settings of a repository from its script, or from
 // .marginalia.yaml, or takes the defaults. Without a script, the second result
@@ -1381,8 +1502,9 @@ type Link struct {
 `Load` and `Attach` are two steps, because `repo.New` and `project.New` need a `Config` that comes out of the
 script first.
 
-If both files exist, `Load` refuses to start: ".marginalia.js and .marginalia.yaml both exist: keep one". Two
-sources for one title would raise the question which one counts, and nobody would remember the answer.
+If two of the three exist, `Load` refuses to start: ".marginalia.js and .marginalia.yaml both exist: keep
+one". Two sources for one title would raise the question which one counts, and nobody would remember the
+answer.
 
 ### A call into the runtime
 
@@ -1606,8 +1728,8 @@ columns)`, `facts({ name: fn })`, `folders(query, by, how)`, `section(title, how
 ### A script beside YAML, not instead of it
 
 - **Context:** The request wants functions. Existing repositories have YAML files.
-- **Options:** only JavaScript; YAML with file names of small scripts in it; one of both files.
-- **Decision:** One of both files. Both at once are a mistake.
+- **Options:** only JavaScript; YAML with file names of small scripts in it; one of both forms.
+- **Decision:** One of both forms. Both at once are a mistake.
 - **Reason:** A YAML file with a title and two collections is easier to read than a script, and most
   repositories need no more. Small scripts inside YAML would spread one subject over two languages.
 - **Consequence:** `Config` stays the common form. Each new setting needs a key in YAML and a word in the
@@ -1626,7 +1748,7 @@ columns)`, `facts({ name: fn })`, `folders(query, by, how)`, `section(title, how
 ### The grammar is written in JavaScript
 
 - **Options:** builders in Go with `vm.NewDynamicObject`; builders in JavaScript, embedded into the program.
-- **Decision:** JavaScript, about 270 lines in the spike.
+- **Decision:** JavaScript, about 320 lines in the spike.
 - **Reason:** Proxy, default values, `.use(fn)` and passing on functions are a few lines there. In Go, each
   needs conversions in both directions. The line of a mistake comes from `Error.stack`.
 - **Consequence:** These lines are tested from Go, with goja, not with Node.js.
@@ -1635,14 +1757,40 @@ columns)`, `facts({ name: fn })`, `folders(query, by, how)`, `section(title, how
 ### go-go-goja's engine instead of goja alone
 
 - **Context:** goja and its `require` would be enough for `.marginalia.js`.
-- **Measured:** The program grows from 37.5 MB to 44.2 MB with goja, and to 44.9 MB with the engine of
-  go-go-goja. The engine alone costs 0.7 MB.
+- **Measured:** The program grows from 37.5 MB to 44.2 MB with goja, and to 45.0 MB with the engine of
+  go-go-goja. The engine alone costs 0.8 MB.
 - **Decision:** The engine.
 - **Reason:** It has the owner's goroutine and an orderly end, and `marginalia run` can use the modules of
   go-go-goja later. The request names it.
 - **Consequence:** Until a release contains `WithoutDefaultGlobals`, `go.mod` names a commit. Modules for
   files and programs are compiled in, but a script cannot reach them. A test tries each of their names.
 - **Status:** proposed.
+
+### Every file in the folder is a part
+
+- **Context:** One file becomes long. The wish is a folder `.marginalia.d` with several files that can import
+  each other.
+- **Options:** one file with a fixed name, such as `index.js`, imports all others; every file runs by itself,
+  in the order of names.
+- **Decision:** Every file directly in the folder runs. Files in folders below it run only when they are
+  imported.
+- **Reason:** Other programs treat folders with the ending `.d` like this. One can add a page by adding a
+  file, and take it away by removing the file, without touching another one. Who prefers one file that imports
+  all others writes one part and puts the rest into `lib/`.
+- **Consequence:** The names decide the order. What exists only once may stand in one part only.
+- **Status:** proposed; the spike works this way.
+
+### A translator for import
+
+- **Context:** goja refuses `import` and `export`. `require` alone would be enough for several files.
+- **Measured:** The translator makes the program 4.0 MB larger, 49.0 MB instead of 45.0. Loading takes 6 ms
+  instead of 3 for one file, and 12 ms for the six files of example 16.
+- **Decision:** Every script goes through it.
+- **Reason:** Editors and most people write `import` today. Mistakes in the syntax get a better message as
+  well. With one way for all files, nobody has to know which form works where.
+- **Consequence:** esbuild is a further library in the program. It can also read TypeScript. This is not
+  planned here, and would need little more than the ending `.ts`.
+- **Status:** proposed; the spike works this way.
 
 ### Entries are copies behind a Proxy
 
@@ -1697,9 +1845,10 @@ Each step ends with something that one can try. Steps 1 to 4 already answer the 
 **1. Date and topics of a ticket.** `readFront` keeps plain list items. `Ticket` gets `Date` from its path and
 `Topics`. *Try:* `GET /api/work` shows both.
 
-**2. A script instead of YAML.** `pkg/script` with runtime, grammar, both limits and `Load`; `config.Finish`.
-The words are those that YAML has. *Try:* rewrite Marginalia's own `.marginalia.yaml` as a script. `marginalia
-config` prints the same rows. Make a spelling mistake.
+**2. A script instead of YAML.** `pkg/script` with runtime, grammar, both limits and `Load`, for one file and
+for a folder; `config.Finish`. The words are those that YAML has. *Try:* rewrite Marginalia's own
+`.marginalia.yaml` as a script. `marginalia config` prints the same rows. Divide the script into two files in
+`.marginalia.d`, and compare again. Make a spelling mistake.
 
 **3. Folders in the data.** `fresh`, `Folders`, the algorithm in `run.js`, and rows in `marginalia config`.
 *Try:* the first example on go-go-goja; compare with the list at the beginning of this guide.
@@ -1723,10 +1872,10 @@ window. Example 13.
 **10. Help and types.** `marginalia help javascript`, `marginalia types`, the documentation of components on
 the page. *Try:* write a script in an editor that uses the declarations.
 
-**11. New rules without a restart.** When the script or a file that it has loaded changes, it is loaded into a
-new runtime. If only rules differ, the new ones take the place of the old ones. If settings differ, the page
-says that a restart is needed. If loading fails, the old rules stay. *Try:* change `.above(20)` to `.above(5)`
-while the page is open.
+**11. New rules without a restart.** When the script or a file that it has loaded changes, or when a file
+comes into `.marginalia.d` or leaves it, everything is loaded into a new runtime. If only rules differ, the
+new ones take the place of the old ones. If settings differ, the page says that a restart is needed. If
+loading fails, the old rules stay. *Try:* change `.above(20)` to `.above(5)` while the page is open.
 
 **12. The direct API.** `pkg/live`, `marginalia run`; at last `on` and `serve`. *Try:* example 11 on a copy of
 a repository.
@@ -1739,11 +1888,14 @@ use the blocks of step 6. The first half of step 7 needs no script, and could co
 - **Grammar** (`pkg/script`, table tests in Go): each example of this guide and the IR that has to come out;
   each mistake and its message, with the line.
 - **All words:** for each key of `.marginalia.yaml` there is a word, and both give the same `Config`.
+- **Several files:** each case of `scripts/04-folder.sh`: two sites, no part, `tickets` twice, two pages with
+  one address, a wrong name, a missing file, a package, a circle, a mistake in a helper that shows only later.
+  The same site as one file and as a folder gives the same IR.
 - **Folders:** several keys, the same key twice, no key, `above`, `XGOJA` beside `xgoja`, the keys `.`, `..`,
   `-`, `a/b` and `~`, three tickets with one name.
 - **Isolation:** `fs`, `exec`, `os`, `database`, `http` and `marginalia/live` cannot be loaded. `process`,
-  `fetch` and `setTimeout` do not exist, `console.log` does. `require("../outside.js")` fails, also through a
-  symbolic link.
+  `fetch` and `setTimeout` do not exist, `console.log` does. A file outside of the repository cannot be
+  imported, also not through a symbolic link or with its full path.
 - **Limits:** a script that ends just when its time is over, a thousand times; an endless loop while loading
   and in a rule; the pattern `^(a+)+$` on 28 letters; an endless recursion. After each, the next question is
   answered correctly.
@@ -1759,12 +1911,14 @@ use the blocks of step 6. The first half of step 7 needs no script, and could co
 ## Measurements
 
 One desktop computer, 31 December 2026, go-go-goja at `9d7ede7`. Scripts: `scripts/01-build.sh`,
-`02-examples.sh`, `03-size.sh`. The two larger numbers of tickets are the real 149, repeated 14 and 68 times.
+`02-examples.sh`, `03-size.sh`, `04-folder.sh`. The two larger numbers of tickets are the real 149, repeated
+14 and 68 times.
 
 | | 149 tickets | 2,086 | 10,132 |
 |---|---|---|---|
 | make a runtime | 0.1 ms | | |
-| load grammar and script | 3 ms | | |
+| load grammar and script | 6 ms | | |
+| the same with the six files of example 16 | 12 ms | | |
 | hand over the entries, once for each change | 1.6 ms | 20 ms | 120 ms |
 | folders of the first example, once for each change | 3.6 ms | 55–80 ms | 250–280 ms |
 | a page (examples 5 and 8), for each request | 1 ms | | |
@@ -1779,8 +1933,9 @@ Three conclusions:
 - Example 12 is the slowest. It takes the title of a ticket apart again for each of its letters. 43 ms for
   each request are still acceptable.
 
-The program without a page has 37.5 MB, with goja 44.2 MB, with the engine 44.9 MB. It is still built without
-cgo.
+The program without a page has 37.5 MB, with goja 44.2 MB, with the engine 45.0 MB, and with the translator
+for `import` 49.0 MB. It is still built without cgo. My first measurement only imported the libraries and
+called nothing. The linker then leaves out what nobody calls, and the translator seemed to cost 16 KB.
 
 ## Risks
 
@@ -1807,6 +1962,15 @@ cgo.
    the disk today. I would leave it so in version 1.
 5. **One module name or two?** `marginalia/live` could be called `marginalia/run`. The separation itself
    should stay.
+6. **Should a script decide which file names become links, and how a file is read?** This design does not
+   offer it. `.link(…)` adds rules, but the built-in ones for files, symbols and glossary words stay as they
+   are, and `to` cannot name a source file. I propose three things. First, no setting for endings: a name
+   becomes a link if the repository has such a file, whatever its ending is. Today a fixed list decides, in
+   which `.cc` is missing (entry 8 in MARG-UX). Second, the built-in rules get names, so that a script can
+   restrict them or switch them off: `.link("file", l => l.without("vendor/**"))` and `.link("word", l =>
+   l.off())`; and `repo.file(path, line)` lets an own rule lead to a source file, for spellings such as
+   "main.cc, line 714". Third, `source.language({ idl: "c" })` says which rules for colours and symbols an
+   ending gets.
 
 ## Wishes that belong to another ticket
 
@@ -1837,6 +2001,8 @@ example, from the folder `scripts`:
 ./01-build.sh /tmp/marg-js
 /tmp/marg-js/run-spike examples/03-levels.js
 /tmp/marg-js/run-spike examples/03-levels.js ~/code/go-go-goja folders
+/tmp/marg-js/run-spike examples/16-folder/.marginalia.d
 ```
 
-The first call prints the data, the second one the folders of a repository that has tickets.
+The first call prints the data, the second one the folders of a repository that has tickets. The third one
+reads a folder of scripts.

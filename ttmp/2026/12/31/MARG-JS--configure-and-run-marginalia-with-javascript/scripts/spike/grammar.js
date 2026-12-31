@@ -40,9 +40,18 @@ const value = (f, what) => typeof f === "function" ? keep(f, what) : f;
 const placed = n => Object.defineProperty(n, "at", { value: where() });
 const pattern = r => r instanceof RegExp ? { source: r.source, flags: r.flags } : fail(".match() needs a regular expression: /\\bRFC ?(\\d+)/");
 const push = (n, k, x) => (n[k] ??= []).push(x);
+let part = ""; // the file of .marginalia.d that speaks now
+const said = new WeakMap(); // site -> word -> where it was said, and in which part
+const once = (word, f) => (n, ...args) => { // in one file only: otherwise the order of the files would decide
+  const all = said.get(n) ?? said.set(n, {}).get(n), was = all[word];
+  if (was && was.part !== part) fail(`.${word}(…) stands in two files. The other place is ${was.at}`);
+  all[word] ??= { part, at: where() };
+  f(n, ...args);
+};
 const inside = (kind, list) => (n, name, how) => {
   if (typeof name !== "string") fail(`a ${kind} needs a name`);
-  if ((n[list] ?? []).some(x => x.name === name)) fail(`there is already a ${kind} "${name}"`);
+  const same = (n[list] ?? []).find(x => x.name === name);
+  if (same) fail(`there is already a ${kind} "${name}", at ${same.at}`);
   const x = placed({ name });
   push(n, list, x);
   configure(kind, x, how, n);
@@ -79,15 +88,15 @@ const BLOCKS = { // of a page, a card and the head of a document
 const KINDS = {
   site: {
     doc: DOC,
-    lead: ["a sentence for the first page", (n, s) => (n.lead = s)],
-    guide: ["the text that explains how to work with it", (n, s) => (n.guide = s)],
+    lead: ["a sentence for the first page", once("lead", (n, s) => (n.lead = s))],
+    guide: ["the text that explains how to work with it", once("guide", (n, s) => (n.guide = s))],
     collection: ["a set of texts", inside("collection", "collections")],
-    tickets: ["how the tickets are shown", (n, how) => configure("tickets", (n.tickets ??= placed({})), how, n)],
+    tickets: ["how the tickets are shown", once("tickets", (n, how) => configure("tickets", (n.tickets ??= placed({})), how, n))],
     page: ["a page of your own", inside("page", "pages")],
     link: ["which words lead where", inside("link", "links")],
     card: ["what a link to a ticket, text, symbol, … shows", inside("card", "cards")],
     view: ["how a kind of document is shown", inside("view", "views")],
-    source: ["which code has names", (n, how) => configure("source", (n.source ??= placed({})), how, n)],
+    source: ["which code has names", once("source", (n, how) => configure("source", (n.source ??= placed({})), how, n))],
     names: ["who tells what a name means", (n, files, how) => { const x = placed({ files }); push(n, "names", x); configure("names", x, how, n); }],
     facet: ["a kind of reader", (n, id, label = id) => push(n, "facets", { id, label })],
   },
@@ -256,11 +265,40 @@ exports._done = site => {
   const wrong = [];
   for (const c of n.collections ?? []) if (!c.files) wrong.push(`collection "${c.name}" has no files(…)\n  at ${c.at}`);
   for (const l of n.links ?? []) for (const w of ["match", "to"]) if (!l[w]) wrong.push(`link "${l.name}" has no ${w}(…)\n  at ${l.at}`);
+  const at = {};
+  for (const p of n.pages ?? []) {
+    if (at[p.address]) wrong.push(`the pages "${at[p.address].name}" and "${p.name}" have one address, ${p.address}\n  at ${at[p.address].at}\n  at ${p.at}`);
+    at[p.address] = p;
+  }
   if (wrong.length) fail(wrong.join("\n"), "");
   ir = { ...n, queries };
   return JSON.stringify(ir, null, 1);
 };
 let ir;
+// The files of .marginalia.d, in the order of their names. One may give the site, the others get it.
+exports._part = name => { part = name; };
+exports._join = (parts, title) => {
+  const whole = parts.filter(([, x]) => nodes.get(x)?.title !== undefined);
+  if (whole.length > 1) fail(`two files give a site: ${whole[0][0]} and ${whole[1][0]}. The others export a function that gets it: s => s.tickets(…)`, "");
+  const s = whole[0]?.[1] ?? exports.site(title);
+  for (const [name, x] of parts) {
+    if (x === s) continue;
+    if (typeof x !== "function") fail(`${name} gives no part of the site. It has to export a function that gets it: s => s.tickets(…)\n  A file that only helps others belongs into a folder below, such as .marginalia.d/lib`, "");
+    part = name;
+    x(s);
+  }
+  return exports._done(s);
+};
+// what one file gives to another: a name that is not there is a mistake, and not undefined
+exports._given = (x, file) => {
+  if (!x || typeof x !== "object" || nodes.has(x) || Object.getPrototypeOf(x) !== Object.prototype) return x;
+  return new Proxy(x, { get(o, k) {
+    if (typeof k === "symbol" || Object.hasOwn(o, k) || ["__esModule", "default", "then", "toJSON"].includes(k)) return o[k];
+    return fail(unknown(file, k, Object.keys(o)));
+  } });
+};
+exports._fail = text => fail(text);
+exports._default = x => !nodes.has(x) && x?.__esModule ? x.default : x;
 exports._ir = () => ir;
 exports._unknown = unknown;
 exports._Misuse = Misuse;

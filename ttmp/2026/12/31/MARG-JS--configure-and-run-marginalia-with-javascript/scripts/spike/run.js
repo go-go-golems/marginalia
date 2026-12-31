@@ -21,11 +21,13 @@ exports._give = json => {
 // a mistake in one part is shown there, and leaves the others as they are
 const safely = (what, g) => {
   try { return g(); } catch (e) {
-    const at = /([^\s(/]+\.js):(\d+):\d+/.exec((e.stack ?? "").replace(/marginalia\/\w+\.js:\S+/g, ""));
+    const at = /([^\s(]+\.js):(\d+):\d+/.exec((e.stack ?? "").replace(/marginalia\/\w+\.js:\S+/g, ""));
     return { error: `${what}: ${e.message ?? e}${at ? `\n  at ${at[1]}:${at[2]}` : ""}` };
   }
 };
 const enc = encodeURIComponent;
+// A key as a part of an address. A browser removes "." and "..", and "-" is the folder for the rest.
+const seg = key => (/^(\.\.?|-|~.*)$/s.test(key) ? "~" : "") + enc(key);
 const url = x => x == null ? null : typeof x === "string" ? x : "kind" in x ? "/name/" + enc(x.id) : "id" in x ? "/ticket/" + enc(x.id) : "/doc/" + x.path.split("/").map(enc).join("/");
 
 // ---- folders
@@ -41,7 +43,7 @@ function split(list, levels, address, above = []) {
     for (const s of keys.size ? keys : [null]) at.has(s) ? at.get(s).push(x) : at.set(s, [x]);
   }
   const out = [...at].filter(([k]) => k !== null).map(([key, some]) => {
-    const to = address + "/" + enc(key);
+    const to = address + "/" + seg(key);
     return { key, title: l.title ? String(f(l.title)(key)) : key, ...(l.about && { about: f(l.about)(key, some) }), to, n: some.length, ...split(some, deeper, to, [...above, key]) };
   });
   out.sort(isFn(l.order) ? (a, b) => f(l.order)(a.key, b.key) : KEYS[l.order ?? "name"]);
@@ -70,7 +72,7 @@ function context(params, more) {
     for (const s of q.steps ?? []) {
       if (s.where) out = out.filter(x => f(s.where)(x, c));
       if (s.order) out = [...out].sort(isFn(s.order) ? f(s.order) : ORDERS[s.order]);
-      if (s.take) out = out.slice(0, isFn(s.take) ? f(s.take)(c) : s.take);
+      if (s.take !== undefined) out = out.slice(0, isFn(s.take) ? f(s.take)(c) : s.take);
     }
     return (memo[id] = Object.freeze(out));
   };
