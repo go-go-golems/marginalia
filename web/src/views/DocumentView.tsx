@@ -9,6 +9,8 @@ import { ThreadView } from '../comments/ThreadView.tsx';
 import { textMenu } from '../comments/textMenu.ts';
 import { type Address, lastPart } from '../navigation/address.ts';
 import { open } from '../navigation/open.ts';
+import { Blocks } from '../pages/blocks.tsx';
+import { plural } from '../pages/parts.tsx';
 import { Go, Html } from '../shell/Html.tsx';
 import {
   type Draft,
@@ -33,7 +35,14 @@ import { Copy } from './Copy.tsx';
 import { Failed } from './Failed.tsx';
 import { Frame } from './Frame.tsx';
 import { MilestoneEnd } from './MilestoneEnd.tsx';
-import { type Part, type Piece, pieces } from './sections.ts';
+import {
+  isAway,
+  type Part,
+  partAt,
+  type Piece,
+  pieces,
+  shutBy,
+} from './sections.ts';
 import { useArrival, type ViewProps, whileActive } from './useView.ts';
 
 type Doc = Extract<Address, { kind: 'doc' }>;
@@ -92,7 +101,7 @@ function FileText(props: {
   );
 }
 
-const NOTHING: string[] = [];
+const NOTHING: Record<string, boolean> = {};
 // Any text with its comments: a file, or a paper of the studio.
 export function Text({
   f,
@@ -137,31 +146,48 @@ export function Text({
     lines = useMemo(() => f.text.split('\n'), [f.text]),
     all = useMemo(
       () =>
-        pieces(f.blocks ?? blocks(f.text, facets?.map(x => x.id) ?? []), id),
-      [f.text, f.blocks, id, facets],
+        pieces(
+          f.blocks ?? blocks(f.text, facets?.map(x => x.id) ?? []),
+          id,
+          f.view,
+        ),
+      [f.text, f.blocks, f.view, id, facets],
     ),
     parts = useMemo(() => all.flatMap(p => p.parts), [all]),
-    heads = parts.filter(p => /^h[23]$/.test(p.block.kind)),
     facet = useApp(s => s.prefs.facet),
     // what is on the text of the block that ends at a line
     threads = useMemo(() => {
       const at = new Map<Part, Thread[]>();
       for (const t of f.threads) {
-        const p =
-          (t.at && parts.findLast(p => p.block.a <= t.to!)) || parts.at(-1);
+        const p = (t.at && partAt(parts, t.to!)) || parts.at(-1);
         if (p) at.set(p, [...(at.get(p) ?? []), t]);
       }
       return at;
     }, [f.threads, parts]),
+    { shut, left } = useMemo(
+      () => shutBy(parts, id, f.view, threads),
+      [parts, id, f.view, threads],
+    ),
+    folded = useApp(s => s.prefs.folded),
+    without = left.filter(x => folded[x] ?? true),
+    heads = parts.filter(
+      p =>
+        /^h[23]$/.test(p.block.kind) && !p.under.some(x => without.includes(x)),
+    ),
+    final = partAt(parts, Infinity),
     onOf = useCallback(
-      (a: Part, b = a, sel?: string): On => ({
-        ...what,
-        at: '',
-        line: a.block.a,
-        end: b.block.b,
-        quote: lines.slice(a.block.a - 1, b.block.b),
-        sel,
-      }),
+      (a: Part, last = a, sel?: string): On => {
+        // in a view, what stands below can come first in the file
+        const b = last.block.a < a.block.a ? a : last;
+        return {
+          ...what,
+          at: '',
+          line: a.block.a,
+          end: b.block.b,
+          quote: lines.slice(a.block.a - 1, b.block.b),
+          sel,
+        };
+      },
       [what, lines],
     ),
     draft = (on: On) => `doc:${id}:${on.line}`,
@@ -224,10 +250,36 @@ export function Text({
             <pre>{x}</pre>
           </div>
         ))}
-        {above ?? <Origin text={f.text} />}
+        {above ??
+          (f.view?.head ? (
+            <div className="above">
+              <Blocks
+                list={f.view.head}
+                ctx={ctx}
+                own={<Origin text={f.text} />}
+              />
+            </div>
+          ) : (
+            <Origin text={f.text} />
+          ))}
+        {without.length > 0 && (
+          <p className="eyebrow">
+            {plural(without.length, 'section')}{' '}
+            {without.length > 1 ? 'are' : 'is'} not shown.{' '}
+            <button
+              type="button"
+              className="btn"
+              onClick={() =>
+                send(prefs.fold(Object.fromEntries(left.map(x => [x, false]))))
+              }
+            >
+              Show
+            </button>
+          </p>
+        )}
         {all.map(piece =>
           piece.only && facet && piece.only !== facet ? null : (
-            <PieceView key={piece.fold} piece={piece} ctx={ctx}>
+            <PieceView key={piece.fold} piece={piece} ctx={ctx} shut={shut}>
               {p => (
                 <PartView
                   key={parts.indexOf(p)}
@@ -236,7 +288,8 @@ export function Text({
                   on={what}
                   lines={lines}
                   threads={threads.get(p)}
-                  last={p === parts.at(-1)}
+                  last={p === final}
+                  shut={shut}
                   ask={ask}
                 />
               )}
@@ -283,32 +336,31 @@ function Origin({ text }: { text: string }) {
   );
 }
 
-const hidden = (under: string[], folded: string[]) =>
-  under.some(x => folded.includes(x));
-
 // Blocks for one facet have a line at their side, and can be folded together.
 function PieceView({
   piece,
   ctx,
+  shut,
   children,
 }: {
   piece: Piece;
   ctx: Context;
+  shut: Set<string>;
   children: (p: Part) => React.ReactNode;
 }) {
   const send = useSend(),
     folded = useApp(s => s.prefs.folded),
     facets = ctx.world.config.facets ?? [],
     i = facets.findIndex(f => f.id === piece.only),
-    open = !folded.includes(piece.fold);
+    open = !folded[piece.fold];
   if (i < 0) return piece.parts.map(children);
-  if (hidden(piece.under, folded)) return null;
+  if (isAway(piece.under, folded, shut)) return null;
   return (
     <details className={`callout only facet-${i}`} open={open}>
       <summary
         onClick={e => {
           e.preventDefault();
-          send(prefs.toggle({ list: 'folded', item: piece.fold }));
+          send(prefs.fold({ [piece.fold]: open }));
         }}
       >
         {facets[i]!.label}
@@ -326,6 +378,7 @@ const PartView = memo(function PartView({
   lines,
   threads,
   last,
+  shut,
   ask,
 }: {
   p: Part;
@@ -334,6 +387,7 @@ const PartView = memo(function PartView({
   lines: string[];
   threads: Thread[] | undefined;
   last: boolean;
+  shut: Set<string>; // closed until the reader opens it
   ask: (p: Part) => void;
 }) {
   const { block } = p,
@@ -342,7 +396,7 @@ const PartView = memo(function PartView({
       [block, ctx, p.fold],
     ),
     folded = useApp(s => (p.under.length ? s.prefs.folded : NOTHING)),
-    away = hidden(p.under, folded);
+    away = isAway(p.under, folded, shut);
   return (
     <>
       <div
@@ -360,7 +414,14 @@ const PartView = memo(function PartView({
         >
           +
         </button>
-        {p.fold ? <Heading p={p} html={html} /> : <Html as="div" html={html} />}
+        {p.fold ? (
+          <Heading p={p} html={html} shut={shut.has(p.fold)} />
+        ) : (
+          <Html as="div" html={html} />
+        )}
+        {p.about && (
+          <Html as="p" className="about" html={oneLine(p.about, ctx)} />
+        )}
       </div>
       <div className={away ? 'away' : undefined}>
         {threads?.map(t => (
@@ -372,16 +433,16 @@ const PartView = memo(function PartView({
   );
 });
 
-function Heading({ p, html }: { p: Part; html: string }) {
+function Heading({ p, html, shut }: { p: Part; html: string; shut: boolean }) {
   const send = useSend(),
-    open = useApp(s => !s.prefs.folded.includes(p.fold!)),
+    open = useApp(s => !(s.prefs.folded[p.fold!] ?? shut)),
     As = p.block.kind as 'h2' | 'h3' | 'h4';
   return (
     <As
       onClick={e => {
         const link = (e.target as Element).closest('a');
         if (!link && getSelection()?.isCollapsed !== false)
-          send(prefs.toggle({ list: 'folded', item: p.fold! }));
+          send(prefs.fold({ [p.fold!]: open }));
       }}
     >
       <Html html={html} />

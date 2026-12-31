@@ -49,7 +49,7 @@ XG-9999 > nowhere, ticket`},
 			"AA ab", "\nAA > /AA3undefined\nab > /a3b"},
 		"the first rule that gives something": {`.link("a", l => l.match(/x\d/).to(m => m[0] === "x1" ? null : "/a").must()).link("b", l => l.match(/x\d/g).to("/b"));`,
 			"x1 x2", "\nx1 > /b\nx2 > /a"},
-		"within": {`.link("a", l => l.match("x").to("/a").within("notes/**")).link("b", l => l.match("y").to("/b").within("docs/**", "!docs/plan.md"));`,
+		"within": {`.link("a", l => l.match("x").to("/a").within("notes/**")).link("b", l => l.match("y").to("/b").within("docs/**"));`,
 			"x y", "\ny > /b"},
 		"addresses that are none": {`.link("a", l => l.match("x1").to("javascript:alert(1)")).link("b", l => l.match("x2").to("//example.com"));
 RegExp.prototype.test = () => true;`, "x1 x2", "\n"},

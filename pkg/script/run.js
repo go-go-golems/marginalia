@@ -29,6 +29,8 @@ const guard = what => ({
 const TICKET = guard('a ticket'),
   TEXT = guard('a text'),
   FILE = guard('a file'),
+  DOCUMENT = guard('a document'),
+  SECTION = guard('a section'),
   CONTEXT = guard('the context'),
   PARAMS = guard('c.params');
 
@@ -292,7 +294,7 @@ const answers = {
 
   // What a link leads to is thing, or for a ticket the one at this path. A link by a rule
   // of the script has also the words in the text, and where they lead.
-  card({ kind, path, thing, rule, word, to, from, today }) {
+  card({ kind, path, view, thing, rule, word, to, from, today }) {
     const c = context({ params: {}, from, today }),
       x =
         kind === 'ticket'
@@ -311,6 +313,7 @@ const answers = {
     return (
       (!host.THINGS.includes(rule) &&
         first(rule, new Proxy({ word, to }, guard('a link')))) ||
+      (view && first(view, x)) ||
       first(kind, x) ||
       null
     );
@@ -343,6 +346,59 @@ const answers = {
         context({ params: values, today }),
       ),
     };
+  },
+
+  // How a document is shown. Its sections are named by their first line.
+  view({ n, doc, today }) {
+    const v = host.site.views[n],
+      sections = doc.sections.map(s => Object.freeze(new Proxy(s, SECTION))),
+      d = inTicket({ ...doc, sections: Object.freeze(sections) }, DOCUMENT),
+      top = { level: 0, inside: [] },
+      way = [top],
+      out = { sections: {}, problems: [] };
+    for (const s of sections) {
+      while (way.at(-1).level >= s.level) way.pop();
+      const x = { s, level: s.level, inside: [] };
+      way.at(-1).inside.push(x);
+      way.push(x);
+    }
+    // those that fit change places among themselves, and take along what is in them
+    const turn = (x, fit, order) => {
+      const some = x.inside.filter(y => fit.includes(y.s));
+      if (isName(order)) some.sort((a, b) => f(order)(a.s, b.s));
+      else some.reverse();
+      x.inside = x.inside.map(y => (fit.includes(y.s) ? some.shift() : y));
+      for (const y of x.inside) turn(y, fit, order);
+    };
+    for (const r of v.sections ?? []) {
+      const { text, source, flags } = r.match,
+        p = text ?? new RegExp(source, flags.replace(/[gy]/g, '')),
+        fit = Object.freeze(
+          sections.filter(s => (text ? s.title === text : p.test(s.title))),
+        ),
+        said = (x, s) => x === true || (!!x && !!f(x)(s, fit));
+      try {
+        for (const s of fit) {
+          const own = (out.sections[s.line] ??= {});
+          if (said(r.fold, s)) own.fold = true;
+          if (said(r.hide, s)) own.hide = true;
+          if (r.about) own.about = plain(f(r.about)(s, fit));
+        }
+        if (r.order) turn(top, fit, r.order);
+      } catch (e) {
+        out.problems.push(`view "${v.name}": ${mistake(e)}`);
+      }
+    }
+    const lines = x => x.inside.flatMap(y => [y.s.line, ...lines(y)]);
+    if (v.sections?.some(r => r.order)) out.order = lines(top);
+    if (v.head)
+      out.head = draw(
+        v.head.blocks,
+        `view "${v.name}"`,
+        context({ params: {}, today }),
+        d,
+      );
+    return out;
   },
 
   // each file comes with the number of the rule that fits it

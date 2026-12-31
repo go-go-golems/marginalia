@@ -64,3 +64,11 @@ Cards for every kind of link, which a script can change (step 7)
 ### Related Files
 
 - pkg/server/card.go — own contents of cards
+
+## 2026-12-31
+
+Views: how documents of one kind are shown (step 8, first half)
+
+### Related Files
+
+- pkg/script/views.go — finds the view and its sections

@@ -871,3 +871,78 @@ The 602 ms are the first question of all to this server: it reads 1,050 texts an
 GOWORK=off go test ./pkg/server -run Card
 marginalia serve      # rest on any link in a text
 ```
+
+## Step 14: Views for kinds of documents
+
+A script can say how documents of one kind are shown. The example is a diary such as this one: the newest step comes first and is open, all others are
+closed, and below each title stands its commit. The text itself stays as it is, and so do the lines of all comments.
+
+### Prompt Context
+
+**User prompt (verbatim):** the second one in Step 8.
+
+**Assistant interpretation:** The first half of step 8 of the guide.
+
+**Inferred user intent:** Long documents of one kind should show first what one looks for.
+
+**Commit (code):** "Views: how documents of one kind are shown"
+
+### What I did
+
+- `pkg/script/views.go` finds the view for a file and gives its sections to the script. The answer names sections by their first line.
+- `view` in `run.js` asks the rules, and computes the new order.
+- `pkg/check` finds headings with `links.Sections` now, too. Its own copy of the pattern is gone.
+- The page: `views/sections.ts` moves blocks (`inOrder`), knows what is closed at first (`shutBy`), and finds the part for a line (`partAt`).
+
+### Why
+
+- **Why does the page compute "closed" and the server not?** A comment can arrive while the document is open. Then its section has to open, without a new
+  answer about the view.
+- **Why is what the reader has closed no longer a list?** A list of closed sections cannot say "the script closes this one, and the reader has opened it".
+  Now it is a table from section to yes or no, and what is not in it is as the script says.
+
+### What worked
+
+The diaries in the copy of go-go-goja, 143 of them, with example 15:
+
+| Diary | Sections | `GET /api/file` |
+|---|---|---|
+| 170,745 bytes, the largest | 398 | 94 to 109 ms |
+| 62,951 bytes | 146 | 40 to 71 ms |
+| 24,570 bytes | 48 | 23 to 38 ms |
+
+### What didn't work
+
+- Three places took it for granted that a block further down has a higher line: the place of a comment (`findLast`), a link to a line, and the selection of
+  text over several blocks. With the newest step first, a comment on step 1 would have been drawn below another paragraph. I found them by looking for
+  `findLast` and `at(-1)` before the first test, and a browser test now looks at the paragraph above a comment.
+- The block above the text was drawn in one row, because the style sheet has a class `head` already, for comments. A picture showed it.
+- `newest` could not use the orders for tickets and texts. They compare dates, and a section has none.
+- I counted lines wrongly in two tests.
+
+### What I learned
+
+- The spike put only sections of the upper two levels into the order. With all levels it is simpler: the page moves blocks, and what is inside of
+  what follows from the new order by itself.
+
+### What was tricky to build
+
+- **What is left out has a heading, too.** A closed section hides what is below its heading. For a section that is left out, the heading has to go as well.
+  It is now under a fold of its own, which has no heading. Then everything else works without a special case: a link into it opens it, and "Show"
+  opens all of them.
+
+### What warrants a second pair of eyes
+
+- `shutBy`: may a note of one's own hold a section open, too? Now only comments do, because nobody has to answer a note.
+
+### What should be done in the future
+
+- Sections of HTML texts.
+- A view reads the whole text of each section, also if no rule uses it. For the largest diary, that is most of the time.
+
+### Code review instructions
+
+```text
+GOWORK=off go test ./pkg/script -run View
+cd web && npx vitest run src/views
+```

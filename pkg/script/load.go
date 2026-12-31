@@ -45,6 +45,7 @@ type description struct {
 	} `json:"lists"`
 	Pages []pageRule  `json:"pages"`
 	Links []*linkRule `json:"links"`
+	Views []viewRule  `json:"views"`
 	Cards []struct {
 		Name string `json:"name"`
 	} `json:"cards"`
@@ -68,8 +69,16 @@ func (d *description) check(c *config.Config) error {
 		}
 	}
 	for _, l := range d.Links {
+		if len(l.Within) > 0 && !l.Within.Valid() {
+			return errors.Errorf("link %q: %q is not a pattern for files\n  at %s", l.Name, l.Within, l.At)
+		}
 		if err := l.prepare(); err != nil {
 			return errors.Errorf("link %q: %s\n  at %s", l.Name, err, l.At)
+		}
+	}
+	for _, v := range d.Views {
+		if !v.Files.Valid() {
+			return errors.Errorf("view %q: %q is not a pattern for files\n  at %s", v.Name, v.Files, v.At)
 		}
 	}
 	for _, r := range d.Sidebar {

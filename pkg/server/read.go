@@ -182,6 +182,7 @@ type documentAnswer struct {
 	// where words lead, as the script says, and what is wrong with its rules
 	Own      map[string]script.Link `json:"own"`
 	Mistakes []string               `json:"mistakes"`
+	View     *script.View           `json:"view,omitempty"` // how it is shown
 	Old      map[string]names.Brief `json:"old"`
 	Files    *[]project.Change      `json:"files,omitempty"` // of a text that can have a milestone
 	Beside   *[]project.Change      `json:"beside,omitempty"`
@@ -247,9 +248,19 @@ func (s *Server) getFile(r *http.Request, who asker) (any, error) {
 		if config.IsHTML(p) {
 			d.Blocks = s.project.Blocks(p, a.Text)
 		}
-		d.Meaning = s.names.Of(d.Tag).Meaning(a.Text)
-		own := s.own(ctx, p, a.Text)
+		words := a.Text
+		if s.script != nil && at == "" {
+			d.View = s.script.View(ctx, p, lines)
+		}
+		if d.View != nil {
+			words += "\n" + d.View.Words()
+		}
+		d.Meaning = s.names.Of(d.Tag).Meaning(words)
+		own := s.own(ctx, p, words)
 		d.Own, d.Mistakes = own.To, own.Problems
+		if d.View != nil {
+			d.Mistakes = append(d.View.Problems, own.Problems...)
+		}
 		d.Old = map[string]names.Brief{}
 		if who.local {
 			d.Old = s.names.OldMeaning(a.Text, d.Meaning)

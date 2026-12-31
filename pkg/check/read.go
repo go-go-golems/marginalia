@@ -22,11 +22,9 @@ var (
 	fence   = regexp.MustCompile("^\\s*(```+|~~~+)\\s*(.*)$")
 	begins  = regexp.MustCompile(`^\s*(?:$|[-*+] |\d+[.)] |\||#|>)`)
 	comment = regexp.MustCompile(`(?s)<!--.*?-->`)
-	heading = regexp.MustCompile(`^#{1,6} +(.*?)[ #]*$`)
 	// The same pieces as in web/src/text/markdown.ts: code, a link, an address, [[a note]]
 	piece  = regexp.MustCompile("(`[^`]+`)|!?\\[((?:`[^`]*`|[^\\]`])+)\\]\\(([^()\\s]+)\\)|(https?://[^\\s<)`]*)|(\\[\\[[^\\]]+\\]\\])")
 	anchor = regexp.MustCompile(`<[^>]+ (?:id|name)="([^"]+)"`)
-	styled = regexp.MustCompile("[`*]|\\]\\([^)]*\\)")
 )
 
 // read takes a text apart. places are where a link in it can lead.
@@ -54,6 +52,9 @@ func read(f, text string) ([]said, map[string]bool) {
 	}
 	blank := func(s string) string { return strings.Repeat("\n", strings.Count(s, "\n")) }
 	lines := strings.Split(comment.ReplaceAllStringFunc(text, blank), "\n")
+	for _, s := range links.Sections(lines) {
+		places[links.Slug(s.Title)] = true
+	}
 	begin, inside := 0, ""
 	if lines[0] == "---" { // what docmgr writes has a check of its own
 		for i, l := range lines[1:] {
@@ -91,9 +92,6 @@ func read(f, text string) ([]said, map[string]bool) {
 		if begins.MatchString(l) {
 			flush()
 			from = i
-		}
-		if m := heading.FindStringSubmatch(l); m != nil {
-			places[links.Slug(styled.ReplaceAllString(m[1], ""))] = true
 		}
 		for _, m := range anchor.FindAllStringSubmatch(l, -1) {
 			places[m[1]] = true

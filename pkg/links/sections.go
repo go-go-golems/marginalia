@@ -2,15 +2,17 @@ package links
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
-// Section is a part of a Markdown text, from its heading to the next one of any level.
+// Section is a part of a Markdown text that begins with a heading.
 type Section struct {
 	Level int // of the heading, 1 for #
 	Title string
 	First int // the line of the heading, from 1
-	Last  int
+	Last  int // the line before the next heading of any level
+	End   int // the last line with all sections inside of it
 }
 
 var (
@@ -19,11 +21,15 @@ var (
 	styled  = regexp.MustCompile("[`*]|\\]\\([^)]*\\)|\\[")
 )
 
-// Sections divides a text at its headings. What looks like one inside of code is none.
+// Sections divides a text at its headings. What looks like one between the --- at the top
+// or inside of code is none.
 func Sections(lines []string) []Section {
-	out, inside := []Section{}, ""
-	for i, l := range lines {
-		if m := fence.FindStringSubmatch(l); m != nil {
+	out, inside, begin := []Section{}, "", 0
+	if len(lines) > 0 && lines[0] == "---" {
+		begin = slices.Index(lines[1:], "---") + 2
+	}
+	for i := begin; i < len(lines); i++ {
+		if m := fence.FindStringSubmatch(lines[i]); m != nil {
 			switch {
 			case inside == "":
 				inside = m[1]
@@ -32,12 +38,19 @@ func Sections(lines []string) []Section {
 			}
 			continue
 		}
-		if m := heading.FindStringSubmatch(l); m != nil && inside == "" {
-			if n := len(out); n > 0 {
-				out[n-1].Last = i
-			}
-			out = append(out, Section{len(m[1]), strings.TrimSpace(styled.ReplaceAllString(m[2], "")), i + 1, len(lines)})
+		m := heading.FindStringSubmatch(lines[i])
+		if m == nil || inside != "" {
+			continue
 		}
+		for j := range out {
+			if out[j].Last == len(lines) {
+				out[j].Last = i
+			}
+			if out[j].End == len(lines) && out[j].Level >= len(m[1]) {
+				out[j].End = i
+			}
+		}
+		out = append(out, Section{len(m[1]), strings.TrimSpace(styled.ReplaceAllString(m[2], "")), i + 1, len(lines), len(lines)})
 	}
 	return out
 }

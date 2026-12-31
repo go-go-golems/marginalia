@@ -1992,7 +1992,11 @@ use the blocks of step 6. The first half of step 7 needs no script, and could co
 - **The server writes the own content of files, texts, tickets and commits** as blocks, in `pkg/server/card.go`.
   For symbols and words, the page draws it, because it could do that already.
 - **`own()` stands only at the top of a card,** not in a section.
-- **There is no card with the name of a view yet.** It comes with the views.
+- **`order` in a view has all sections,** of every level, and not only the upper ones. The page then moves the
+  blocks of the text, and finds out what is inside of what afterwards, as it does without a view.
+- **A press on "Show" and a link to a hidden place use the same mechanism as closed sections.** A section that is
+  left out is under a fold of its own, which has no heading.
+- **`order` also takes a function.**
 - **Own links are sent as `own`,** beside `meaning`, because `links` is taken: with a source file, it has the
   places of its names. A mistake in a rule comes in `mistakes`, and stands above the text.
 - **`repo.ticket` and `repo.text` take a function, too.** In go-go-goja only 37 of 150 tickets have a plain number

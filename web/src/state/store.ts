@@ -38,7 +38,7 @@ function remembered(): Partial<RootState> {
     .filter(d => typeof d?.key === 'string' && typeof d.text === 'string');
   return {
     dock: restored(storage.get('dock')),
-    prefs: { ...usual, ...(storage.get('prefs') as object | null), folded: [] },
+    prefs: { ...usual, ...(storage.get('prefs') as object | null), folded: {} },
     drafts: Object.fromEntries(some.map(d => [d!.key, d!])),
     seen: seenFrom(storage.get('seen')),
   };

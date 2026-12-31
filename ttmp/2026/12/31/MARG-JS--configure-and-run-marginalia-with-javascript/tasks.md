@@ -19,7 +19,7 @@ The steps of the guide. Steps 1 to 4 were built first. The others follow in the 
 - [x] Step 6: Index pages: queries, blocks, `GET /api/page`
 - [x] Step 7: Cards: own contents for every kind of link, then `card`
 - [x] Step 8, second half: names in the list of files
-- [ ] Step 8, first half: views for kinds of documents
+- [x] Step 8, first half: views for kinds of documents
 - [x] Step 9, first part: parameters
 - [ ] Step 9, the rest: symbols, `choose`
 - [ ] Step 10: `marginalia help javascript`, `marginalia types` (the help page exists for steps 1 to 4)

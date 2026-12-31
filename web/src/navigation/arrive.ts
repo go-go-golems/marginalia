@@ -68,7 +68,10 @@ function find(view: Element, hash: string): Goal | null {
     return some[0] ? { scroll: some[0], room: 110, flash: some } : null;
   }
   const e = lines
-    ? all<HTMLElement>('.blk').findLast(x => +x.dataset.a! <= +lines[1]!)
+    ? // a view can change the order of the sections
+      all<HTMLElement>('.blk')
+        .filter(x => +x.dataset.a! <= +lines[1]!)
+        .sort((x, y) => +y.dataset.a! - +x.dataset.a!)[0]
     : placeIn(all<HTMLElement>('.blk'), hash.slice(1));
   return e ? { scroll: e, room: 16, flash: [e] } : null;
 }
@@ -89,8 +92,8 @@ export const arrive =
       around = goal.scroll.closest<HTMLElement>('[data-under]');
     flushSync(() => {
       if (id) send(prefs.foldThreads({ [id]: true }));
-      for (const item of JSON.parse(around?.dataset.under ?? '[]'))
-        send(prefs.toggle({ list: 'folded', item, on: false }));
+      const under = JSON.parse(around?.dataset.under ?? '[]') as string[];
+      send(prefs.fold(Object.fromEntries(under.map(x => [x, false]))));
     });
     if (!goal.gently || !isSeen(view, goal.scroll))
       scrollTo(view, goal.scroll, goal.room);

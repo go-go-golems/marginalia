@@ -125,7 +125,7 @@ func (p Patterns) Place(path string) int {
 	})
 }
 
-func (p Patterns) valid() bool {
+func (p Patterns) Valid() bool {
 	return len(p) > 0 && !slices.ContainsFunc(p, func(one string) bool {
 		return one == "" || !doublestar.ValidatePattern(one)
 	})
@@ -317,7 +317,7 @@ func (c *Config) check() error {
 	}
 	milestone := ""
 	for _, k := range c.Collections {
-		if k.Name == "" || !k.Files.valid() {
+		if k.Name == "" || !k.Files.Valid() {
 			return errors.Errorf("the collection %q needs a name and a pattern", k.Name)
 		}
 		if !facets[k.Facet] {
@@ -338,7 +338,7 @@ func (c *Config) check() error {
 			return errors.Errorf("%q is not a pattern for a path from the top of the repository", p)
 		}
 	}
-	if w := c.Check.Without; len(w) > 0 && !w.valid() {
+	if w := c.Check.Without; len(w) > 0 && !w.Valid() {
 		return errors.Errorf("check: %q has no pattern for texts", w)
 	}
 	for _, n := range c.Names {

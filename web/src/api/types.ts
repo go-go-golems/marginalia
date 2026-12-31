@@ -267,6 +267,13 @@ export interface Hunk {
 }
 export type Link = [line: number, column: number, name: number, here: number];
 export type Change = [path: string, added: Count, removed: Count];
+// How a script shows a document. Its sections are named by their first line.
+export interface DocView {
+  name: string;
+  head: PageBlock[] | null; // above the text; null: as usual
+  order?: number[]; // all sections, if some have changed places
+  sections: Record<string, { fold?: boolean; hide?: boolean; about?: string }>;
+}
 export interface FileAnswer {
   path: string;
   full?: string; // where it lies, only for somebody at this computer
@@ -285,7 +292,8 @@ export interface FileAnswer {
   blocks?: Block[]; // of an HTML text; Markdown is read here
   meaning?: Meaning;
   own?: OwnLinks;
-  mistakes?: string[]; // in the rules for them
+  mistakes?: string[]; // in the rules for them, or in the view
+  view?: DocView; // of the script
   old?: Meaning;
   files?: Change[]; // only a text that can have a milestone
   beside?: Change[];

@@ -182,6 +182,12 @@ const BLOCKS = {
       }),
   ],
 };
+const pattern = (x, word, such) =>
+  typeof x === 'string' && x
+    ? { text: x }
+    : x instanceof RegExp
+      ? { source: x.source, flags: x.flags }
+      : fail(`.${word}() needs a pattern, such as ${such}, or a text`);
 // what a link can lead to, and what a card can be for
 const THINGS = ['symbol', 'word', 'file', 'text', 'ticket', 'commit'];
 const KINDS = {
@@ -240,13 +246,14 @@ const KINDS = {
     page: several('page', 'pages', 'a page of your own, in the bar'),
     link: several('link', 'links', 'words in a text that lead somewhere'),
     card: [
-      `what appears when the pointer rests on a link: for ${THINGS.join(', ')}, or for the name of a link`,
+      `what appears when the pointer rests on a link: for ${THINGS.join(', ')}, or for the name of a link or a view`,
       (n, name, how) => {
         const x = placed({ name: text(name, 'card') });
         push(n, 'cards', x);
         configure('card', x, how, n);
       },
     ],
+    view: several('view', 'views', 'how documents of one kind are shown'),
     sidebar: once('sidebar', [
       'how files are named in the list at the left',
       (n, how) => configure('sidebar', (n.sidebar ??= {}), how, n),
@@ -333,15 +340,47 @@ const KINDS = {
     own: ['what Marginalia shows by itself', n => block(n, 'own')],
     ...BLOCKS,
   },
+  view: {
+    files: many('files', 'patterns for these documents'),
+    head: [
+      'what stands above the text',
+      (n, how) => configure('head', (n.head ??= { blocks: [] }), how, n),
+    ],
+    section: [
+      'what happens to the sections whose title fits a pattern',
+      (n, x, how) => {
+        const s = placed({ match: pattern(x, 'section', '/^Step \\d+/') });
+        push(n, 'sections', s);
+        configure('part', s, how, n);
+      },
+    ],
+  },
+  head: {
+    own: ['the usual line with ticket and date', n => block(n, 'own')],
+    ...BLOCKS,
+  },
+  part: {
+    order: [
+      'newest, or a function that compares two; other sections stay',
+      (n, x = 'newest') => (n.order = ordered(x, ['newest'])),
+    ],
+    fold: [
+      'closed at first: all of them, or those for which a function says so',
+      (n, how) => (n.fold = how === undefined || keep(how, 'fold')),
+    ],
+    hide: [
+      'left out, and a line says so: all, or as a function says',
+      (n, how) => (n.hide = how === undefined || keep(how, 'hide')),
+    ],
+    about: [
+      'a sentence below the title',
+      (n, x) => (n.about = told(x, 'about')),
+    ],
+  },
   link: {
     match: [
       'which words: a pattern such as /RFC \\d+/, or exactly this text',
-      (n, x) => {
-        if (typeof x === 'string' && x) n.match = { text: x };
-        else if (x instanceof RegExp)
-          n.match = { source: x.source, flags: x.flags };
-        else fail('.match() needs a pattern, such as /RFC \\d+/, or a text');
-      },
+      (n, x) => (n.match = pattern(x, 'match', '/RFC \\d+/')),
     ],
     to: [
       'where they lead: an address or an entry; nothing makes no link',
@@ -607,7 +646,7 @@ const host = {
 // The settings, with the names of the YAML file, and beside them what only a script can
 // say. Each part has the line where it stands, for the messages.
 function described(site) {
-  const { tickets, pages, links, cards, sidebar, ...settings } = site,
+  const { tickets, pages, links, cards, views, sidebar, ...settings } = site,
     lists = [{ of: 'tickets', ...tickets?.list }],
     wrong = [];
   for (const c of settings.collections ?? []) {
@@ -636,7 +675,13 @@ function described(site) {
       );
     at.set(p.address, p);
   }
-  const things = [...THINGS, ...(links ?? []).map(l => l.name)];
+  const things = [
+    ...THINGS,
+    ...[...(links ?? []), ...(views ?? [])].map(x => x.name),
+  ];
+  for (const v of views ?? [])
+    if (!v.files?.length)
+      wrong.push(`view "${v.name}" has no files(…)\n  at ${v.at}`);
   for (const c of cards ?? [])
     if (!things.includes(c.name))
       wrong.push(
@@ -656,6 +701,7 @@ function described(site) {
     pages: withLines(pages),
     links: withLines(links),
     cards: withLines(cards),
+    views: withLines(views),
     sidebar: withLines(sidebar?.rules),
   };
   return JSON.stringify({ settings, ...host.site });

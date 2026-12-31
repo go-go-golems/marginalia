@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
+import type { DocView, Thread } from '../api/types.ts';
 import { blocks } from '../text/markdown.ts';
-import { pieces } from './sections.ts';
+import { isAway, type Part, partAt, pieces, shutBy } from './sections.ts';
 
 const text = `# Title
 
@@ -36,4 +37,56 @@ test('a paragraph is under all headings above it', () => {
 test('the part for one facet is a piece of its own', () => {
   expect(all.map(p => p.only ?? '')).toEqual(['', 'x86', '']);
   expect(all[1]!.under).toEqual([of('One').fold]);
+});
+
+const view: DocView = {
+    name: 'V',
+    head: null,
+    order: [1, 19, 5, 15],
+    sections: { 5: { fold: true, about: 'more' }, 15: {}, 19: { hide: true } },
+  },
+  seen = pieces(blocks(text, ['x86', 'arm']), 'a.md', view).flatMap(
+    p => p.parts,
+  ),
+  at = (line: number) => seen.find(p => p.block.a === line)!;
+
+test('a view changes the order, and each block stays with its heading', () => {
+  expect(seen.map(p => p.block.a)).toEqual([1, 3, 19, 21, 5, 7, 11, 15, 17]);
+  expect(at(17).under).toEqual([at(5).fold, at(15).fold]);
+  expect(at(5).about).toBe('more');
+  expect(partAt(seen, 9)?.block.a).toBe(7);
+  expect(partAt(seen, Infinity)?.block.a).toBe(21);
+});
+test('a view closes sections and leaves some out', () => {
+  const { shut, left } = shutBy(seen, 'a.md', view, new Map());
+  expect(left).toHaveLength(1);
+  const away = (line: number, folded = {}) =>
+    isAway(at(line).under, folded, shut);
+  expect([3, 19, 21, 5, 7, 17].map(l => away(l))).toEqual([
+    false,
+    true,
+    true,
+    false,
+    true,
+    true,
+  ]);
+  // the reader opens one, and closes one inside of it
+  expect(away(17, { [at(5).fold!]: false })).toBe(false);
+  expect(away(17, { [at(5).fold!]: false, [at(15).fold!]: true })).toBe(true);
+  expect(away(19, { [left[0]!]: false })).toBe(false);
+});
+test('a section with an open comment is neither closed nor left out', () => {
+  const on = (line: number, more = {}) =>
+      new Map([
+        [at(line), [{ kind: 'comment', resolved: false, ...more } as Thread]],
+      ]),
+    shut = (threads: Map<Part, Thread[]>) =>
+      shutBy(seen, 'a.md', view, threads).shut.size;
+  expect(shut(new Map())).toBe(2);
+  expect(shut(on(17))).toBe(1);
+  expect(shut(on(5))).toBe(1);
+  expect(shut(on(21))).toBe(1);
+  expect(shut(on(19))).toBe(1);
+  expect(shut(on(17, { resolved: true }))).toBe(2);
+  expect(shut(on(17, { kind: 'note' }))).toBe(2);
 });

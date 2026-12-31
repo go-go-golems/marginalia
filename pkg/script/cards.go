@@ -68,14 +68,18 @@ func (s *Script) Card(ctx context.Context, l Rest) ([]Block, error) {
 	if err := s.fresh(ctx); err != nil || len(s.rules.Cards) == 0 {
 		return nil, err
 	}
+	view := ""
 	switch l.Kind {
 	case "text":
+		if n := s.rules.view(l.Path); n >= 0 {
+			view = s.rules.Views[n].Name
+		}
 		l.Thing = textOf(s.project, l.Path, owners(s.project.Work()))
 	case "file":
 		l.Thing = fileOf(s.project, l.Path, owners(s.project.Work()))
 	}
 	var out []Block
-	err := s.rules.ask(ctx, brief, "card", map[string]any{"kind": l.Kind, "path": l.Path, "thing": l.Thing, "from": l.From,
+	err := s.rules.ask(ctx, brief, "card", map[string]any{"kind": l.Kind, "path": l.Path, "view": view, "thing": l.Thing, "from": l.From,
 		"rule": l.Rule, "word": l.Word, "to": l.To, "today": time.Now().Format(time.DateOnly)}, &out)
 	safe(out)
 	return out, err

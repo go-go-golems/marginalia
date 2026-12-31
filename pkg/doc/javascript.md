@@ -338,10 +338,58 @@ What the functions get:
 | the name of a `link` | `word`, as it stands in the text, and `to` |
 
 - `c.from` in the context is the path of the text with the link.
-- The name of a `link` works like a kind: `card("standard", …)` is for the links of the rule `standard`, also if they lead to another server. It
+- The name of a `link` works like a kind, as does that of a `view` further below: `card("standard", …)` is for the links of the rule `standard`, also if they lead to another server. It
   counts before the card of the kind.
 - The `hint` of a link is the first line of its card.
 - The functions run when the pointer rests, and may take half a second.
+
+## Kinds of documents
+
+A view says how documents of one kind are shown. This one is for diaries of docmgr: the newest step comes first and is open, and all others are closed.
+
+```js
+const { site } = require("marginalia");
+
+const commit = /\*\*Commit \(code\):\*\* *(.+)/;
+
+module.exports = site("Marginalia")
+  .view("Diary", v => v
+    .files("ttmp/**/reference/*diary*.md")
+    .head(h => h
+      .own()
+      .facts({
+        Steps: d => d.sections.filter(s => /^Step/.test(s.title)).length,
+        Changed: d => d.front.LastUpdated?.slice(0, 10),
+      }))
+    .section(/^Step \d+/, s => s
+      .order("newest")
+      .about(x => commit.exec(x.text)?.[1] ?? "no commit")
+      .fold((x, all) => x !== all.at(-1)))
+    .section(/^(Prompt Context|Technical details)$/, s => s.fold()));
+```
+
+| In a view | What it does |
+|---|---|
+| `files("…", "…")` | which documents. The first view that fits a document is used |
+| `head(h => …)` | what stands above the text: the blocks of a page, and `own()` for the usual line with ticket and date |
+| `section(/…/, s => …)` | what happens to the sections whose title fits the pattern, or is exactly this text |
+
+| For a section | What it does |
+|---|---|
+| `fold()`, `fold((x, all) => …)` | closed at first: all of them, or those for which the function says `true` |
+| `hide()`, `hide((x, all) => …)` | left out. A line above the text says how many, and shows them when it is pressed |
+| `order("newest")` | the last one comes first. It can also be a function that compares two sections |
+| `about((x, all) => …)` | a sentence below the title |
+
+`all` has the sections that fit, in the order of the file. A section has `title`, `level`, `line`, `words` and `text`. The last two count everything
+below the title, with the sections inside of it. A document has the same fields as in `texts()`, and `name`, `front` and `sections`.
+
+- **A view does not change the text.** Comments stay at their lines, and **Source** shows the file as it is.
+- Only the sections that fit change places, among those with the same section around them. All others stay where they are.
+- A section with an open comment is neither closed nor left out, because somebody has to answer it. A link to a place in a closed section opens it.
+- The title of the whole document, with one `#`, cannot be closed or left out.
+- The name of a view works in `card("Diary", …)`: that card is for links to these documents, and counts before `card("text", …)`.
+- In HTML texts, `head` works, and `sections` is empty.
 
 ## Names in the list of files
 

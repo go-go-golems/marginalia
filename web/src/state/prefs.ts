@@ -13,7 +13,9 @@ export interface Prefs {
   parts: string[]; // open sections of the list of files
   folders: string[]; // open folders there
   threads: Record<string, boolean>; // open or folded, if not as usual
-  folded: string[]; // sections of texts, until the page is loaded again
+  // sections of texts that the reader has closed (true) or opened, until the page is
+  // loaded again
+  folded: Record<string, boolean>;
 }
 export const LEAST = 160; // pixels, for both widths
 export const usual: Prefs = {
@@ -28,7 +30,7 @@ export const usual: Prefs = {
   parts: [],
   folders: [],
   threads: {},
-  folded: [],
+  folded: {},
 };
 const toggled = (list: string[], x: string, on = !list.includes(x)) =>
   on ? [...new Set([...list, x])] : list.filter(y => y !== x);
@@ -44,12 +46,15 @@ const slice = createSlice({
       {
         payload: { list, item, on },
       }: PayloadAction<{
-        list: 'parts' | 'folders' | 'folded';
+        list: 'parts' | 'folders';
         item: string;
         on?: boolean;
       }>,
     ) => {
       s[list] = toggled(s[list], item, on);
+    },
+    fold: (s, a: PayloadAction<Record<string, boolean>>) => {
+      Object.assign(s.folded, a.payload);
     },
     // null: as usual again
     foldThreads: (s, a: PayloadAction<Record<string, boolean | null>>) => {

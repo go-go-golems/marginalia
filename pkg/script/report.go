@@ -43,6 +43,7 @@ func (s *Script) Report(ctx context.Context) []Finding {
 			out = append(out, Finding{"page " + h.Title, h.Address, n, strings.Join(append([]string{fmt.Sprintf("%d lines", n)}, wrong...), "\n")})
 		}
 	}
+	out = append(out, s.viewed(ctx)...)
 	out = append(out, s.linked(ctx)...)
 	if rules := s.described().Sidebar; len(rules) > 0 {
 		patterns := []string{}
@@ -63,6 +64,37 @@ func (s *Script) described() description {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.rules.description
+}
+
+// viewed counts the documents of each view, and tries it with all of them until there is
+// a mistake.
+func (s *Script) viewed(ctx context.Context) []Finding {
+	out := []Finding{}
+	for i, v := range s.described().Views {
+		n, sections, problem := 0, 0, ""
+		for _, f := range s.repo.Files("") {
+			if _, ok := s.project.Document(f); !ok || s.rules.view(f) != i {
+				continue
+			}
+			n++
+			if problem == "" {
+				own := s.View(ctx, f, s.repo.Lines(f, ""))
+				problem = strings.Join(own.Problems, "\n")
+				for _, b := range own.Head {
+					if b.Kind == "mistake" {
+						problem = b.Text
+					}
+				}
+				sections += len(own.Sections)
+			}
+		}
+		note := fmt.Sprintf("its rules fit %d sections", sections)
+		if problem != "" {
+			note = problem
+		}
+		out = append(out, Finding{"view " + v.Name, v.Files.String(), n, note})
+	}
+	return out
 }
 
 // linked counts in how many texts each link stands.
