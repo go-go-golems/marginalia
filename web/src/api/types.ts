@@ -121,6 +121,11 @@ export interface Folder extends Folders {
   to: string; // its address
   n: number;
 }
+// how a script calls a file in the list at the left
+export interface FileLabel {
+  label?: string;
+  side?: string;
+}
 export interface Work {
   collections: TextList[];
   tickets: Ticket[];
@@ -128,6 +133,7 @@ export interface Work {
   ahead: string[];
   dirty: number;
   folders: Record<string, Folders>; // by the address of the list
+  labels: { names: Record<string, FileLabel>; problems: string[] }; // names: by path
 }
 export type Count = number | string; // of lines, or "-" for a picture
 export interface Commit {

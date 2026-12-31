@@ -337,6 +337,36 @@ func outlineOf(f, text string) outline {
 	return o
 }
 
+// A Document is any text, also one that belongs to no collection.
+type Document struct {
+	Title string // that of the block at its top, or its first heading, or ""
+	About string // its first paragraph
+	Date  string
+	Words int
+	Front map[string]any // the block at its top: texts, and lists of texts or of records
+}
+
+// Document gives what is known of a text. Source is none.
+func (p *Project) Document(f string) (Document, bool) {
+	if !p.config.IsText(f) {
+		return Document{}, false
+	}
+	o, ok := p.outlined()[f]
+	v := o.front.values
+	d := Document{Title: first(v["Title"], v["title"], o.heading), About: first(v["Summary"], o.about),
+		Date: first(v["created"], v["date"]), Words: o.words, Front: map[string]any{}}
+	for k, x := range v {
+		d.Front[k] = x
+	}
+	for k, x := range o.front.lists {
+		d.Front[k] = x
+	}
+	for k, x := range o.front.records {
+		d.Front[k] = x
+	}
+	return d, ok
+}
+
 func (o outline) title(f string) string {
 	return first(o.front.values["Title"], o.heading, path.Base(f))
 }

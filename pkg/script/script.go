@@ -3,15 +3,13 @@
 // is a value with some methods, or nil if the repository has none.
 //
 // A script only describes. Its result is data: settings, which have the form of
-// .marginalia.yaml, and lists with folders. The functions in it stay in the runtime, and
-// are called when somebody asks. A script cannot read other files than those of the
-// repository, nor start programs, nor use the network.
+// .marginalia.yaml, and rules, such as those for folders. The functions in it stay in the
+// runtime, and are called when somebody asks. A script cannot read other files than those
+// of the repository, nor start programs, nor use the network.
 package script
 
 import (
 	"context"
-	_ "embed"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,8 +17,6 @@ import (
 	"time"
 
 	"github.com/dlclark/regexp2/v2"
-	"github.com/dop251/goja"
-	"github.com/go-go-golems/go-go-goja/pkg/engine"
 	"github.com/go-go-golems/marginalia/pkg/config"
 	"github.com/go-go-golems/marginalia/pkg/project"
 	"github.com/go-go-golems/marginalia/pkg/repo"
@@ -34,29 +30,36 @@ const (
 )
 
 const (
-	limit  = 2 * time.Second        // for loading it, and for each list
+	limit  = 2 * time.Second        // for loading it, and for what is computed once after a change
 	search = 200 * time.Millisecond // for one search with a pattern
 	depth  = 1000                   // of calls
+	// Something that took too long is tried again after this time, although no file has
+	// changed: perhaps the computer was busy.
+	again = 30 * time.Second
 )
 
 // goja cannot be interrupted during a search with a pattern. Its library for them has a
 // limit of its own.
 func init() { regexp2.DefaultMatchTimeout = search }
 
-// Script is a runtime in which the script has run.
+// Script is what a repository says about itself. Its methods can be called at the same
+// time, and then one answer is computed after the other.
 type Script struct {
-	runtime *engine.Runtime
-	answers *goja.Object // what run.js gives
-	lists   []list
-	folders repo.OnChange[map[string]Folders]
 	repo    *repo.Repo
 	project *project.Project
+
+	mu     sync.Mutex // for all that follows. It is taken before the locks of the others
+	rules  *rules
+	stamp  string    // of the files from which the runtime has its entries
+	failed error     // why it does not have them
+	forget time.Time // if set: then everything is computed again
+	made   made
 }
 
-// list is one that the script describes: the tickets, or a collection.
-type list struct {
-	Of   string `json:"of"`
-	Name string `json:"name"`
+// made is what was computed from the entries. It is right until a file changes.
+type made struct {
+	folders map[string]Folders
+	labels  *Labels
 }
 
 // Load reads the settings of the repository at root from its script, or from
@@ -77,38 +80,11 @@ func Load(ctx context.Context, root string) (*config.Config, *Script, error) {
 		c, err := config.Load(root)
 		return c, nil, err
 	}
-	s, err := open(root)
+	r, c, err := newRules(ctx, root, found[0])
 	if err != nil {
 		return nil, nil, err
 	}
-	c, err := s.load(ctx, root, found[0])
-	if err != nil {
-		s.Close()
-		return nil, nil, err
-	}
-	return c, s, nil
-}
-
-func (s *Script) load(ctx context.Context, root, name string) (*config.Config, error) {
-	files, err := parts(root, name)
-	if err != nil {
-		return nil, err
-	}
-	said, err := s.call(ctx, func(vm *goja.Runtime) (goja.Value, error) {
-		return s.run(vm, files, name == FolderName, filepath.Base(root))
-	})
-	if err != nil {
-		return nil, errors.Wrap(err, name)
-	}
-	var d struct {
-		Settings json.RawMessage `json:"settings"`
-		Lists    []list          `json:"lists"`
-	}
-	if err := json.Unmarshal([]byte(said), &d); err != nil {
-		return nil, errors.Wrap(err, name)
-	}
-	s.lists = d.Lists
-	return config.Read(root, name, d.Settings)
+	return c, &Script{rules: r}, nil
 }
 
 // Attach gives the script what its rules are about. It is a step of its own, because
@@ -116,62 +92,26 @@ func (s *Script) load(ctx context.Context, root, name string) (*config.Config, e
 func (s *Script) Attach(r *repo.Repo, p *project.Project) { s.repo, s.project = r, p }
 
 func (s *Script) Close() {
-	ctx, cancel := context.WithTimeout(context.Background(), limit)
-	defer cancel()
-	if err := s.runtime.Close(ctx); err != nil {
-		log.Warn().Err(err).Msg("the script did not end")
-	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.rules.close()
 }
 
-// call runs f where the runtime may be used, one call after the other. The time that it
-// waits for its turn does not count for the limit.
-func (s *Script) call(ctx context.Context, f func(vm *goja.Runtime) (goja.Value, error)) (string, error) {
-	v, err := s.runtime.Owner.Call(ctx, "script", func(_ context.Context, vm *goja.Runtime) (any, error) {
-		defer limited(vm, limit)()
-		v, err := f(vm)
-		if err != nil {
-			return "", err
-		}
-		return v.String(), nil
-	})
-	if err != nil {
-		return "", explained(err)
+// fresh gives the entries to the runtime, if a file has changed since the last time.
+func (s *Script) fresh(ctx context.Context) error {
+	stamp := s.repo.StampAll()
+	if stamp == s.stamp && (s.forget.IsZero() || time.Now().Before(s.forget)) {
+		return s.failed
 	}
-	return v.(string), nil
+	s.stamp, s.forget, s.made = stamp, time.Time{}, made{}
+	s.failed = s.rules.ask(ctx, limit, "give", worldOf(s.project.Work()), nil)
+	s.tired(s.failed)
+	return s.failed
 }
 
-// ask gives a question to run.js, and reads its answer.
-func (s *Script) ask(ctx context.Context, name string, in, out any) error {
-	b, err := json.Marshal(in)
-	if err != nil {
-		return err
-	}
-	said, err := s.call(ctx, func(vm *goja.Runtime) (goja.Value, error) {
-		return call(s.answers, name, vm.ToValue(string(b)))
-	})
-	if err != nil {
-		return err
-	}
-	return errors.Wrap(json.Unmarshal([]byte(said), out), name)
-}
-
-// limited stops the script after a time, unless the function that it gives is called
-// before.
-func limited(vm *goja.Runtime, d time.Duration) func() {
-	var mu sync.Mutex
-	over := false
-	t := time.AfterFunc(d, func() {
-		mu.Lock()
-		defer mu.Unlock()
-		if !over { // it may fire just when the script has ended, and must not stop the next one
-			vm.Interrupt("it took longer than " + d.String())
-		}
-	})
-	return func() {
-		t.Stop()
-		mu.Lock()
-		over = true
-		mu.Unlock()
-		vm.ClearInterrupt()
+// tired remembers that something took too long.
+func (s *Script) tired(err error) {
+	if errors.As(err, new(slow)) {
+		s.forget = time.Now().Add(again)
 	}
 }

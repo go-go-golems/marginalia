@@ -3,7 +3,6 @@ package cmds
 import (
 	"context"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 
@@ -76,8 +75,10 @@ func (c *ConfigCommand) RunIntoGlazeProcessor(ctx context.Context, v *values.Val
 	}
 	if own != nil {
 		own.Attach(r, p)
-		if err := folderRows(own.Folders(ctx), row); err != nil {
-			return err
+		for _, x := range own.Report(ctx) {
+			if err := row(x.Name, x.Value, x.Files, x.Note); err != nil {
+				return err
+			}
 		}
 	}
 	if m := k.Milestone(); m != "" {
@@ -118,43 +119,6 @@ func (c *ConfigCommand) RunIntoGlazeProcessor(ctx context.Context, v *values.Val
 		return row("earlier "+k.Earlier.Name, k.Path(k.Earlier.Path), len(r.OldFiles()), "only on this computer")
 	}
 	return nil
-}
-
-// folderRows says what the rules of a script make of the lists.
-func folderRows(all map[string]script.Folders, row func(name, value string, files int, note string) error) error {
-	for _, at := range slices.Sorted(maps.Keys(all)) {
-		f, first := all[at], []string{}
-		for _, x := range f.Folders {
-			first = append(first, fmt.Sprintf("%s (%d)", x.Title, x.N))
-		}
-		note := fmt.Sprintf("%d folders on all levels", f.Count())
-		switch {
-		case f.Error != "":
-			note = f.Error
-		case len(f.Folders) == 0:
-			note = "no folders"
-		}
-		if err := row("folders "+at, strings.Join(first, ", "), entries(f), note); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// entries counts what is in a list. One can be in several folders.
-func entries(f script.Folders) int {
-	seen := map[string]bool{}
-	var walk func(script.Folders)
-	walk = func(f script.Folders) {
-		for _, p := range f.List {
-			seen[p] = true
-		}
-		for _, x := range f.Folders {
-			walk(x.Folders)
-		}
-	}
-	walk(f)
-	return len(seen)
 }
 
 // where says how a reader comes to a collection, and what may be missing there.

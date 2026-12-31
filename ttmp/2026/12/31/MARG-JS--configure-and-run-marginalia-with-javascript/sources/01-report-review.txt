@@ -1,0 +1,258 @@
+I read the draft without the two image files. Where the screenshot captions or alt text are the only evidence, I treat them as claims I cannot verify visually; the alt text is doing a lot of load-bearing work.
+
+## 1. What problem it solves, in my own words
+
+Marginalia already lets a repository describe itself in `.marginalia.yaml`: title, text collections, source groups, and similar settings. Those are values. The new requirement is a *rule*: “for each docmgr ticket, compute which folder(s) it belongs in,” where the rule depends on the ticket’s own data (date, topics, filename prefix), and differs per repository. That cannot be expressed as a static value.
+
+The draft adds `.marginalia.js` as an alternative configuration source. JavaScript runs inside the Go server through goja, with no external process. The design separates two moments:
+
+- **Describe:** once at load time, chainable builder API calls (`site(...).tickets(t => t.folders(...))`) produce a plain-data description. Callback functions passed to the builder are *not* JSON; they are retained in the interpreter and referenced by names like `"fn 0"`.
+- **Decide:** later, when tickets are divided, the retained functions are called per ticket to produce folder keys. The result is converted to folder trees, given stable addresses, and cached until repository files change.
+
+The interesting part is not the JavaScript runtime, but the boundary around it: settings reuse the existing YAML decoder so defaults/validation are not duplicated; proxies catch misspelled fields; URLs are made collision-safe; timeouts attempt to bound untrusted code; cached shared results are detached from the initiating HTTP request. Memory remains unbounded, and the draft is explicit that the general problem is unsolved.
+
+So the problem is both **expressiveness** (static config → computed grouping) and **trust** (running repository-authored code inside a long-lived server without letting it read outside the repository, hang forever, pollute another script, or poison a shared cache).
+
+## 2. Normal use, traced
+
+For ticket `XGOJA-ESSAY-CLEANUP`:
+
+1. Repository root contains `.marginalia.js` with the example script.
+2. At server/script load, `require("marginalia")` gives `site`/`by`; the `site(...).tickets(...).folders(...)` chain runs its “describe” callbacks. This yields `{settings:{title:...}, lists:[{of:"tickets", folders:[{by:"fn 0"},{by:"fn 1",order:"newest"},{by:"fn 2",order:"size"}]}]}`. The three rule functions are kept in an interpreter-side list.
+3. Go reads the ticket’s `index.md` frontmatter (`Title`, `Ticket`, `Status`, `Topics`) plus date from the path `ttmp/2026/06/16/XGOJA-ESSAY-CLEANUP--…`, producing an entry with `id`, `status`, `date`, `topics`, `open`, `done`, `path`. The entry is sent to the interpreter as JSON (a copy, not a live Go object).
+4. On the first `/tickets` request (or next request after a change), the splitter applies levels recursively:
+   - `by.year` → `"2026"` (all 149)
+   - `by.month` → `"06"` (47), ordered newest
+   - `by.prefix` → `"XGOJA"` (33), ordered by size
+5. The address accumulates the **keys**, not the titles: `/tickets/2026/06/XGOJA`. Keys are URL-encoded; `.`, `..`, and leading `~` are protected with `~`; case is preserved.
+6. The computed folder tree is cached. The page shows year 2026 with 149, month June with 47, and inside June the prefix folders with counts. The ticket `20260603-go-codegen-patterns` has no leading alphabetical prefix, so `by.prefix` returns `undefined` and it goes to “Other.”
+
+## 3. A failure, traced
+
+**Failure A — misspelled field.** The rule `x => x.topic` runs when entries are divided. Entries are exposed through a JavaScript `Proxy`; reading the absent `topic` field triggers the get trap. Instead of returning `undefined` for all tickets and silently producing one “Other” folder with 149 entries, it throws with a suggestion based on edit distance (`topics`). Because this is a **rule** failure, not a **description** failure, only the tickets list loses folders; other lists keep theirs. The page shows the error, the available fields, and `.marginalia.js:6`; the complete ticket list still appears below.
+
+This is a nice design decision: the distinction between load-time description errors (fatal, because settings are unknown) and per-list rule errors (localized) follows directly from the two-phase architecture.
+
+**Failure B — slow/uncatchable-by-interrupt code.** A script with `for (;;);` is stopped by `vm.Interrupt` after the timeout (200.4 ms with a 200 ms limit). A catastrophic regex search runs as a *single VM instruction*; goja checks interrupts only between instructions, so the search can outlive the interrupt timer. `regexp2` has its own per-search limit (set to 200 ms by Marginalia); a script can catch that error and continue, but the outer interrupt still fires between instructions and ends the script. Then the timer-race failure: the naive `time.AfterFunc` version can have its callback start *after* `Stop`/`ClearInterrupt`, so it interrupts the next script. The lock + `over` flag version makes that impossible. In the experiment: 387 wrong-script stops in 200,000 naive runs; 0 with the lock.
+
+**Failure C — shared cache poisoned by cancellation.** If the request that starts the cached computation is cancelled, the context cancellation propagates into the interpreter call; if that error is written into the cache, every later caller sees `runtime call canceled: context canceled` until a file changes. `context.WithoutCancel(ctx)` detaches the shared computation from the initiating request.
+
+## 4. What ran, what remains proposed, what to try first
+
+**Actually reported as run/measured:**
+
+- The script example on go-go-goja with 149 tickets; 27 folders reported by `config` for the repository state on 31 Dec 2026.
+- A separate ~1,100-line prototype program that ran the ~2,100-line guide’s examples against real tickets.
+- Benchmarks: freeze vs proxy on 2,086 tickets (54 ms vs 20 ms, >half of the freeze cost was freezing); 3.6 ms for 149 tickets vs >250 ms for 10,132 tickets.
+- Regex/loop timing table, 200,000-run timer-race experiment, cancellation reproduction on a modified copy.
+- Binary size measurement, 40.7 MB → 52.3 MB.
+- Five browser tests that failed for a build-pipeline reason (a TypeScript error hidden by `| tail`).
+- Memory is explicitly *not* handled; no process isolation and no pre-run consent.
+
+**Proposed or not built:**
+
+- Pages made by script, linkified words, hover content, scripts answering comments.
+- Memory limits.
+- The guide’s architecture of handing entries to the interpreter once and answering later questions from them; the built version currently sends entries with each per-list question.
+- Daily-use validation, broader adversarial testing, and the remaining guide features.
+
+**What I would try first:**
+
+1. Pin go-go-goja to a commit and reproduce the exact folder count; the draft’s “31 December 2026” expectation is otherwise unreproducible.
+2. Run the typo exercise and verify whether `config` exits nonzero, prints the error to stderr, or puts it in the folder line.
+3. Run `pkg/script/limits_test.go` and the timer-race test; then try patterns that *require* regexp2 (lookbehind/backreference) and compare them with `^(a+)+$`, to confirm which engine is actually being exercised.
+4. Test the proxy/mutation isolation across multiple lists and levels, plus global/prototype mutations (`Array.prototype` etc.) and `require` cache persistence.
+5. Test concurrent requests after a file change: does one compute, do others wait, or do they each start a computation?
+6. Try edge keys: empty string, `Other`, `.`, `..`, `~`, Unicode normalization, duplicate keys.
+
+## 5. Where I had to guess or jump ahead
+
+In reading order, these are the places where the text left me to infer something I needed earlier.
+
+1. **First code block — the builder API.**
+   > `module.exports = site("go-go-goja").tickets(t => t.folders(by.year)...`
+
+   I could infer the intent from the next paragraph, but I had to guess: what `t` and `f` are, whether `by.year` is a value or function, what a rule returns, whether `folders` is called on the description or on a list, and how `.order` interacts with a rule. I needed an early mini-contract: *describe callbacks receive a builder; decision rules receive one entry and return `string | string[] | undefined`; folder callbacks configure ordering/title.*
+
+2. **Function table and “code in the interpreter.”**
+   > “the function itself stays in the interpreter, in a list, at position 0. When the server wants to divide the tickets, it calls code in the interpreter that reads this data and finds the functions by their numbers.”
+
+   I had to assume a separate runtime script exists that interprets the description data and dispatches to the retained functions. The diagram later names `run.js`, but the prose never introduces it. I needed the runtime architecture before this: goja runtime, module loader, retained-function table, splitter script, Go orchestration.
+
+3. **Settings field naming.**
+   > “the part `settings` uses the names of the YAML file, such as `compile_commands`, although the word in JavaScript is `compileCommands`.”
+
+   I had to guess where the camelCase → snake_case mapping happens, and whether a script can write raw `settings` with YAML names or uses builder methods. No non-title setting is shown. I needed one example like `.compileCommands(...)` and a statement of which layer translates names.
+
+4. **Entries sent once vs per list.**
+   > “All 149 entries go to the interpreter as one text in JSON.”
+
+   versus later:
+   > “What was built sends the entries along with the question about a list.”
+
+   I had to guess whether “one text” means once per split/run or once per list/question, and whether mutation protection spans levels, lists, or a whole runtime. I needed one precise data-flow statement for the built version.
+
+5. **Prefix rule semantics.**
+   > “The ticket `20260603-go-codegen-patterns` begins with a digit. Its third rule gives `undefined`”
+
+   I inferred that `by.prefix` extracts leading ASCII letters at position 0 and returns `undefined` if there are none. That should be defined when `by.prefix` is introduced. I also had to map “name” to `id`/folder name, since the entry JSON has `id` and `path` but no `name`.
+
+6. **Where `/tickets` comes from.**
+   > “The address has grown with each step and is now `/tickets/2026/06/XGOJA`.”
+
+   I guessed `/tickets` is the list’s base address and the leaf is a folder page, distinct from a ticket’s own path. I needed the URL scheme stated once.
+
+7. **Folder titles and ordering.**
+   > “A script can call the folder `06` ‘June’.”
+
+   No API for setting a title is shown. `f.order("newest")` / `f.order("size")` appear, but default order, direction of “size,” tie-breaking, and whether “Other” sorts last are unstated. I guessed XGOJA-first means size descending.
+
+8. **Mutation scope and “leaves behind.”**
+   > “A rule could also write into an entry, and the next rule would see the change.”
+
+   I had to assume entries are shared across level calls within one split and either shared or copied across lists. More importantly, the draft says the “four things” include “what it leaves behind for the next one” and then says “The first three have an answer.” The Proxy addresses entry mutation, but not globals, prototypes, module state, or `require` cache persistence. I needed a statement that the runtime/module state is either fresh per run or that lingering state is an accepted gap.
+
+9. **`regexp2` vs Go’s RE2.**
+   > “The search on 28 letters then ended after 0.3 s”
+
+   I had to read back to reconcile this with the table’s 29 s, and to wonder why a Go program is backtracking at all when Go’s standard `regexp` is RE2-style and linear. If goja is configured to route all patterns through `regexp2`, say so; otherwise use a pattern with a regexp2-only feature. I needed that explanation near the table.
+
+10. **The two time limits.**
+    > “the 2 seconds that Marginalia allows”
+
+    after earlier “with a limit of 200 ms.” I guessed 200 ms was the test override and 2 s the production default. That should be stated once with the default and how tests override it.
+
+11. **Binary size accounting.**
+    > “The translator for `import` and `export` seemed to cost 16 kB. But … With real calls it was 4 MB.”
+
+    I had to guess what was measured: the translator alone, the whole goja dependency, or the whole feature. Then 40.7 → 52.3 MB is +11.6 MB, not explained by the 4 MB figure. I needed the measurement scope and the missing ~8 MB accounted for.
+
+12. **Browser-test failure.**
+    > “It had none: the page had not been built, because of an error in a type.”
+
+    I guessed a stale embedded frontend bundle was still being served; if literally no page was built, I do not know what the tests loaded. I needed one sentence on what was stale and how the tests ran.
+
+13. **`config` executes rules.**
+    > “`config` should show a line `folders /tickets` … Then change `by.prefix` to `x => x.topic` and call `config` again. The line should now say…”
+
+    I had to guess that `config` actually runs the split (not merely parses the description), and whether the error appears in the line, on stderr, or as a failure exit. I needed that stated before “Try it.”
+
+## 6. Statements that seem wrong, unsupported, or inconsistent
+
+### 6.1 Contradictions or likely errors
+
+- **Table header vs table rows.**
+  > “What ran, with a limit of 200 ms”  
+  > `22 letters — 0.630 s`, `24 letters — 2.21 s`, `28 letters — 29 s`
+
+  The header says 200 ms, but the rows take 0.63 s, 2.21 s, and 29 s. The later paragraph then says Marginalia sets `regexp2`’s per-search limit to 200 ms and the 28-letter search ended after 0.3 s. So the table must have been run with the **goja interrupt timer** set to 200 ms and the `regexp2` timeout *unset*; the table conflates two different configurations and two different limits. Label each column/limit explicitly and footnote the 29 s row’s configuration.
+
+- **200 ms vs 2 seconds.**
+  The draft uses “with a limit of 200 ms” for the loop, then “the 2 seconds that Marginalia allows” for the slow-search loop, without saying which is the production default and which is a test value. A reader cannot tell whether production interrupts at 200 ms or 2 s.
+
+- **The fixture test does not guarantee what it claims.**
+  > “It also requires that no setting is empty in them. Whoever adds a setting and forgets it here gets a failing test.”
+
+  This is false for settings with a non-empty default: if a new field is omitted from both fixtures, both decoders produce the same default, equality passes, and “non-empty” passes. Conversely, for legitimate empty/false/zero values, “no setting is empty” cannot distinguish “omitted” from “set to zero” and may fail even with complete fixtures. To catch forgotten fixtures, enumerate `Config` fields/tags reflectively and assert each appears in `settings`, or use sentinel values that must survive decoding. Also note that if both inputs go through the *same* `Read`, result equality mostly tests fixture equivalence, not decoder consistency.
+
+- **Regexp2/RE2 mismatch.**
+  Go’s `regexp` is RE2-style and linear-time; `^(a+)+$` should not backtrack there. If goja routes this pattern through `regexp2`, the article must explain under what condition/version/configuration that happens. As written, a Go reader will suspect the experiment measured a regexp2 path that is not the default or was enabled separately; a lookbehind/backreference pattern would remove that doubt.
+
+- **“Every language…”**
+  > “This holds in every language in which a timer runs beside the program.”
+
+  This is overbroad. It applies where timer callbacks can run concurrently with cancellation (Go `time.AfterFunc`, thread-based timers). It does not describe single-threaded event loops such as browser/Node `setTimeout`/`clearTimeout`, where cancellation and callbacks run on the same loop and the described race is impossible. Qualify it: “when the timer callback runs concurrently with cancellation.”
+
+- **“microseconds” bound.**
+  > “In real use, a script would have to end within a few microseconds of its two seconds.”
+
+  The race window is not a fixed few microseconds; it is scheduling latency, which can be arbitrarily larger under load. The 0–59 µs experiment measures probability, not a production bound.
+
+- **Table first column mismatch.**
+  Naive: 2,306 stopped by own limit; lock: 1,748. The lock should not reduce the number of legitimate timeouts by ~24%. Maybe the naive number includes scripts stopped by a stray interrupt from an earlier script, or this is run-to-run variance. Either way, it needs an explanation or repeated runs; otherwise the table suggests the lock changed timeout behavior.
+
+- **“All 149 entries go … as one text” vs “sends the entries along with the question about a list.”**
+  These describe different data flows. Reconcile them explicitly, and say which is true in the built version.
+
+- **Binary-size arithmetic.**
+  16 kB → 4 MB → 11.6 MB growth. The numbers do not add up without knowing what each measurement includes and what other dependencies were pulled in.
+
+- **“The first three have an answer.”**
+  The four items are reach, time, leftovers, memory. The first three are said to be answered, but “what it leaves behind” is only addressed for entry mutation; globals/prototypes/module cache are not discussed. Either answer that or count it as unresolved like memory.
+
+- **Summary/diagram “when files have changed.”**
+  > “called when files have changed” and “The lower one runs again when files change.”
+
+  The prose says the next request after a change computes it (lazy), not that computation runs at change time. The Mermaid edge `T -->|after each change| R2` implies a push. Clarify “invalidated on change; recomputed on next request.”
+
+### 6.2 Unsupported or under-specified claims
+
+- **Unexplained datasets.** 149 tickets (go-go-goja), 2,086 tickets for the freeze/proxy benchmark, 10,132 tickets for the 250 ms figure. Are 2,086 and 10,132 synthetic or from another repository? Hardware, warm/cold cache, and whether the proxy was included in the 3.6/250 ms numbers are missing.
+- **“Marginalia turns all of them off.”** Which go-go-goja host functions/APIs, and how? No reference. Also the three-layer stack (goja interpreter / go-go-goja embedding library / Marginalia application) is introduced only partially; a newcomer needs a short “pieces” paragraph before “turns them off” makes sense.
+- **`require` link-resolution claim.** “Before it asks for a file, it resolves links by itself, relative to the folder in which the server was started.” This is a surprising claim about library behavior and needs a source/function name or a concrete example. Also state whether relative resolution is against the requiring script’s directory or the repository root; “plain joining of names” is not enough to reconstruct it.
+- **“Goja also offers to show Go’s own data to a script without a copy.”** Name the mechanism (`vm.ToValue`? default wrapper?) and the experiment setup. As written, a Go developer cannot reproduce or evaluate it.
+- **“no limit for memory.”** Say “no built-in heap limit”; also whether `SetMaxCallStackSize` exists and what failure modes (OOM kill, runtime panic) occur. “Perhaps more than the computer has” is plausible but unmeasured.
+- **`by.prefix` definition.** Leading letters only? ASCII? What about digits/underscore? Empty string? Case? State it.
+- **“name” vs `id` vs `path`.** The entry JSON has `id` and `path`, not `name`; `GOJA-053` is presumably an `id`. State explicitly that ids are not unique across dates, which is why folders/paths use `path`, and which repository the duplicate example comes from (“this repository” reads as Marginalia, but the example tickets are go-go-goja).
+- **Folder title/order API.** The text asserts a script can call `06` “June” and shows `.order`, but never shows the title setter; default sort key/tie-breaker and whether “Other” is always last are unspecified.
+- **Rule return contract.** `undefined`, string, list of strings are implied; what about numbers, objects, `null`, empty strings, duplicate keys within one result? What is treated as “Other”?
+- **Key edge cases.** “A key can be any text” fails to address empty string, key `"Other"` colliding with the fallback group, and normalization/case collisions beyond the `XGOJA`/`xgoja` example.
+- **Concurrent recomputation.** After a change, if two requests arrive, does one compute and the other wait, do both compute, or does the second read stale data? With `WithoutCancel`, the first computation continues even if its request is gone; the cache/single-flight behavior should be stated.
+- **Caching of errors.** The cancellation example implies errors are cached; is every timeout/error cached until a file change? A transient timeout under load would then hide folders until the next edit.
+- **“Everything that a script can say can be printed, compared and tested without running a single rule.”** Rule-function bodies remain opaque; describe callbacks *do* run at load. Rephrase to “the description’s data and rule references can be printed; the rule bodies cannot.”
+- **“A person who writes a rule does not see the entries.”** The report itself shows an entry JSON as an example. Probably means “has no entry in hand while writing,” or “no IDE/type information”; say that.
+- **“Most of the mistakes … were found by that program: the search that cannot be stopped, the two folders with one address, the cost of freezing.”** “Cost of freezing” is a measurement, not a mistake. Also list which mistakes were found where, if the distinction matters.
+- **“nearly all tests passed at once.”** Which tests failed? Is this the same browser-test incident or separate?
+- **“The page had not been built, because of an error in a type.”** Clarify “type error” and whether the tests hit a stale bundle or no bundle; the current wording makes the test execution hard to reconstruct.
+- **`config` expected output.** “The line should now say that a ticket has no ‘topic’” does not say whether it is an error line, stderr, or exit status. The exact folder count is brittle without pinning go-go-goja.
+
+### 6.3 Smaller precision issues
+
+- `vm.Interrupt` can likely be caught? The article says a script may catch the *regexp2* timeout and go on; it implies the goja interrupt cannot be caught, because otherwise “it can only go on until the first timer has rung” is false. State that distinction explicitly — it is load-bearing for the “not a gap” argument.
+- “`encodeURIComponent` … makes a text safe for an address” — it leaves `!'()*-._~` unescaped and does not normalize Unicode; fine for the point, but the claim “any text” should be qualified.
+- “A browser removes these two from an address before it sends it.” More precisely, URL parsers/clients normalize dot segments (and servers/proxies may too). Not wrong, but worth precision.
+- “No other process is started, and nothing has to be installed.” True for the runtime, but the build needs Node/pnpm and Go; say “at runtime.”
+- `os.OpenInRoot` requires a relatively recent Go (Go 1.24-era `os.Root` API). “This needs Go” in *Try it* should pin the minimum Go version, Node version, pnpm version, and go-go-goja commit.
+- The metadata says the branch is `task/js-api` and commit `4e1df5d`; *Try it* checks out the commit but not the go-go-goja revision. Add that revision.
+
+## 7. Headings, analogies, and mannered prose
+
+**Headings that do not say what is in the section:**
+
+- **“The script and its result”** — the described result JSON actually appears in the next section (“Two times at which code runs”); this section has the script, page, and ticket setup. Rename to “A script for folders” or move the result JSON here.
+- **“The way of one ticket”** — literary and vague; it covers entry shape, split pseudocode, addresses, case, and encoding. Split or rename: “From ticket file to folder address.”
+- **“Code from a stranger”** — dramatic; the section is the threat model and sandbox limits. “Untrusted scripts: reach, time, and memory” says what is inside. (It also leaves a gap: “leftovers” is missing from the heading and partly from the answer.)
+- **“A result for everybody”** — vague/mannered; the section is caching and request cancellation. “Caching folders and detaching shared work from requests.”
+- **“What should hold in some years”** — vague; “Durable lessons” or “General lessons” is clearer.
+- **“A stop signal and one instruction that ignores it”** — understandable and vivid, but “ignores” is anthropomorphic; “Interrupts are only checked between VM instructions” is more exact.
+- **“A timer that rings for the wrong script”** — acceptable, but “Timer callback can interrupt the next script” is more direct.
+- **Title’s pronoun:** “the limits of the code that runs them” — does “them” mean the JavaScript rules or the folders? It is ambiguous. “Limits on repository-authored JavaScript” would be clearer.
+
+**Analogies and mannered sentences:**
+
+- “The wish was to divide this list.” — wistful; “Users wanted to divide this list.”
+- “What is special about one repository … stands in a settings file” — “stands” is mannered; “is stored in.”
+- “In its place stands a name” — mild.
+- “so that no two keys can meet” — “collide” is clearer.
+- “The guide hands all entries to the interpreter” — “hands” is a metaphor; “passes/sends.”
+- “Give work whose result is shared a life of its own.” — abstract; “Detach shared work from the initiating request’s context.”
+- “A missing field should be an error where a person writes against data that they cannot see.” — clunky and slightly cryptic; “Reading a field that does not exist should be an error when the schema is known only at runtime.”
+- “The larger part of the work was not running the code. It was deciding…” — rhetorical, but effective; keep.
+- “A script describes, and later decides.” — personification, but a useful mnemonic; keep if explained once.
+- “After stopping a timer, assume that it has already fired.” — actually “do not assume `Stop` prevents a callback that has already begun”; the current advice is too absolute when `Stop` returns true.
+- “A timer that rings…” / “one person who leaves can take the result from all others” — vivid, clear enough.
+
+## 8. What I would fix first
+
+1. Reconcile the two time limits and the regex table; explain the RE2/regexp2 path and the 29 s row’s configuration.
+2. Fix the fixture-test claim with a real field-enumeration check; clarify where camelCase → YAML-name mapping happens and show a non-title setting.
+3. Add a short architecture/data-flow section that introduces `run.js` in prose, states whether entries are sent once or per list, and defines the builder/rule/folder-callback API and return types.
+4. Explain mutation/isolation scope (levels, lists, globals/prototypes) and concurrent recomputation/caching of errors.
+5. Pin Go/Node/pnpm and the go-go-goja commit in *Try it*; attach the two figures or put the banner’s actual text and folder counts into the prose/table.
+
+<summary>
+This turn: Reviewed the Marginalia JavaScript-configuration draft as a Go/JavaScript newcomer, tracing normal use and failures and cataloguing gaps.
+Session so far: Single review response; no files were changed.
+Issues: Contradictory 200 ms/2 s limits and table header, weak fixture-test guarantee, unexplained regexp2/RE2 path, missing runtime/API/data-flow definitions, and reproduction steps lacking pinned versions/commits.
+Next steps: Reconcile limits and regex table, fix the fixture-test argument, introduce the runtime and API contract, and pin Go/Node and go-go-goja revisions.
+</summary>

@@ -23,3 +23,12 @@ Names in the list of files: sidebar, file, label, side; example 17
 ## 2026-12-31
 
 Built steps 1 to 4: date and topics of a ticket, .marginalia.js and .marginalia.d, folders in the data and on the page; help page javascript
+
+## 2026-12-31
+
+Names in the list of files (second half of step 8); the runtime gets the entries once after each change; what took too long is tried again
+
+### Related Files
+
+- pkg/script/labels.go — asks the first rule that fits a file
+- pkg/script/world.go — what the rules get

@@ -2,10 +2,10 @@ package script
 
 import (
 	"context"
-	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -93,17 +93,23 @@ func TestSettings(t *testing.T) {
 	inJS.From, inJS.Root = inYAML.From, inYAML.Root
 	require.Equal(t, inYAML, inJS)
 
-	// every key of the settings has a word: a new one must not be forgotten here
-	var keys map[string]any
-	b, err := json.Marshal(inYAML)
-	require.NoError(t, err)
-	require.NoError(t, json.Unmarshal(b, &keys))
-	for k, v := range keys {
-		require.NotEmpty(t, v, k)
-	}
-
 	usual, _, err := load(t, files{})
 	require.NoError(t, err)
+	// every setting is used above: a new one must not be forgotten. A setting that has a
+	// value without being named would not be missed, so each has to differ from the usual one
+	var differ func(said, without reflect.Value)
+	differ = func(said, without reflect.Value) {
+		for i := range said.NumField() {
+			f := said.Type().Field(i)
+			if f.Type.Kind() == reflect.Struct {
+				differ(said.Field(i), without.Field(i))
+			} else if f.Tag.Get("yaml") != "-" {
+				require.NotEqual(t, without.Field(i).Interface(), said.Field(i).Interface(), f.Name)
+			}
+		}
+	}
+	differ(reflect.ValueOf(*inYAML), reflect.ValueOf(*usual))
+
 	bare, _, err := load(t, files{Name: `module.exports = require("marginalia").site("sample")`})
 	require.NoError(t, err)
 	bare.From, bare.Root = usual.From, usual.Root

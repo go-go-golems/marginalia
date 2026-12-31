@@ -21,14 +21,14 @@ module.exports = site(JSON.stringify(words()));`})
 	require.NoError(t, err)
 	var kinds map[string]map[string]string
 	require.NoError(t, json.Unmarshal([]byte(c.Title), &kinds))
-	require.Len(t, kinds, 7)
+	require.Len(t, kinds, 9)
 	for kind, words := range kinds {
 		for w, about := range words {
 			require.Regexp(t, `\.?\b`+w+`\(`, page, kind)
 			require.NotEmpty(t, about, w)
 		}
 	}
-	for _, x := range [][]string{fieldsOf(t, ticket{}), fieldsOf(t, text{})} {
+	for _, x := range [][]string{fieldsOf(t, ticket{}), fieldsOf(t, text{}), fieldsOf(t, file{})} {
 		for _, f := range x {
 			require.Contains(t, page, "`"+f+"`")
 		}
@@ -44,7 +44,7 @@ module.exports = site(JSON.stringify(words()));`})
 		_, _, err := load(t, files{Name: m[1]})
 		require.NoError(t, err, m[1])
 	}
-	require.Equal(t, 4, single)
+	require.Equal(t, 5, single)
 	require.Len(t, folder, 3)
 	_, _, err = load(t, folder)
 	require.NoError(t, err)

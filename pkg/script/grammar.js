@@ -55,6 +55,9 @@ const keep = (f, what) =>
 const text = (s, what) =>
   typeof s === 'string' ? s : fail(`.${what}() needs a text`);
 const texts = (all, what) => all.flat().map(s => text(s, what));
+// a text, or a function that makes it
+const told = (x, what) =>
+  isFunction(x) ? keep(x, what) : keep((s => () => s)(text(x, what)), what);
 const placed = n => Object.defineProperty(n, 'at', { value: where() });
 const push = (n, k, ...x) => (n[k] ??= []).push(...x);
 // one of the known orders, or a function that compares two
@@ -172,6 +175,10 @@ const KINDS = {
       'for the command marginalia check',
       (n, how) => configure('check', (n.check ??= {}), how, n),
     ]),
+    sidebar: once('sidebar', [
+      'how files are named in the list at the left',
+      (n, how) => configure('sidebar', (n.sidebar ??= {}), how, n),
+    ]),
   },
   collection: {
     files: [
@@ -228,6 +235,26 @@ const KINDS = {
   },
   check: {
     without: many('without', 'texts that tell what was true at their time'),
+  },
+  sidebar: {
+    file: [
+      'files that fit a pattern; the first rule that fits counts',
+      (n, pattern, how) => {
+        const r = placed({ files: text(pattern, 'file') });
+        push(n, 'rules', r);
+        configure('file', r, how, n);
+      },
+    ],
+  },
+  file: {
+    label: [
+      'what stands there in place of its name',
+      (n, x) => (n.label = told(x, 'label')),
+    ],
+    side: [
+      'a short text in small letters at the right',
+      (n, x) => (n.side = told(x, 'side')),
+    ],
   },
 };
 
@@ -363,9 +390,10 @@ const host = {
     return described(nodes.get(s));
   },
 };
-// The settings, with the names of the YAML file, and the lists with folders
+// The settings, with the names of the YAML file, and beside them what only a script can
+// say. Each part has the line where it stands, for the messages.
 function described(site) {
-  const { tickets, ...settings } = site,
+  const { tickets, sidebar, ...settings } = site,
     lists = [{ of: 'tickets', ...tickets?.list }],
     wrong = [];
   for (const c of settings.collections ?? []) {
@@ -375,7 +403,11 @@ function described(site) {
   }
   if (wrong.length) fail(wrong.join('\n'), '');
   settings.collections = settings.collections?.map(({ list, ...c }) => c);
-  host.lists = lists.filter(l => l.folders || l.order || l.where);
-  return JSON.stringify({ settings, lists: host.lists });
+  const withLines = (all = []) => all.map(x => ({ ...x, at: x.at }));
+  host.site = {
+    lists: lists.filter(l => l.folders || l.order || l.where),
+    sidebar: withLines(sidebar?.rules),
+  };
+  return JSON.stringify({ settings, ...host.site });
 }
 return host;

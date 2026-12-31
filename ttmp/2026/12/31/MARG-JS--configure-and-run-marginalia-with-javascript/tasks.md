@@ -9,7 +9,7 @@
 
 ## TODO
 
-The steps of the guide. Steps 1 to 4 are built.
+The steps of the guide. Steps 1 to 4 were built first. The others follow in the order that Step 8 of the diary explains.
 
 - [x] Step 1: Date and topics of a ticket
 - [x] Step 2: A script instead of YAML, as one file or as a folder: `pkg/script`, both limits, `config.Finish`
@@ -18,7 +18,8 @@ The steps of the guide. Steps 1 to 4 are built.
 - [ ] Step 5: Own links, also in `marginalia check`
 - [ ] Step 6: Index pages: queries, blocks, `GET /api/page`
 - [ ] Step 7: Cards: own contents for every kind of link, then `card`
-- [ ] Step 8: Views for kinds of documents, and names in the list of files
+- [x] Step 8, second half: names in the list of files
+- [ ] Step 8, first half: views for kinds of documents
 - [ ] Step 9: Parameters, symbols, `choose`
 - [ ] Step 10: `marginalia help javascript`, `marginalia types` (the help page exists for steps 1 to 4)
 - [ ] Step 11: New rules without a restart

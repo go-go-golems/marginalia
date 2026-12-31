@@ -1,7 +1,7 @@
 ---
 Title: Settings in JavaScript
 Slug: javascript
-Short: A script in place of .marginalia.yaml, which can divide lists into folders
+Short: A script in place of .marginalia.yaml, with rules for folders and names of files
 Topics:
 - marginalia
 - configuration
@@ -149,7 +149,42 @@ An entry is only for reading. A field that it does not have is a mistake, not `u
 | `path`, `title`, `about`, `words` | `words` is how many it has |
 | `date` | from its front matter or its name, or `""` |
 | `tag` | of its milestone, or `""` |
+| `collection` | the name of its collection |
 | `ticket` | the one in whose folder it is, or `null` |
+
+## Names in the list of files
+
+The list at the left shows names of files, and some of them are long: `01-which-code-is-indexed-and-what-a-change-costs.md`. A rule
+in `.sidebar(…)` can put the title of a document there, or anything else that is known of it:
+
+```js
+const { site } = require("marginalia");
+
+module.exports = site("Marginalia").sidebar(b => b
+  .file("ttmp/**/{README,index,tasks,changelog}.md", f => f
+    .label(d => d.name.replace(".md", "")))
+  .file("ttmp/**/*diary*.md", f => f
+    .label("Diary")
+    .side(d => d.front.LastUpdated?.slice(0, 10)))
+  .file("ttmp/**/*.md", f => f
+    .label(d => d.title)
+    .side(d => d.front.Status)));
+```
+
+`file(pattern, …)` is a rule for the files that fit the pattern. The first rule that fits is used, so special patterns stand before
+general ones. `label` is what stands there in place of the name, and `side` is a short text in small letters at the right. Both take a
+text or a function. If a function gives nothing, the file keeps its name.
+
+| Of a file in the list | |
+|---|---|
+| `path`, `name` | `name` is the last part of the path |
+| `title` | the line `Title:` at its top, or its first heading, or `""`; only a text has one |
+| `front` | what stands between the `---` lines at its top, with the names from there: texts and lists |
+| `ticket` | the one in whose folder it is, or `null` |
+
+- The path appears when the pointer rests on the line. The field above the list finds a file by its path and by its label.
+- If two files in one folder have the same label, their names stand behind it in small letters.
+- The order stays that of the paths, and where files from everywhere stand together, such as below "Changed", the path stays, too.
 
 ## Several files
 
@@ -217,7 +252,7 @@ A mistake in the description stops the command, and its message names the line:
 ```
 
 A mistake in a rule shows only when it runs. Then the list is there without folders, the page shows the message above it, and
-`marginalia config` has it, too. The other lists keep their folders.
+`marginalia config` has it, too. The other lists keep their folders. A mistake in a rule for names stands above the list of files.
 
 ## Limits
 
@@ -225,7 +260,8 @@ A script runs whenever you start Marginalia in its repository, and nobody asks y
 
 - It has no files, network, programs, timers or environment. `require` reads files of the repository, also through a link only if that stays
   inside.
-- Loading it may take 2 seconds, and so may each list. A search with a regular expression may take 0.2 seconds.
+- Loading it may take 2 seconds, and so may each list, and the names of all files together. A search with a regular expression may take
+  0.2 seconds. What took too long is tried again after half a minute, or when a file changes.
 - Memory has no limit of its own. A script that fills it can stop Marginalia.
 
 The server reads the script once, at its start: start it again after a change.

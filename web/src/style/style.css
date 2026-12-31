@@ -220,6 +220,16 @@ select.btn {
   margin-left: auto;
   white-space: nowrap;
 }
+#files a small.behind {
+  margin-left: 0;
+  white-space: normal;
+}
+#files .mistake {
+  margin: 10px 0;
+  font-size: 11.5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 #files small.good {
   color: var(--good);
 }

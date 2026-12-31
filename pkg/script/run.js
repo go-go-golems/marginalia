@@ -4,6 +4,10 @@
 
 const isName = x => typeof x === 'string' && x.startsWith('fn ');
 const f = name => host.functions[+name.slice(3)];
+// what a function gives for a place that shows a text; nothing leaves it empty
+const plain = x => (x == null || x === '' ? undefined : String(x));
+
+// ---- entries. Go gives them once after each change.
 
 // An entry says so when a script asks for a field that it does not have, or
 // writes one. Nothing is walked through beforehand: that took most of the time.
@@ -23,11 +27,15 @@ const guard = what => ({
   },
 });
 const TICKET = guard('a ticket'),
-  TEXT = guard('a text');
-const entry = x => {
-  if (!('ticket' in x)) return new Proxy(x, TICKET);
-  if (x.ticket) x.ticket = new Proxy(x.ticket, TICKET);
-  return new Proxy(x, TEXT);
+  TEXT = guard('a text'),
+  FILE = guard('a file');
+
+let world = { tickets: [], texts: {} };
+const ticketAt = new Map(); // the path of its index.md -> the ticket
+// something that lies in the folder of a ticket, which comes as a path
+const inTicket = (x, how) => {
+  x.ticket = ticketAt.get(x.ticket) ?? null;
+  return new Proxy(x, how);
 };
 
 // ---- orders. b.date < a.date: the newest first
@@ -40,6 +48,8 @@ const ENTRIES = {
   oldest: (a, b) => compare(a.date, b.date),
   name: (a, b) => byName(a.title, b.title),
 };
+const sorted = (some, order) =>
+  [...some].sort(isName(order) ? f(order) : ENTRIES[order]);
 const newest = some => some.reduce((d, x) => (x.date > d ? x.date : d), '');
 const FOLDERS = {
   name: (a, b) => byName(a.key, b.key),
@@ -85,10 +95,10 @@ function split(some, levels, address, outer) {
     ...split(some, deeper, to, [...outer, key]),
   });
   const folders = groups.map(({ key, some }) => ({
-    ...(level.about && { about: String(f(level.about)(key, some) ?? '') }),
+    ...(level.about && { about: plain(f(level.about)(key, some)) }),
     ...folder(
       key,
-      String((level.title && f(level.title)(key)) ?? key),
+      plain(level.title && f(level.title)(key)) ?? key,
       address + '/' + part(key),
       some,
     ),
@@ -98,28 +108,68 @@ function split(some, levels, address, outer) {
   return { folders };
 }
 
-// a mistake in a rule is an answer: the other lists are still right
+// ---- mistakes. One in a rule is an answer: what the other rules say is still right
 const place = e => {
   const at = /([^\s(]+\.js):(\d+):\d+/.exec(
     (e.stack ?? '').replace(/marginalia\/\w+\.js:\S+/g, ''),
   );
   return at ? `\n  at ${at[1]}:${at[2]}` : '';
 };
-return {
+const mistake = e => {
+  const at = place(e),
+    said = String(e?.message ?? e);
+  return said.includes(at) ? said : said + at;
+};
+
+const answers = {
+  give({ tickets, texts }) {
+    ticketAt.clear();
+    world = {
+      tickets: Object.freeze(tickets.map(x => new Proxy(x, TICKET))),
+      texts: {},
+    };
+    for (const x of world.tickets) ticketAt.set(x.path, x);
+    for (const [name, some] of Object.entries(texts))
+      world.texts[name] = Object.freeze(some.map(x => inTicket(x, TEXT)));
+  },
+
   // n: which of the lists that the script describes
-  folders(json) {
-    const { n, address, entries } = JSON.parse(json),
-      l = host.lists[n];
-    try {
-      let some = entries.map(entry);
-      for (const w of l.where ?? []) some = some.filter(x => f(w)(x));
-      if (l.order)
-        some.sort(isName(l.order) ? f(l.order) : ENTRIES[l.order]);
-      return JSON.stringify(split(some, l.folders ?? [], address, []));
-    } catch (e) {
-      const at = place(e),
-        said = String(e?.message ?? e);
-      return JSON.stringify({ error: said.includes(at) ? said : said + at });
+  folders({ n, address }) {
+    const l = host.site.lists[n];
+    let some = l.of === 'tickets' ? world.tickets : (world.texts[l.name] ?? []);
+    for (const w of l.where ?? []) some = some.filter(x => f(w)(x));
+    if (l.order) some = sorted(some, l.order);
+    return split(some, l.folders ?? [], address, []);
+  },
+
+  // each file comes with the number of the rule that fits it
+  labels(files) {
+    const names = {},
+      problems = new Map();
+    for (const { rule, ...x } of files) {
+      const r = host.site.sidebar[rule];
+      try {
+        const file = inTicket(x, FILE),
+          said = k => plain(r[k] && f(r[k])(file)),
+          own = { label: said('label'), side: said('side') };
+        if (own.label || own.side) names[x.path] = own;
+      } catch (e) {
+        if (!problems.has(rule))
+          problems.set(rule, `sidebar, "${r.files}": ${mistake(e)}`);
+      }
     }
+    return { names, problems: [...problems.values()] };
   },
 };
+return Object.fromEntries(
+  Object.entries(answers).map(([name, answer]) => [
+    name,
+    json => {
+      try {
+        return JSON.stringify(answer(JSON.parse(json)) ?? null);
+      } catch (e) {
+        return JSON.stringify({ error: mistake(e) });
+      }
+    },
+  ]),
+);

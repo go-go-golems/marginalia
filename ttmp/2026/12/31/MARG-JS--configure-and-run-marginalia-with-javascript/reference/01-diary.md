@@ -431,3 +431,134 @@ is the key now. The page of a ticket still goes by its name, `/ticket/GOJA-053`,
 ```text
 make build test-web test-browser
 ```
+
+## Step 8: A report about steps 1 to 4, and the order of the rest
+
+Before the other steps, the first four are described in a report for the Obsidian vault, and a second model has read it. The review found mistakes in
+the report and two gaps in the code. The order in which the rest is built is not that of the guide, and this entry says why.
+
+### Prompt Context
+
+**User prompts (verbatim), in this order:**
+
+> What's after 4?
+
+> first,  write a detailed project report for the obsidian vault as a deep dive technical analysis blog post using a textbook writing style (no analogies, see skill).
+>  Commit and push the bsidian vault when done (go-go-parc vault).    (+ deepseek review)
+>
+> then, just build the whole lthiing, you're doing great. commit at appropriate intervals and keep a detailed diary as you work (using the diary format from the skill)
+
+**Assistant interpretation:** Write and publish the report. Then build steps 5 to 12 of the guide, with a commit for each part that works.
+
+**Inferred user intent:** Have the complete JavaScript API, and be able to follow afterwards how it came about.
+
+**Commit (code):** N/A, the report is in the vault.
+
+### What I did
+
+- Wrote "Folders from JavaScript rules, and limits for untrusted scripts" for the vault, with two pictures of the page.
+- Measured again what it claims: the timer that fires just when a script ends (353 to 436 wrong stops in 200,000 runs without the lock, 0 with it),
+  a pattern that needs 0.63 s for 22 letters and 2.21 s for 24, and the folders of go-go-goja at a fixed commit.
+- Had it reviewed by DeepSeek. The review is `sources/01-report-review.txt`.
+
+### Why this order
+
+What remains does not depend on each other everywhere. What a reader sees soonest comes first:
+
+1. names in the list of files (a half of step 8): needs no blocks,
+2. new rules without a restart (step 11): it helps while trying everything after it,
+3. index pages (step 6), because cards and views are made of its blocks,
+4. links (step 5), cards (7), views (the rest of 8), parameters and symbols (9), and with each of them its part of the help (10),
+5. the direct API (12), which uses all others.
+
+### What didn't work
+
+- The first version of the report mixed two time limits in one table, the one for a search and the one for a list. The review noticed that the numbers
+  did not fit together.
+- It said that some patterns are slow in goja because of what they contain. goja uses the library regexp2 for every pattern.
+- An exercise named the present state of go-go-goja. That repository moves on: a fresh copy has 150 tickets, and the exercise says 149. It
+  names a commit now.
+
+### What I learned
+
+The review also found two gaps in the code:
+
+- `TestSettings` compares a setting only with "not empty". A setting with a usual value would not be missed if it had no word.
+- When a rule takes too long because the computer is busy, the message is kept until a file changes.
+
+Both are repaired in Step 9.
+
+### What should be done in the future
+
+- Steps 5 to 12, in the order above.
+
+### Technical details
+
+- Report: `Projects/2026/12/31/PROJECT REPORT - Marginalia - Folders from JavaScript rules, and limits for untrusted scripts.md` in the vault.
+
+## Step 9: One handover for all rules, and names in the list of files
+
+The list at the left can show the titles of documents. Behind this is a change that all further steps need: the runtime gets the entries of the
+repository once after a change, and every question uses them. Until now, each question about a list brought its own entries along.
+
+### Prompt Context
+
+**User prompt (verbatim):** the second one in Step 8. The wish itself is in Step 5: "make sure the JS API can configure how a file is represented in
+the sidebar".
+
+**Assistant interpretation:** The second half of step 8 of the guide, and the common snapshot that the guide calls `fresh`.
+
+**Inferred user intent:** Recognise a document in the list without reading a long file name.
+
+**Commit (code):** "Names in the list of files, and one handover of the entries"
+
+### What I did
+
+- `pkg/script/script.go` has `Script`, which lives as long as the program, and `load.go` has `rules`, one runtime with what it describes. One lock
+  belongs to all of it. `fresh` gives the entries to the runtime if `StampAll` has changed.
+- `world.go` has what the rules get. A text names its ticket by path, so that `x.ticket` is the same object as the ticket in the list of tickets.
+- `labels.go` finds the first rule for each file and asks for all files in one call. `Project.Document` gives title and front matter of any text, also
+  of one that belongs to no collection.
+- `report.go` makes the rows of `marginalia config`. The command only prints them.
+- `FileList.tsx`: `Files` for the files of one place, `Anywhere` for lists in which only the path says which file it is.
+- The two gaps of Step 8. A setting has to differ from the usual one in `TestSettings`, and that is checked in nested settings as well. A result that
+  took too long is computed again after 30 seconds.
+
+### Why
+
+- **Where does the mistake stand?** Once above the list for each rule. In a repository with 1,030 documents, one wrong field would otherwise give 1,030
+  equal messages.
+- **Why is a constant text also kept as a function?** The data calls functions "fn 3". If `.label("fn 3")` were a text in the data, it would call one.
+
+### What worked
+
+- `TestTimes` measures a real repository: `REPO=… go test -run TestTimes -v ./pkg/script`. For go-go-goja with 150 tickets and 1,030 documents: loading
+  8.4 ms, reading all files 231 ms, handing over 4.4 ms, folders 5.2 ms, names of files 60.3 ms, both again 0.0 ms.
+- In the browser test, a title with `<b>` in it appears letter by letter.
+
+### What didn't work
+
+- `vet: load redeclared in this block`: a helper of the tests had the name of the new function. It is `newRules` now.
+
+### What was tricky to build
+
+- **The order of the locks.** The lock of the script is taken first, then those of project and repository. So `Project.Work()` may be called while the
+  script's lock is held, and nothing in `project` may ever ask the script.
+- **Whoever asks may go.** `call` goes on without the context of the request, for every question. Before, only the folders had this protection.
+
+### What warrants a second pair of eyes
+
+- `Script.fresh` and `tired`: whether each way through them ends with entries and results of the same moment.
+
+### What should be done in the future
+
+- N/A
+
+### Code review instructions
+
+```text
+GOWORK=off go test ./pkg/script
+marginalia config        # the row "sidebar"
+```
+
+Begin with `script.go`, then `labels.go` and `FileList.tsx`.
