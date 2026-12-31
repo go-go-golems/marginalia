@@ -40,3 +40,11 @@ New rules without a restart (step 11): a changed script is loaded into a new run
 ### Related Files
 
 - pkg/script/origin.go — compares and loads the files of a script
+
+## 2026-12-31
+
+Pages that a script describes, with queries, blocks and parameters (step 6, and the parameters of step 9)
+
+### Related Files
+
+- pkg/script/pages.go — computes a page

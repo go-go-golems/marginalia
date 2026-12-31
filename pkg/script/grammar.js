@@ -57,7 +57,15 @@ const text = (s, what) =>
 const texts = (all, what) => all.flat().map(s => text(s, what));
 // a text, or a function that makes it
 const told = (x, what) =>
-  isFunction(x) ? keep(x, what) : keep((s => () => s)(text(x, what)), what);
+  isFunction(x)
+    ? keep(x, what)
+    : keep(
+        (
+          s => () =>
+            s
+        )(text(x, what)),
+        what,
+      );
 const placed = n => Object.defineProperty(n, 'at', { value: where() });
 const push = (n, k, ...x) => (n[k] ??= []).push(...x);
 // one of the known orders, or a function that compares two
@@ -88,6 +96,18 @@ const once = (word, [about, f]) => [
     f(n, ...args);
   },
 ];
+// something of which there are several, each with a name of its own
+const several = (kind, list, about) => [
+  about,
+  (n, name, how) => {
+    if (typeof name !== 'string' || !name) fail(`a ${kind} needs a name`);
+    const same = n[list]?.find(x => x.name === name);
+    if (same) fail(`there is already a ${kind} "${name}", at ${same.at}`);
+    const x = placed({ name });
+    push(n, list, x);
+    configure(kind, x, how, n);
+  },
+];
 const level = (n, list, by, how) => {
   // all levels stand in one list, also one that is written inside another
   const f = placed({ by: keep(by, 'folders') });
@@ -111,23 +131,63 @@ const LIST = {
     (n, f) => push((n.list ??= {}), 'where', keep(f, 'where')),
   ],
 };
+// What a page consists of. Each word adds a block, and they appear in this order.
+const block = (n, kind, more) => push(n, 'blocks', { kind, ...more });
+const BLOCKS = {
+  text: [
+    'Markdown, or a function that makes it',
+    (n, x) => block(n, 'text', { text: told(x, 'text') }),
+  ],
+  list: [
+    'a line for each entry; a function can say what is in the line',
+    (n, q, row) =>
+      block(n, 'list', { of: query(q), row: row && keep(row, 'list') }),
+  ],
+  table: [
+    'a row for each entry: the title of each column, and what is in it',
+    (n, q, columns) => {
+      const all = Object.entries(columns ?? {});
+      if (!all.length) fail('.table() needs columns: { Title: x => x.title }');
+      block(n, 'table', {
+        of: query(q),
+        head: all.map(([title]) => title),
+        columns: all.map(([, f]) => keep(f, 'table')),
+      });
+    },
+  ],
+  folders: [
+    'the entries in folders, with as many levels as wanted',
+    (n, q, by, how) => {
+      const levels = [];
+      block(n, 'folders', { of: query(q), levels });
+      level(n, levels, by, how);
+    },
+  ],
+  section: [
+    'a part with a title and blocks of its own',
+    (n, title, how) => {
+      const s = { kind: 'section', title: text(title, 'section') };
+      push(n, 'blocks', s);
+      configure('section', s, how, n);
+    },
+  ],
+  facts: [
+    'a name and a value in each line; without a value there is no line',
+    (n, all) =>
+      block(n, 'facts', {
+        facts: Object.entries(all ?? {}).map(([name, x]) => [
+          name,
+          told(x, 'facts'),
+        ]),
+      }),
+  ],
+};
 const KINDS = {
   site: {
     lead: once('lead', one('lead', 'a sentence for the first page')),
     guide: once('guide', one('guide', 'the text that explains how to work')),
     data: once('data', one('data', 'the folder of comments.db')),
-    collection: [
-      'a set of texts',
-      (n, name, how) => {
-        if (typeof name !== 'string' || !name) fail('a collection needs a name');
-        const same = n.collections?.find(x => x.name === name);
-        if (same)
-          fail(`there is already a collection "${name}", at ${same.at}`);
-        const c = placed({ name });
-        push(n, 'collections', c);
-        configure('collection', c, how, n);
-      },
-    ],
+    collection: several('collection', 'collections', 'a set of texts'),
     tickets: once('tickets', [
       'how the tickets are shown',
       (n, how) => configure('tickets', (n.tickets ??= {}), how, n),
@@ -175,6 +235,7 @@ const KINDS = {
       'for the command marginalia check',
       (n, how) => configure('check', (n.check ??= {}), how, n),
     ]),
+    page: several('page', 'pages', 'a page of your own, in the bar'),
     sidebar: once('sidebar', [
       'how files are named in the list at the left',
       (n, how) => configure('sidebar', (n.sidebar ??= {}), how, n),
@@ -235,6 +296,40 @@ const KINDS = {
   },
   check: {
     without: many('without', 'texts that tell what was true at their time'),
+  },
+  page: {
+    at: [
+      'its address, such as /security',
+      (n, s) => (n.address = text(s, 'at')),
+    ],
+    about: one('about', 'a sentence below its title'),
+    param: [
+      'something that a reader can set',
+      (n, p) => {
+        const x = nodes.get(p);
+        if (!x?.param) fail('.param() needs a param("…", …)');
+        push(n, 'params', x);
+      },
+    ],
+    ...BLOCKS,
+  },
+  section: BLOCKS,
+  param: {
+    range: [
+      'a number from … to …, in steps of …',
+      (n, min, max, step = 1) => {
+        if (![min, max, step].every(Number.isFinite) || min >= max || step <= 0)
+          fail('.range() needs numbers: from, to, and perhaps a step');
+        n.range = [min, max, step];
+      },
+    ],
+    choice: [
+      'one of these texts',
+      (n, ...all) => (n.choice = texts(all, 'choice')),
+    ],
+    toggle: ['yes or no', n => (n.toggle = true)],
+    label: one('label', 'what stands beside it'),
+    start: ['its value until a reader sets another', (n, x) => (n.start = x)],
   },
   sidebar: {
     file: [
@@ -316,6 +411,69 @@ function use(b, parts, more) {
     else fail('.use() needs a function or a fragment');
 }
 
+// ---- queries: each describes a list. A word gives a new one and leaves the old one as
+// it was, so that one can be the beginning of several.
+const queries = [];
+const query = q =>
+  nodes.get(q)?.query ?? fail('this needs a query, such as tickets()');
+const steps = {
+  where: ['only these entries', f => ({ where: keep(f, 'where') })],
+  order: [
+    'newest, oldest, name, or a function that compares two entries',
+    o => ({ order: ordered(o, ['newest', 'oldest', 'name']) }),
+  ],
+  newest: ['the newest first', () => ({ order: 'newest' })],
+  take: [
+    'only the first ones: how many, or a function that says it',
+    k => ({
+      take: Number.isInteger(k)
+        ? k
+        : isFunction(k)
+          ? keep(k, 'take')
+          : fail('.take() needs a whole number or a function'),
+    }),
+  ],
+};
+function made(q) {
+  const n = { query: `q ${queries.push(placed(q)) - 1}` },
+    b = new Proxy(
+      {},
+      {
+        get(_, word) {
+          if (quiet(word)) return undefined;
+          if (!Object.hasOwn(steps, word))
+            fail(unknown('a query', word, Object.keys(steps)));
+          return (...args) =>
+            made({ from: n.query, ...steps[word][1](...args) });
+        },
+      },
+    );
+  nodes.set(b, n);
+  return b;
+}
+function param(name, how) {
+  if (!/^\w+$/.test(name))
+    fail(
+      'a param needs a name of letters and digits: it stands in the address',
+    );
+  const n = placed({ name, param: true });
+  configure('param', n, how);
+  const kinds = ['range', 'choice', 'toggle'].filter(k => n[k]);
+  if (kinds.length !== 1)
+    fail(`param "${name}" needs one of range(…), choice(…) and toggle()`);
+  n.start ??= n.toggle ? false : (n.choice?.[0] ?? n.range[0]);
+  if (!fits(n, n.start)) fail(`${n.start} is no value of param "${name}"`);
+  const b = Object.freeze({ name });
+  nodes.set(b, n);
+  return b;
+}
+const fits = ({ range, choice }, x) =>
+  range
+    ? typeof x === 'number' && x >= range[0] && x <= range[1]
+    : choice
+      ? choice.includes(x)
+      : typeof x === 'boolean';
+
 // ---- what a script gets from require("marginalia")
 // an object that says so when it is asked for a name that it does not have
 const known = (o, what) =>
@@ -327,6 +485,10 @@ const known = (o, what) =>
     },
   });
 exports.site = title => builder('site', { title: text(title, 'site') });
+exports.tickets = () => made({ of: 'tickets' });
+exports.texts = name =>
+  made({ of: 'texts', name: name === undefined ? '' : text(name, 'texts') });
+exports.param = param;
 exports.fragment = (name, kinds) => ({ fragment: name, kinds });
 const by = {
   year: x => x.date.slice(0, 4),
@@ -339,7 +501,7 @@ const by = {
 exports.by = known(by, 'by');
 exports.words = () =>
   Object.fromEntries(
-    Object.entries(KINDS).map(([kind, words]) => [
+    Object.entries({ ...KINDS, query: steps }).map(([kind, words]) => [
       kind,
       Object.fromEntries(
         Object.entries(words).map(([w, [about]]) => [w, about]),
@@ -350,6 +512,9 @@ exports.words = () =>
 // ---- for the program that runs it
 const host = {
   functions,
+  queries,
+  query,
+  fits,
   module: known(exports, '"marginalia"'),
   unknown,
   Misuse,
@@ -398,7 +563,7 @@ const host = {
 // The settings, with the names of the YAML file, and beside them what only a script can
 // say. Each part has the line where it stands, for the messages.
 function described(site) {
-  const { tickets, sidebar, ...settings } = site,
+  const { tickets, pages, sidebar, ...settings } = site,
     lists = [{ of: 'tickets', ...tickets?.list }],
     wrong = [];
   for (const c of settings.collections ?? []) {
@@ -406,11 +571,34 @@ function described(site) {
       wrong.push(`collection "${c.name}" has no files(…)\n  at ${c.at}`);
     if (c.list) lists.push({ of: 'collection', name: c.name, ...c.list });
   }
+  // without a collection, the settings make one
+  const names = settings.collections?.map(c => c.name) ?? ['Documents'];
+  for (const q of queries)
+    if (q.name && !names.includes(q.name))
+      wrong.push(
+        unknown('this repository', q.name, names).replace(
+          'has no',
+          'has no collection',
+        ) + `\n  at ${q.at}`,
+      );
+  const at = new Map();
+  for (const p of pages ?? []) {
+    const other = at.get(p.address);
+    if (!p.address) wrong.push(`page "${p.name}" has no at(…)\n  at ${p.at}`);
+    else if (other)
+      wrong.push(
+        `the pages "${other.name}" and "${p.name}" have one address, ` +
+          `${p.address}\n  at ${other.at}\n  at ${p.at}`,
+      );
+    at.set(p.address, p);
+  }
   if (wrong.length) fail(wrong.join('\n'), '');
   settings.collections = settings.collections?.map(({ list, ...c }) => c);
   const withLines = (all = []) => all.map(x => ({ ...x, at: x.at }));
   host.site = {
+    collections: names,
     lists: lists.filter(l => l.folders || l.order || l.where),
+    pages: withLines(pages),
     sidebar: withLines(sidebar?.rules),
   };
   return JSON.stringify({ settings, ...host.site });

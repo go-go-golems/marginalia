@@ -63,7 +63,7 @@ const same = (a: { key: string } | null, b: { key: string } | null) =>
   a?.key === b?.key;
 
 function Pages() {
-  const { collections, studio } = useWorld().config,
+  const { collections, pages, studio } = useWorld().config,
     tickets = useApp(s => !!selectWork(s)?.tickets.length),
     current = useCurrent(),
     home = collections.find(c => c.home),
@@ -83,6 +83,7 @@ function Pages() {
       {collections
         .filter(c => c.about && !c.home)
         .map(c => link(listURL(c), c.name))}
+      {pages.map(p => link(p.address, p.title))}
       {studio && link('/studio', 'Studio')}
       {tickets && link('/tickets', 'Tickets')}
       {tickets && link('/diary', 'Diary')}

@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import type { Config } from '../api/types.ts';
 import { folderAt, makeWorld } from '../text/world.ts';
-import { labelOf, parse } from './address.ts';
+import { labelOf, parse, urlOf } from './address.ts';
 
 const labs = {
     name: 'Labs',
@@ -24,6 +24,7 @@ const labs = {
     below: '/reports',
   },
   config = {
+    pages: [{ title: 'Recent work', address: '/team/recent' }],
     title: 'Sample',
     milestone: 'lab-',
     collections: [labs, reports],
@@ -112,6 +113,16 @@ test('folders have addresses below those of their list', () => {
   expect(way('/texts/labs/x')).toEqual([]);
   expect(way('/tickets')).toBeUndefined();
   expect(said('/tickets/2026/07')).toEqual(['folder', '07', 'Tickets']);
+});
+test('a page of a script, with what is set on it', () => {
+  const a = parse('/team/recent?many=5&status=a%20b#x', world)!;
+  // one view, whatever is set
+  expect(a).toMatchObject({ kind: 'own', key: '/team/recent' });
+  expect(urlOf(a)).toBe('/team/recent?many=5&status=a%20b#x');
+  expect(urlOf(parse('/team/recent', world)!)).toBe('/team/recent');
+  expect(labelOf(a, world).label).toBe('Recent work');
+  expect(parse('/team/other', world)).toBeNull();
+  expect(urlOf(parse('/tickets?many=5', world)!)).toBe('/tickets');
 });
 test('pictures and rounds of the studio are places in the page of a work', () => {
   const studio = { ...world, config: { ...config, studio: true } },

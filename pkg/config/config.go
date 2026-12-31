@@ -5,6 +5,7 @@ package config
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -71,6 +72,28 @@ func (c Collection) addresses() (string, string) {
 		s = "texts/" + s
 	}
 	return "/" + s, "/" + s
+}
+
+var place = regexp.MustCompile(`^(/[\w-][\w.-]*)+$`)
+
+// Taken says why a further page cannot have this address, or "" if it can.
+func (c *Config) Taken(address string) string {
+	if !place.MatchString(address) {
+		return "an address is such as /security or /team/security"
+	}
+	first := strings.Split(address, "/")[1]
+	if slices.Contains(taken, first) {
+		return "/" + first + " belongs to Marginalia itself"
+	}
+	for _, k := range c.Collections {
+		if k.Below == "/"+first {
+			return fmt.Sprintf("it belongs to the collection %q", k.Name)
+		}
+	}
+	if w := unword.ReplaceAllString(c.Milestone(), ""); first == w {
+		return "the texts with a milestone have such addresses"
+	}
+	return ""
 }
 
 // Has says whether a file belongs to the collection.

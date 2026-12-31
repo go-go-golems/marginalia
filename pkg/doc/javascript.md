@@ -153,6 +153,97 @@ An entry is only for reading. A field that it does not have is a mistake, not `u
 | `collection` | the name of its collection |
 | `ticket` | the one in whose folder it is, or `null` |
 
+## Pages of your own
+
+A page can collect what belongs together, such as all tickets about security. It gets a place in the bar at the top:
+
+```js
+const { site, by, tickets, texts } = require("marginalia");
+
+const security = tickets().where(t => t.topics.includes("security"));
+
+module.exports = site("go-go-goja")
+  .page("Security", p => p
+    .at("/security")
+    .about("What protects a host from the scripts that it runs.")
+    .text(c => {
+      const open = c.get(security).filter(t => t.open > 0);
+      return `**${open.length}** tickets have open tasks.`;
+    })
+    .section("Newest", s => s
+      .list(security.newest().take(3), t => ({ side: t.status })))
+    .section("Open tasks", s => s
+      .table(security.where(t => t.open > 0), {
+        Ticket: t => `[${t.id}](/ticket/${t.id})`,
+        Open: t => t.open,
+      }))
+    .section("Everything", s => s
+      .folders(security, by.year, f => f.order("newest"))
+      .facts({ Texts: c => c.get(texts()).length, Day: c => c.today })));
+```
+
+`tickets()` and `texts("Reports")` are **queries**: each describes a list, and is not the list itself. `texts()` has the texts of all
+collections. A word gives a new query and leaves the old one as it was, so `security` can be used four times.
+
+| Of a query | What it does |
+|---|---|
+| `where((x, c) => …)` | only these entries |
+| `order(…)`, `newest()` | their order, as in a collection |
+| `take(3)`, `take(c => …)` | only the first ones |
+
+| In a page | What it does |
+|---|---|
+| `at("/security")` | its address; it must not be one that Marginalia has already |
+| `about("…")` | a sentence below its title |
+| `param(…)` | something that a reader can set, see below |
+| `text(…)` | Markdown, or a function that gives it |
+| `list(query, (x, c) => …)` | a line for each entry. The function can give `{ to, title, side, about }` and leave out what is to stay as usual. `to` is an address or an entry |
+| `table(query, { Title: (x, c) => … })` | a row for each entry, with these columns, in Markdown |
+| `folders(query, rule, f => …)` | the entries in folders, with the same words as in a list of tickets |
+| `facts({ Name: c => … })` | a name and a value in each line; without a value there is no line |
+| `section("Title", s => …)` | a part with a title, and all these blocks in it again |
+
+The functions get the context `c` as their last argument. `c.get(query)` gives the entries of a query, `c.params` what the reader has set, and
+`c.today` the day, such as `"2026-12-31"`. A page is made anew for each request and when a file changes.
+
+A script gives text and no HTML: `<b>` appears as it is written. An address in `to` begins with `/`, `http://` or `https://`.
+
+## What a reader can set
+
+A page can have a slider, a choice and a check box:
+
+```js
+const { site, tickets, param } = require("marginalia");
+
+const many = param("many", p => p.range(5, 50, 5).label("How many"));
+const status = param("status", p => p
+  .choice("any", "active", "complete"));
+const open = param("open", p => p.toggle().label("With open tasks"));
+
+const wanted = tickets()
+  .where((t, { params }) =>
+    (params.status === "any" || t.status === params.status) &&
+    (!params.open || t.open > 0))
+  .newest()
+  .take(c => c.params.many);
+
+module.exports = site("go-go-goja")
+  .page("Recent work", p => p
+    .at("/recent").param(many).param(status).param(open)
+    .list(wanted, t => ({ side: `${t.id} · ${t.status}` })));
+```
+
+| In a parameter | What it does |
+|---|---|
+| `range(from, to, step)` | a slider; without `step` it moves by 1 |
+| `choice("a", "b")` | one of these texts |
+| `toggle()` | yes or no |
+| `label("…")` | what stands beside it; without it, the name |
+| `start(…)` | the value until the reader sets another; usually the first one, or no |
+
+What is set stands in the address, `/recent?many=20&status=active`, so that a link leads to exactly this list. A value there that the
+parameter does not allow counts as not set.
+
 ## Names in the list of files
 
 The list at the left shows names of files, and some of them are long: `01-which-code-is-indexed-and-what-a-change-costs.md`. A rule
@@ -253,7 +344,8 @@ A mistake in the description stops the command, and its message names the line:
 ```
 
 A mistake in a rule shows only when it runs. Then the list is there without folders, the page shows the message above it, and
-`marginalia config` has it, too. The other lists keep their folders. A mistake in a rule for names stands above the list of files.
+`marginalia config` has it, too. The other lists keep their folders. A mistake in a rule for names stands above the list of files, and one
+in a block of a page stands in its place there.
 
 ## Limits
 
@@ -261,10 +353,9 @@ A script runs whenever you start Marginalia in its repository, and nobody asks y
 
 - It has no files, network, programs, timers or environment. `require` reads files of the repository, also through a link only if that stays
   inside.
-- Loading it may take 2 seconds, and so may each list, and the names of all files together. A search with a regular expression may take
+- Loading it may take 2 seconds, and so may each list, and the names of all files together. A page may take half a second. A search with a regular expression may take
   0.2 seconds. What took too long is tried again after half a minute, or when a file changes.
 - Memory has no limit of its own. A script that fills it can stop Marginalia.
-
 
 ## Changing the script
 

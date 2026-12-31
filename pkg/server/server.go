@@ -145,6 +145,7 @@ func (s *Server) Handler() http.Handler {
 		"GET /api/name":                s.getName,
 		"GET /api/find":                s.getFind,
 		"GET /api/work":                s.getWork,
+		"GET /api/page":                s.getPage,
 		"GET /api/old":                 s.getOld,
 		"GET /api/files":               s.getFiles,
 		"GET /api/threads":             s.getThreads,

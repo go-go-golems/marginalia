@@ -1980,10 +1980,14 @@ use the blocks of step 6. The first half of step 7 needs no script, and could co
 
 ### What was built differently
 
-- **No common snapshot yet.** The design has a function `fresh`, which gives all entries to the runtime after a
-  change. Today each question about a list brings its entries along. Folders are the only use of them, and their
-  result is kept until a file changes, so nothing is handed over twice. Links and pages (steps 5 and 6) ask much
-  more often. The snapshot belongs there.
+- **The common snapshot came later,** with the names in the list of files (step 8). At first, each question about
+  a list brought its entries along. Now the function `fresh` hands all entries over once after each change.
+- **Parameters were built together with the pages** (step 6), because both share the request and the queries. The
+  request is `GET /api/page?address=/recent&set=many%3D5`: what is set comes in one field, so that a parameter
+  can be called "address".
+- **A block says what it is** in a field `kind`. There are two more than in the design: `facts`, a name and a
+  value in each line, and `mistake`, which stands in the place of a block whose rule failed. A parameter has the
+  word `start`.
 - **Folders are named by the address of their list,** `"/tickets"`, and not by its name. A collection can be
   called "tickets", too. `Collection` has a second address for its folders, `below`, because the first page has
   the address `/`.
@@ -1994,7 +1998,8 @@ use the blocks of step 6. The first half of step 7 needs no script, and could co
   reads both.
 - **`console.log` does not exist.** Its text would need a place where the author sees it. An error with a text is
   the way to look at a value today: `throw new Error(JSON.stringify(x))`.
-- **A text has no field `collection`.** The rule stands in the collection, so its author knows it.
+- **A text has a field `collection`** since the names in the list of files. A rule in a collection does not need
+  it, but `texts()` gives the texts of all collections.
 - **The first page** shows folders as well, because it has the same lists. The sample repository of the browser
   tests has a home collection with folders.
 

@@ -43,14 +43,26 @@ type description struct {
 		Of   string `json:"of"` // tickets or collection
 		Name string `json:"name"`
 	} `json:"lists"`
+	Pages   []pageRule `json:"pages"`
 	Sidebar []struct {
 		Files string `json:"files"`
 		At    string `json:"at"` // the line where it stands
 	} `json:"sidebar"`
 }
 
+type pageRule struct {
+	Name    string `json:"name"`
+	Address string `json:"address"`
+	At      string `json:"at"`
+}
+
 // check finds mistakes that the grammar cannot see.
-func (d *description) check() error {
+func (d *description) check(c *config.Config) error {
+	for _, p := range d.Pages {
+		if why := c.Taken(p.Address); why != "" {
+			return errors.Errorf("page %q cannot have the address %q: %s\n  at %s", p.Name, p.Address, why, p.At)
+		}
+	}
 	for _, r := range d.Sidebar {
 		if !doublestar.ValidatePattern(r.Files) {
 			return errors.Errorf("sidebar: %q is not a pattern for files\n  at %s", r.Files, r.At)
@@ -67,13 +79,14 @@ func (r *rules) describe(ctx context.Context, name string, files []string) (*con
 	if err == nil {
 		err = json.Unmarshal([]byte(said), &r.description)
 	}
-	if err == nil {
-		err = r.check()
-	}
 	if err != nil {
 		return nil, errors.Wrap(err, name)
 	}
-	return config.Read(r.from.root, name, r.Settings)
+	c, err := config.Read(r.from.root, name, r.Settings)
+	if err != nil {
+		return nil, err
+	}
+	return c, errors.Wrap(r.check(c), name)
 }
 
 // open makes a runtime that has our module and nothing else: no files, no network, no

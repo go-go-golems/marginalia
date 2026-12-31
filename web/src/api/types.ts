@@ -31,6 +31,7 @@ export interface Config {
   milestone: string;
   glossary: Record<string, Entry>;
   studio: boolean; // there are pages of an art direction studio
+  pages: { title: string; address: string }[]; // that a script describes
   // why changes of the script do not count
   problems: { about: string; text?: string }[];
 }
@@ -122,6 +123,47 @@ export interface Folder extends Folders {
   about?: string;
   to: string; // its address
   n: number;
+}
+// ---- what a script describes: pkg/script/blocks.go has the same
+export interface Line {
+  to?: string;
+  title: string;
+  side?: string;
+  about?: string;
+}
+export interface Shelf {
+  rows?: Line[];
+  folders?: Group[];
+}
+export interface Group extends Shelf {
+  title: string;
+  about?: string;
+  n: number;
+}
+export interface PageBlock extends Shelf {
+  kind: 'text' | 'list' | 'table' | 'folders' | 'section' | 'facts' | 'mistake';
+  text?: string; // Markdown, or the message of a mistake
+  title?: string; // of a section
+  blocks?: PageBlock[];
+  facts?: [name: string, value: string][];
+  head?: string[]; // of a table
+  body?: string[][];
+}
+// Something that a reader can set: with a range, with a choice, or yes or no.
+export interface Param {
+  name: string;
+  label: string;
+  range?: [min: number, max: number, step: number];
+  choice?: string[];
+  start: string | number | boolean;
+  value: string | number | boolean;
+}
+export interface OwnPage {
+  title: string;
+  about: string;
+  params: Param[];
+  blocks: PageBlock[];
+  meaning: Meaning;
 }
 // how a script calls a file in the list at the left
 export interface FileLabel {

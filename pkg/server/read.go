@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"os"
 	"slices"
 	"strings"
@@ -54,22 +55,23 @@ func readGlossary(c *config.Config) (Glossary, error) {
 	return g, nil
 }
 
-func (s *Server) getConfig(_ *http.Request, who asker) (any, error) {
+func (s *Server) getConfig(r *http.Request, who asker) (any, error) {
 	c := *s.config
 	if !who.local {
 		c.Earlier = nil
 	}
-	problems := []script.Problem{}
+	pages, problems := []script.PageHead{}, []script.Problem{}
 	if s.script != nil {
-		problems = s.script.Problems()
+		pages, problems = s.script.Pages(r.Context()), s.script.Problems()
 	}
 	return struct {
 		config.Config
-		Milestone string           `json:"milestone"`
-		Glossary  Glossary         `json:"glossary"`
-		Studio    bool             `json:"studio"`
-		Problems  []script.Problem `json:"problems"` // why changes of the script do not count
-	}{c, c.Milestone(), s.glossary, s.studio != nil, problems}, nil
+		Milestone string            `json:"milestone"`
+		Glossary  Glossary          `json:"glossary"`
+		Studio    bool              `json:"studio"`
+		Pages     []script.PageHead `json:"pages"`    // that a script describes
+		Problems  []script.Problem  `json:"problems"` // why changes of the script do not count
+	}{c, c.Milestone(), s.glossary, s.studio != nil, pages, problems}, nil
 }
 
 // ---- comments, as somebody may see them
@@ -304,6 +306,29 @@ func (s *Server) getWork(r *http.Request, _ asker) (any, error) {
 		Labels  script.Labels             `json:"labels"`
 	}{s.project.Work(), s.repo.Log(40),
 		append([]string{}, strings.Fields(s.repo.Git("log", "--format=%h", "@{u}.."))...), dirty, folders, labels}, nil
+}
+
+// getPage computes a page of the script. What the reader has set on it comes as it stands in
+// the address of the page, behind its "?".
+func (s *Server) getPage(r *http.Request, _ asker) (any, error) {
+	q := r.URL.Query()
+	set, err := url.ParseQuery(q.Get("set"))
+	if err != nil {
+		return nil, Wrong{http.StatusBadRequest, "This is no address."}
+	}
+	var p *script.Page
+	if s.script != nil {
+		if p, err = s.script.Page(r.Context(), q.Get("address"), set); err != nil {
+			return nil, Wrong{http.StatusInternalServerError, "There is a mistake in the script.\n" + err.Error()}
+		}
+	}
+	if p == nil {
+		return nil, Wrong{http.StatusNotFound, "There is no such page."}
+	}
+	return struct {
+		*script.Page
+		Meaning map[string]names.Brief `json:"meaning"`
+	}{p, s.names.Of("").Meaning(p.Words())}, nil
 }
 
 // ---- the state of everything

@@ -28,7 +28,9 @@ const guard = what => ({
 });
 const TICKET = guard('a ticket'),
   TEXT = guard('a text'),
-  FILE = guard('a file');
+  FILE = guard('a file'),
+  CONTEXT = guard('the context'),
+  PARAMS = guard('c.params');
 
 let world = { tickets: [], texts: {} };
 const ticketAt = new Map(); // the path of its index.md -> the ticket
@@ -53,7 +55,8 @@ const sorted = (some, order) =>
 const newest = some => some.reduce((d, x) => (x.date > d ? x.date : d), '');
 const FOLDERS = {
   name: (a, b) => byName(a.key, b.key),
-  newest: (a, b) => compare(newest(b.some), newest(a.some)) || byName(b.key, a.key),
+  newest: (a, b) =>
+    compare(newest(b.some), newest(a.some)) || byName(b.key, a.key),
   size: (a, b) => b.some.length - a.some.length || byName(a.key, b.key),
 };
 
@@ -68,9 +71,14 @@ const keysOf = (by, x, outer) => {
     all = Array.isArray(k) ? k : [k];
   return new Set(all.filter(s => s != null && s !== '').map(String));
 };
+// address: of the list, or null for folders on a page, which have none. There, the
+// entries are lines to press, and in a list they are paths
 function split(some, levels, address, outer) {
   const [level, ...deeper] = levels;
-  if (!level) return { list: some.map(x => x.path) };
+  if (!level)
+    return address === null
+      ? { rows: some.map(x => row(x)) }
+      : { list: some.map(x => x.path) };
   if (some.length <= (level.above ?? 0))
     return split(some, deeper, address, outer);
   const at = new Map(),
@@ -88,23 +96,25 @@ function split(some, levels, address, outer) {
       ? (a, b) => f(level.order)(a.key, b.key)
       : FOLDERS[level.order ?? 'name'],
   );
-  const folder = (key, title, to, some) => ({
-    title,
-    to,
-    n: some.length,
-    ...split(some, deeper, to, [...outer, key]),
-  });
+  const folder = (key, title, end, some) => {
+    const to = address === null ? null : address + '/' + end;
+    return {
+      title,
+      ...(to && { to }),
+      n: some.length,
+      ...split(some, deeper, to, [...outer, key]),
+    };
+  };
   const folders = groups.map(({ key, some }) => ({
     ...(level.about && { about: plain(f(level.about)(key, some)) }),
     ...folder(
       key,
       plain(level.title && f(level.title)(key)) ?? key,
-      address + '/' + part(key),
+      part(key),
       some,
     ),
   }));
-  if (rest.length)
-    folders.push(folder(null, level.rest ?? 'Other', address + '/-', rest));
+  if (rest.length) folders.push(folder(null, level.rest ?? 'Other', '-', rest));
   return { folders };
 }
 
@@ -120,6 +130,109 @@ const mistake = e => {
     said = String(e?.message ?? e);
   return said.includes(at) ? said : said + at;
 };
+
+// ---- pages
+const path = s => s.split('/').map(encodeURIComponent).join('/');
+// where an entry leads, or an address that a rule gives. Go looks at them again
+const url = x => {
+  if (x == null || typeof x === 'string') return x || undefined;
+  if (typeof x !== 'object')
+    throw new host.Misuse(`${x} is neither an address nor an entry`, '');
+  return 'topics' in x
+    ? '/ticket/' + encodeURIComponent(x.id)
+    : '/doc/' + path(x.path);
+};
+// a line to press; more: what a rule says about it
+const row = (x, more) => {
+  const { to = x, title = x.title, side, about } = more ?? {};
+  return {
+    to: url(to),
+    title: plain(title),
+    side: plain(side ?? ('topics' in x ? x.id : x.date)),
+    about: plain(about),
+  };
+};
+
+// What rules for a page get: the parameters, the day, and the entries of a query. Each
+// query is computed once for an answer, however many blocks use it.
+function context(more) {
+  const memo = new Map(),
+    ask = id => {
+      if (memo.has(id)) return memo.get(id);
+      const q = host.queries[+id.slice(2)];
+      let some = q.from
+        ? ask(q.from)
+        : q.of === 'tickets'
+          ? world.tickets
+          : q.name
+            ? (world.texts[q.name] ?? [])
+            : host.site.collections.flatMap(k => world.texts[k] ?? []);
+      if (q.where) some = some.filter(x => f(q.where)(x, c));
+      if (q.order) some = sorted(some, q.order);
+      if (q.take !== undefined)
+        some = some.slice(0, isName(q.take) ? f(q.take)(c) : q.take);
+      memo.set(id, Object.freeze(some));
+      return some;
+    },
+    c = new Proxy({ ...more, get: q => ask(host.query(q)) }, CONTEXT);
+  return { c, ask };
+}
+// A mistake in a block stands in its place. thing: what a card or a head is about; its
+// functions get it before the context.
+const draw = (blocks, what, { c, ask }, ...thing) =>
+  (blocks ?? []).map(b => {
+    const { kind } = b;
+    try {
+      switch (kind) {
+        case 'text':
+          return { kind, text: String(f(b.text)(...thing, c) ?? '') };
+        case 'list':
+          return {
+            kind,
+            rows: ask(b.of).map(x => row(x, b.row && f(b.row)(x, c))),
+          };
+        case 'table':
+          return {
+            kind,
+            head: b.head,
+            body: ask(b.of).map(x =>
+              b.columns.map(name => plain(f(name)(x, c)) ?? ''),
+            ),
+          };
+        case 'folders':
+          return { kind, ...split(ask(b.of), b.levels, null, []) };
+        case 'section':
+          return {
+            kind,
+            title: b.title,
+            blocks: draw(b.blocks, what, { c, ask }, ...thing),
+          };
+        case 'facts':
+          return {
+            kind,
+            facts: b.facts
+              .map(([name, value]) => [name, plain(f(value)(...thing, c))])
+              .filter(([, value]) => value !== undefined),
+          };
+      }
+      return b;
+    } catch (e) {
+      return { kind: 'mistake', text: `${what}: ${mistake(e)}` };
+    }
+  });
+// what a reader has set, as it stands in the address. Everybody can write an address:
+// what is no value of the parameter counts as not set
+function valueOf(p, set) {
+  const s = set[p.name],
+    x = p.range
+      ? s?.trim() && +s
+      : p.choice
+        ? s
+        : s === undefined
+          ? s
+          : s === '1';
+  return host.fits(p, x) ? x : p.start;
+}
 
 const answers = {
   give({ tickets, texts }) {
@@ -140,6 +253,35 @@ const answers = {
     for (const w of l.where ?? []) some = some.filter(x => f(w)(x));
     if (l.order) some = sorted(some, l.order);
     return split(some, l.folders ?? [], address, []);
+  },
+
+  // set: what stands behind the ? in its address
+  page({ n, set, today }) {
+    const p = host.site.pages[n],
+      params = (p.params ?? []).map(
+        ({ name, label, range, choice, start, ...x }) => ({
+          name,
+          label: label ?? name,
+          range,
+          choice,
+          start,
+          value: valueOf({ name, range, choice, start, ...x }, set),
+        }),
+      ),
+      values = new Proxy(
+        Object.fromEntries(params.map(x => [x.name, x.value])),
+        PARAMS,
+      );
+    return {
+      title: p.name,
+      about: p.about,
+      params,
+      blocks: draw(
+        p.blocks,
+        `page "${p.name}"`,
+        context({ params: values, today }),
+      ),
+    };
   },
 
   // each file comes with the number of the rule that fits it

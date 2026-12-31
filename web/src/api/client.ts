@@ -8,6 +8,7 @@ import type {
   Config,
   Detail,
   FileAnswer,
+  OwnPage,
   Paper,
   State,
   Studio,
@@ -62,6 +63,10 @@ export const api = createApi({
       providesTags: ['State'],
     }),
     work: b.query<Work, void>({ query: () => 'work', providesTags: ['Tree'] }),
+    page: b.query<OwnPage, { address: string; set: string }>({
+      query: params => ({ url: 'page', params }),
+      providesTags: ['Tree', 'Names'],
+    }),
     old: b.query<string[], void>({ query: () => 'old' }),
     files: b.query<string[], string>({
       query: at => ({ url: 'files', params: { at } }),

@@ -5,7 +5,7 @@ import { useStore } from 'react-redux';
 import { bookmark } from '../comments/actions.ts';
 import { drag } from '../dock/drag.ts';
 import { dock, kindOf, openKeys } from '../dock/slice.ts';
-import { labelOf, parse } from '../navigation/address.ts';
+import { labelOf, parse, urlOf } from '../navigation/address.ts';
 import { viewAround } from '../navigation/arrive.ts';
 import { labels, open } from '../navigation/open.ts';
 import { card } from '../state/card.ts';
@@ -151,7 +151,7 @@ export function usePointer() {
           dock: () => store.getState().dock,
         },
         goal => {
-          send(open(a.key + a.hash));
+          send(open(urlOf(a)));
           send(dock.moved({ key: a.key, ...goal }));
         },
       );

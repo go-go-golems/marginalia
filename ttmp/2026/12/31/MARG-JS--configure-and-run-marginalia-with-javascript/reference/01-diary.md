@@ -628,3 +628,96 @@ GOWORK=off go test -race ./pkg/script -run New
 ```
 
 Then change `.marginalia.js` while a page is open.
+
+## Step 11: Pages of a script, with parameters
+
+A script can now describe whole pages: text, lists, tables, folders, facts and sections, made from queries about tickets and texts. A page can have
+sliders, choices and check boxes, whose values stand in its address. Examples 5, 8 and 12 of the guide run on a copy of go-go-goja and give the numbers
+that the guide printed from the trial program: 23 tickets about security, 13 of them with open tasks.
+
+### Prompt Context
+
+**User prompt (verbatim):** the second one in Step 8. While I worked on it, two more came:
+
+> how far are we into it?
+
+> Add a "copy to clipboard" button for markdown files in marginaly
+
+> and "copy absolute path" and "copy relative path" (maybe a little dropdown?)
+
+**Assistant interpretation:** Step 6 of the guide, and the parameters of step 9 with it. The button for copying is entry 10 of the ticket MARG-UX and has a
+commit of its own, `94e3be2`.
+
+**Inferred user intent:** A page such as "everything about security" that keeps itself up to date.
+
+**Commit (code):** "Pages that a script describes, with parameters"
+
+### What I did
+
+- `grammar.js`: `page`, `section`, `param`, the blocks, and queries. A query is a description, `{ from: "q 0", where: "fn 3" }`, and each word makes a
+  new one.
+- `run.js`: `context` computes each query at most once for an answer; `draw` turns blocks into data; `valueOf` reads what stands in the address.
+- `blocks.go`, `pages.go`: the types, `GET /api/page`, and `safe`, which removes addresses that are neither ours nor `http(s)`.
+- `config.go`: `Taken` says why a page cannot have an address.
+- Page: `pages/blocks.tsx` draws blocks, `pages/own.tsx` has the controls, `state/params.ts` holds what is set, and `urlOf` in `address.ts` is the one place
+  that puts an address together.
+
+### Why
+
+- **Why is `safe` in Go?** The script runs in the same runtime as `run.js`. It can replace `RegExp.prototype.test`, and then a check in JavaScript
+  says yes to `javascript:alert(1)`. The test does exactly this.
+- **Why is what is set no part of the view's key?** The dock opens one view for each key. With the values in it, each move of the slider would open a
+  tab.
+- **Why does the link in the bar go back to the start values?** An address says everything that is set. `/recent` without a "?" is the page as at the
+  start, wherever the link stands.
+
+### What worked
+
+| On a copy of go-go-goja, 149 tickets | Time | Answer |
+|---|---|---|
+| `/security`, the first question after the start | 191 ms | 1.6 kB |
+| `/recent?many=5&status=active` | 9 ms | 1.0 kB |
+| `/index`, 986 lines in folders by letter and word | 64 to 70 ms | 159 kB |
+
+The first question contains reading all files. The limit for a page is 500 ms.
+
+### What didn't work
+
+- Sections were empty. `block(n, "section", s)` copied `s` into a new object, and the blocks that came later went to the old one. The Go test with
+  a section in it showed this at once.
+- `npx prettier --write ../pkg/script/*.js`, called in `web/`, took the usual settings and not those of `web/package.json`, and put double quotes
+  everywhere. The next script of edits looked for text with single quotes, stopped at its first one, and left the server's part undone. The error stood
+  in the output above a hundred lines from the tests, so I saw it one command later. The call needs `--config package.json`.
+- `texts()` gave the texts in the order of the collections' names, because Go writes a map in the order of its keys. Now it is the order of the
+  script.
+- Two mistakes were in the browser test itself: `*starts*` becomes `<i>` here and not `<em>`, and the sample repository has a ticket of its own, whose
+  folder "A" stood before "About".
+
+### What I learned
+
+- `history.replaceState` after 150 ms of rest, together with the question to the server, is enough: the slider moves at once from the state of the
+  component, and the history of the browser gets no entries.
+
+### What was tricky to build
+
+- **When may the control forget what the reader has moved?** Until the answer arrives, the control shows its own value. If it forgets with each answer, an
+  answer to an earlier position moves the slider back under the pointer. So it forgets only if the answer is for what is set now (`currentData`) and
+  no timer waits.
+
+### What warrants a second pair of eyes
+
+- `safe` and `address` in `blocks.go`: `//example.com` and `/\\example.com` lead to another server and are removed. Are there other forms?
+- `followFocus` in `open.ts` now compares whole addresses.
+
+### What should be done in the future
+
+- Names of tickets in tables become links with step 5.
+
+### Code review instructions
+
+```text
+GOWORK=off go test ./pkg/script -run "Page|Param"
+marginalia help javascript      # "Pages of your own", "What a reader can set"
+```
+
+Then write example 8 of the guide into `.marginalia.js` of a copy of a repository, move the slider, and copy the address into another window.

@@ -16,11 +16,12 @@ The steps of the guide. Steps 1 to 4 were built first. The others follow in the 
 - [x] Step 3: Folders in the data and in `marginalia config`
 - [x] Step 4: Folders on the page, with addresses
 - [ ] Step 5: Own links, also in `marginalia check`
-- [ ] Step 6: Index pages: queries, blocks, `GET /api/page`
+- [x] Step 6: Index pages: queries, blocks, `GET /api/page`
 - [ ] Step 7: Cards: own contents for every kind of link, then `card`
 - [x] Step 8, second half: names in the list of files
 - [ ] Step 8, first half: views for kinds of documents
-- [ ] Step 9: Parameters, symbols, `choose`
+- [x] Step 9, first part: parameters
+- [ ] Step 9, the rest: symbols, `choose`
 - [ ] Step 10: `marginalia help javascript`, `marginalia types` (the help page exists for steps 1 to 4)
 - [x] Step 11: New rules without a restart
 - [ ] Step 12: The direct API: `marginalia run`
