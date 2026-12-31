@@ -1055,6 +1055,54 @@ mermaid-picture svg {
 .row:hover b {
   color: var(--link);
 }
+.folder {
+  border-top: 1px solid var(--line);
+}
+.folder > summary {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: baseline;
+  padding: 7px 0;
+}
+.folder > summary::before {
+  margin-bottom: 4px;
+}
+.folder > summary a {
+  justify-self: start;
+  font-weight: 500;
+}
+.folder > summary a:hover {
+  color: var(--link);
+}
+.folder > summary i {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--quiet);
+}
+.folder > summary span {
+  grid-column: 2 / -1;
+  font-size: 12.5px;
+  color: var(--quiet);
+}
+.folder > :not(summary) {
+  margin-left: 15px;
+}
+.page .eyebrow a:hover {
+  color: var(--link);
+}
+.mistake {
+  margin: 0 0 18px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+}
+.mistake p {
+  margin: 0 0 6px;
+}
+.mistake pre {
+  margin: 0;
+  font-size: 12.5px;
+  white-space: pre-wrap;
+}
 .todo,
 .touched {
   list-style: none;

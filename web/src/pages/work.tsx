@@ -1,47 +1,14 @@
 // The pages about the work: the first page, collections of texts, tickets, diaries
 // and commits.
-import type {
-  LogEntry,
-  Step,
-  Text,
-  TextList,
-  Ticket,
-  Work,
-} from '../api/types.ts';
+import type { LogEntry, Step, Ticket, Work } from '../api/types.ts';
 import { lastPart } from '../navigation/address.ts';
 import { Go } from '../shell/Html.tsx';
 import { useWorld } from '../state/selectors.ts';
 import { when } from '../text/dates.ts';
 import { listURL, rawURL, srcURL } from '../text/world.ts';
-import {
-  Line,
-  minutes,
-  Page,
-  plural,
-  Row,
-  Section,
-  shorten,
-} from './parts.tsx';
+import { List, ticketURL, undone } from './lists.tsx';
+import { Line, Page, plural, Row, Section, shorten } from './parts.tsx';
 
-const ticketURL = (t: Ticket) => '/ticket/' + encodeURIComponent(t.id);
-const undone = (t: Ticket) => t.tasks.filter(x => !x.done);
-
-// ---- rows
-const TextRow = ({ t }: { t: Text }) => (
-  <Row
-    to={srcURL(useWorld(), t.path)}
-    title={t.title}
-    about={t.about}
-    side={[t.date, minutes(t.words)].filter(Boolean).join(' · ')}
-  />
-);
-const TicketRow = ({ t }: { t: Ticket }) => (
-  <Row
-    to={ticketURL(t)}
-    title={t.title}
-    side={`${t.id} · ${t.status} · ${t.tasks.length - undone(t).length} of ${plural(t.tasks.length, 'task')} done`}
-  />
-);
 const StepRow = ({ s, ticket }: { s: Step; ticket?: Ticket }) => (
   <Row
     to={srcURL(useWorld(), s.path, s.line)}
@@ -59,24 +26,6 @@ const CommitRow = ({ c, ahead }: { c: LogEntry; ahead: string[] }) => (
 );
 const newestFirst = (t: Ticket) => [...t.steps].reverse();
 
-// ---- the first page
-const Card = ({ t, of }: { t: Text; of: TextList }) => (
-  <li>
-    <Go to={srcURL(useWorld(), t.path)}>
-      <b className="n">{t.n}</b>
-      <div>
-        <h3>{t.title}</h3>
-        <p>
-          <Line text={shorten(t.about, 230)} inLink />
-        </p>
-        <small>
-          {minutes(t.words)}
-          {of.milestone && !t.tag && ' · being written'}
-        </small>
-      </div>
-    </Go>
-  </li>
-);
 export function Home({ d }: { d: Work }) {
   const world = useWorld(),
     { title, lead, guide } = world.config,
@@ -94,13 +43,7 @@ export function Home({ d }: { d: Work }) {
           </p>
         )}
       </header>
-      {home && (
-        <ol className="labs">
-          {home.texts.map(t => (
-            <Card key={t.path} t={t} of={home} />
-          ))}
-        </ol>
-      )}
+      {home && <List d={d} at={home.address} />}
       <div className="two">
         {d.collections
           .filter(c => c.about && !c.home)
@@ -110,9 +53,7 @@ export function Home({ d }: { d: Work }) {
               title={c.name}
               more={<Go to={listURL(c)}>all</Go>}
             >
-              {c.texts.map(t => (
-                <TextRow key={t.path} t={t} />
-              ))}
+              {c.texts.length > 0 && <List d={d} at={c.address} />}
             </Section>
           ))}
         <Section title="Open tasks">
@@ -134,10 +75,8 @@ export function Home({ d }: { d: Work }) {
             <StepRow key={s.path + s.line} s={s} ticket={t} />
           ))}
         </Section>
-        <Section title="Tickets">
-          {d.tickets.map(t => (
-            <TicketRow key={t.id} t={t} />
-          ))}
+        <Section title="Tickets" more={<Go to="/tickets">all</Go>}>
+          {d.tickets.length > 0 && <List d={d} at="/tickets" />}
         </Section>
         <Section
           title="Commits"
@@ -163,9 +102,7 @@ export function Texts({ d, name }: { d: Work; name: string }) {
     <Page>
       <h1>{c.name}</h1>
       {c.about && <p className="lead">{c.about}</p>}
-      {c.texts.map(t => (
-        <TextRow key={t.path} t={t} />
-      ))}
+      <List d={d} at={c.address} />
     </Page>
   );
 }
@@ -173,9 +110,7 @@ export function Texts({ d, name }: { d: Work; name: string }) {
 export const Tickets = ({ d }: { d: Work }) => (
   <Page>
     <h1>Tickets</h1>
-    {d.tickets.map(t => (
-      <TicketRow key={t.id} t={t} />
-    ))}
+    <List d={d} at="/tickets" />
   </Page>
 );
 
@@ -258,7 +193,7 @@ export const Diary = ({ d }: { d: Work }) => (
     <p className="lead">What was tried, what failed and what was decided.</p>
     {d.tickets.map(t => (
       <Section
-        key={t.id}
+        key={t.index}
         title={<Go to={ticketURL(t)}>{t.id}</Go>}
         more={t.title}
       >

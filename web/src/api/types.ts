@@ -11,6 +11,7 @@ export interface Collection {
   milestone: string; // "lab-": its second text belongs to the tag lab-02
   home: boolean;
   address: string;
+  below: string; // the beginning of the addresses of its folders
 }
 export interface Entry {
   url: string;
@@ -91,7 +92,10 @@ export interface Ticket {
   id: string;
   title: string;
   status: string;
+  date: string;
+  topics: string[];
   about: string;
+  index: string; // the path of its index.md
   docs: Doc[];
   scripts: { path: string; about: string }[];
   sources: Doc[];
@@ -105,12 +109,25 @@ export interface LogEntry {
   ts: string;
 }
 export type TextList = Collection & { texts: Text[] };
+// Entries are paths: of a text, or of the index.md of a ticket.
+export interface Folders {
+  error?: string; // then the list has all of them
+  folders?: Folder[];
+  list?: string[];
+}
+export interface Folder extends Folders {
+  title: string;
+  about?: string;
+  to: string; // its address
+  n: number;
+}
 export interface Work {
   collections: TextList[];
   tickets: Ticket[];
   log: LogEntry[];
   ahead: string[];
   dirty: number;
+  folders: Record<string, Folders>; // by the address of the list
 }
 export type Count = number | string; // of lines, or "-" for a picture
 export interface Commit {

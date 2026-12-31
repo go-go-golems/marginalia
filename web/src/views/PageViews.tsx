@@ -5,6 +5,7 @@ import type { Address } from '../navigation/address.ts';
 import { CommitPage } from '../pages/CommitPage.tsx';
 import { NamePage } from '../pages/NamePage.tsx';
 import { ThreadsPage } from '../pages/ThreadsPage.tsx';
+import { FolderPage } from '../pages/lists.tsx';
 import {
   Commits,
   Diary,
@@ -45,6 +46,8 @@ export function WorkView(props: ViewProps<Address>) {
         switch (a.kind) {
           case 'list':
             return <Texts d={d} name={a.name} />;
+          case 'folder':
+            return <FolderPage d={d} to={a.to} />;
           case 'ticket':
             return <TicketPage d={d} id={a.id} />;
           case 'plain':

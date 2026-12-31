@@ -192,6 +192,19 @@ names:                     # who tells what a name means
     command: [tools/python-names]
 ```
 
+A long list of tickets or texts can be divided into folders. Which one an entry belongs to is a rule, so it needs a script,
+`.marginalia.js`, in place of the YAML file:
+
+```js
+const { site, by } = require("marginalia");
+
+module.exports = site("go-go-goja").tickets(t => t
+  .folders(by.year)
+  .folders(by.month, f => f.order("newest")));
+```
+
+- The script can say all that YAML can: `marginalia help javascript` ([as a file](pkg/doc/javascript.md)). It cannot read files outside of the
+  repository, start programs or use the network.
 - `studio: .studio` names the folder of an art direction studio.
 - In a large repository, set `source.only` first. `marginalia config` shows the number of files as `indexed code`.
 - All keys: `marginalia help configuration` ([as a file](pkg/doc/configuration.md))
@@ -217,6 +230,7 @@ The server is Go with the standard library's HTTP. The page is TypeScript with R
 ```
 cmd/marginalia/cmds   the commands
 pkg/config            .marginalia.yaml, and what the user has allowed
+pkg/script            .marginalia.js: runs it, and divides lists into folders
 pkg/repo              files, tags, changes: everything from git
 pkg/names             what the names in the source mean: the index, and when sources run
 pkg/names/source      what a source has to give; clang, golang, scip and lines are four

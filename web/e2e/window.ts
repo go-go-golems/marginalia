@@ -11,7 +11,7 @@ import {
   type Page,
 } from 'playwright';
 import { afterAll, afterEach, beforeAll, expect } from 'vitest';
-import { makeRepository } from './repository.ts';
+import { makeRepository, type Own } from './repository.ts';
 import { makeStudio } from './studio.ts';
 
 const BIN =
@@ -27,8 +27,8 @@ const freePort = () =>
 
 // REPO names another repository to look at. Its database is used then, so give
 // a copy. studio: an art direction studio beside it.
-export function useWindow(with_: { studio?: boolean } = {}) {
-  const own = process.env.REPO ? null : makeRepository(),
+export function useWindow(with_: { studio?: boolean } & Own = {}) {
+  const own = process.env.REPO ? null : makeRepository(with_),
     desk = own && with_.studio ? makeStudio(own.top) : null,
     repo = process.env.REPO ?? own!.repo,
     env = own

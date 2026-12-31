@@ -1,0 +1,231 @@
+---
+Title: Settings in JavaScript
+Slug: javascript
+Short: A script in place of .marginalia.yaml, which can divide lists into folders
+Topics:
+- marginalia
+- configuration
+- javascript
+Commands:
+- config
+- serve
+IsTopLevel: true
+IsTemplate: false
+ShowPerDefault: true
+SectionType: GeneralTopic
+---
+
+A repository can have 149 tickets, and `/tickets` shows them as one long list. Whether they belong into folders by month, by topic or
+by the beginning of their name is different in each repository. A file in YAML has values, but such a rule is a function. So a script
+`.marginalia.js` can take the place of `.marginalia.yaml`:
+
+```js
+const { site, by } = require("marginalia");
+
+module.exports = site("go-go-goja").tickets(t => t
+  .folders(by.year)
+  .folders(by.month, f => f.order("newest"))
+  .folders(by.prefix, f => f.order("size")));
+```
+
+`/tickets` now has a folder for each year. In it are the months, and in a month there is one folder for all tickets that begin with `GOJA-`, one
+for `XGOJA-` and so on. Each folder has a page of its own, such as `/tickets/2026/06/XGOJA`. `marginalia config` shows what the rules find:
+
+```text
+folders /tickets   2026 (149)   149 files   27 folders on all levels
+```
+
+`site(…)` begins a description, and each word adds something to it and gives it back. The script only describes. It runs once, when the
+server or another command starts. The functions in it, such as `by.month`, are kept, and run again when files have changed.
+
+## The words
+
+Everything that `.marginalia.yaml` can say has a word here, with the same meaning. See `marginalia help configuration` for what each one does.
+
+```js
+const { site } = require("marginalia");
+
+module.exports = site("Glimmung OS")
+  .lead("Each lab adds one ability to an operating system.")
+  .guide("handbook/README.md")
+  .data(".marginalia")
+  .collection("Labs", c => c
+    .one("Lab")
+    .files("handbook/[0-9][0-9]-*.md")
+    .milestone("lab-")
+    .home())
+  .collection("Reports", c => c
+    .files("reports/overview.md", "reports/*.md")
+    .about("What was measured."))
+  .collection("Labs on Arm", c => c
+    .files("handbook/aarch64/**/*.md")
+    .facet("arm"))
+  .collection("Book", c => c
+    .files("book/ch*.html")
+    .style("book/book.css"))
+  .source(s => s
+    .first("boot", "nucleus")
+    .apart("reader")
+    .only("boot", "nucleus")
+    .without("**/vendor"))
+  .facet("x86")
+  .facet("arm", "Arm")
+  .earlier("devloop", "~/code/devloop")
+  .glossary("docs/glossary.yaml")
+  .compileCommands("out/compile_commands.json")
+  .studio(".studio")
+  .check(c => c.without("reports/**"))
+  .names("**/*.go", n => n.use("go"))
+  .names("**/*.lua", n => n.command("tools/lua-names", "{files}"));
+```
+
+- An object can stand in place of a function: `.collection("Reports", { files: "reports/*.md", about: "…" })`.
+- `.names()` without a file turns the names off, and `.source(s => s.without())` turns off the usual list of other people's code.
+- Programs for names need the same permission as with YAML: `marginalia names allow`.
+
+## Folders
+
+`.folders(rule)` stands in `.tickets(…)` or in a `.collection(…)`. The rule gets an entry, and gives the key of its folder:
+
+| The rule gives | The entry is |
+|---|---|
+| a text or a number | in this folder |
+| a list | in each of these folders |
+| nothing, `""` or an empty list | in the last folder, "Other" |
+
+A second `.folders(…)` divides each folder of the first. Written inside another one, it is the next level, too.
+
+`by` has the usual rules: `by.year`, `by.month`, `by.day`, `by.topic`, `by.status` and `by.prefix`, the letters at the beginning of a ticket's
+name. The last three need a ticket. A rule of your own is a function:
+
+```js
+const { site, by } = require("marginalia");
+
+const MONTHS = ["January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December"];
+
+module.exports = site("go-go-goja")
+  .tickets(t => t
+    .where(x => x.status !== "draft")
+    .order("newest")
+    .folders(x => (x.open > 0 ? "With open tasks" : "Done"), f => f
+      .about((key, some) => `${some.length} tickets`)
+      .order((a, b) => (a < b ? 1 : -1)))
+    .folders(by.month, f => f.title(m => MONTHS[m - 1]))
+    .folders(by.topic, f => f.above(20).rest("Without a topic")))
+  .collection("Notes", c => c
+    .files("notes/**/*.md")
+    .about("What was read.")
+    .folders(x => x.ticket?.id ?? x.path.split("/")[1]));
+```
+
+| In a folder | What it does |
+|---|---|
+| `title(key => …)` | what the page calls it; without it, the key |
+| `about((key, some) => …)` | a sentence below its title, in Markdown; `some` are its entries |
+| `order(…)` | the order of the folders: `"name"` (usual), `"newest"`, `"size"`, or a function that compares two keys |
+| `above(20)` | this level is made only where there are more than 20 entries |
+| `rest("…")` | the name of the last folder, for entries without a key |
+
+| In the tickets, or in a collection | What it does |
+|---|---|
+| `where(x => …)` | only these entries are in the list |
+| `order(…)` | the order of the entries: `"newest"`, `"oldest"`, `"name"`, or a function that compares two entries |
+
+The address of a folder is made from the keys, not from the titles: `/tickets/2026/06`. So a link to it stays right when its title changes.
+
+An entry is only for reading. A field that it does not have is a mistake, not `undefined`.
+
+| Of a ticket | |
+|---|---|
+| `id`, `title`, `status`, `about` | from its `index.md` |
+| `date` | from its folder: `"2026-06-30"` |
+| `topics` | a list |
+| `open`, `done` | how many tasks |
+| `path` | of its `index.md` |
+
+| Of a text | |
+|---|---|
+| `path`, `title`, `about`, `words` | `words` is how many it has |
+| `date` | from its front matter or its name, or `""` |
+| `tag` | of its milestone, or `""` |
+| `ticket` | the one in whose folder it is, or `null` |
+
+## Several files
+
+A folder `.marginalia.d` can take the place of the one file. All `.js` files directly in it describe the repository, in the order of
+their names. Each exports a function that gets the site. Files in a folder below it are only for `import`:
+
+```js
+// .marginalia.d/10-texts.js
+export default s => s
+  .collection("Reports", { files: "reports/*.md", about: "Results." });
+```
+
+```js
+// .marginalia.d/20-tickets.js
+import { by } from "marginalia";
+import { monthName } from "./lib/months.js";
+
+export default s => s.tickets(t => t
+  .folders(by.month, f => f.title(monthName)));
+```
+
+```js
+// .marginalia.d/lib/months.js
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
+  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+export const monthName = m => MONTHS[m - 1];
+```
+
+- One of the files may export a site instead: `export default site("Its name")`. Without that, the title is the name of the folder.
+- Words that can be said once, such as `lead` and `tickets`, may stand in one file only. Otherwise the order of the files would decide.
+- `import` and `require` both work. They load `marginalia` and files of this repository, and nothing else.
+- Only one of `.marginalia.yaml`, `.marginalia.js` and `.marginalia.d` can be there.
+
+## Own words
+
+`.use(f)` calls `f` with the place where it stands, so a function can hold what several places need. A **fragment** adds new words:
+
+```js
+const { site, by, fragment } = require("marginalia");
+
+const dated = fragment("dated", {
+  tickets: {
+    byDate(t) {
+      t.folders(by.year, f => f.order("newest")).folders(by.month);
+    },
+  },
+});
+const usual = s => s.lead("Questions in the margin.").guide("README.md");
+
+module.exports = site("Sample")
+  .use(dated, usual)
+  .tickets(t => t.byDate());
+```
+
+`words()` gives all words of the grammar with a sentence about each, for a tool that wants to show them.
+
+## Mistakes
+
+A mistake in the description stops the command, and its message names the line:
+
+```text
+.marginalia.d: .source() has no "frist". Did you mean "first"?
+  It has: first, apart, only, without, use
+  at .marginalia.d/20-code.js:2
+```
+
+A mistake in a rule shows only when it runs. Then the list is there without folders, the page shows the message above it, and
+`marginalia config` has it, too. The other lists keep their folders.
+
+## Limits
+
+A script runs whenever you start Marginalia in its repository, and nobody asks you before. So it can do very little:
+
+- It has no files, network, programs, timers or environment. `require` reads files of the repository, also through a link only if that stays
+  inside.
+- Loading it may take 2 seconds, and so may each list. A search with a regular expression may take 0.2 seconds.
+- Memory has no limit of its own. A script that fills it can stop Marginalia.
+
+The server reads the script once, at its start: start it again after a change.

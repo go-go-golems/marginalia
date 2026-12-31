@@ -83,7 +83,8 @@ source:
 ```
 
 Within a pattern the texts are ordered by path, and 2 comes before 10, so names like `01-start.md` or `2026-12-30-start.md` give the order. All keys are in
-`marginalia help configuration`. Do not rewrite or convert the texts of the repository for the page, unless the person wants that.
+`marginalia help configuration`. If `/tickets` or a collection is too long to find something in it, a script can divide it into folders:
+`marginalia help javascript`. Do not rewrite or convert the texts of the repository for the page, unless the person wants that.
 
 ### 3. Check it
 
@@ -128,7 +129,7 @@ sleep 2; tmux capture-pane -p -t sample-page
 ```
 
 - If the port is in use, it says so and ends. It is probably the page of another repository: leave that one alone and take another port.
-- After a change in `.marginalia.yaml`, start it again. Changed texts and source appear by themselves.
+- After a change in `.marginalia.yaml` or in a script, start it again. Changed texts and source appear by themselves.
 - After a restart of the computer it has to be started again.
 - Do not add `--network` on your own. It has no password, and everybody in that network can then read the repository and write
   comments. The person decides that.
@@ -367,5 +368,6 @@ is no other copy.
 ## See Also
 
 - `marginalia help configuration`: all settings
+- `marginalia help javascript`: the same in a script, with folders
 - `marginalia help comments`: the commands for comments
 - `marginalia help serve`: the server and its options

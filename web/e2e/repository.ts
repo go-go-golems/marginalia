@@ -1,7 +1,13 @@
 // Makes a small repository that has one of everything: texts with a milestone, two
 // facets, C that clang can read, a ticket with a diary, and an earlier project.
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { png } from './png.ts';
@@ -195,7 +201,12 @@ const git = (dir: string, ...words: string[]) =>
     ],
     { env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null' } },
   );
-export function makeRepository() {
+// own: more files, and a script in place of the settings in YAML
+export interface Own {
+  script?: string;
+  files?: Record<string, string>;
+}
+export function makeRepository({ script, files: more = {} }: Own = {}) {
   const top = mkdtempSync(join(tmpdir(), 'marginalia-')),
     repo = join(top, 'repo'),
     write = (some: Record<string, string | Buffer>) => {
@@ -209,6 +220,10 @@ export function makeRepository() {
       git(dir, 'commit', '-qm', say);
     };
   write(files);
+  if (script) {
+    rmSync(join(repo, '.marginalia.yaml'));
+    write({ 'repo/.marginalia.js': script });
+  }
   chmodSync(join(repo, 'tools/moo-names'), 0o755);
   for (const d of ['before', 'repo']) {
     git(join(top, d), 'init', '-q', '-b', 'main');
@@ -216,6 +231,7 @@ export function makeRepository() {
   }
   git(repo, 'tag', 'lab-01');
   write(later);
+  write(more);
   write({
     'repo/compile_commands.json': JSON.stringify(
       ['boot/image.c', 'nucleus/main.c'].map(file => ({

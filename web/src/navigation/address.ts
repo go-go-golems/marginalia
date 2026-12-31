@@ -1,5 +1,6 @@
 // The page's addresses: what each one shows, and what its tab says.
 import {
+  folderAt,
   isOld,
   listURL,
   milestoneName,
@@ -26,6 +27,7 @@ export type Address = Common &
     | { kind: 'home' }
     | { kind: 'plain'; page: PlainURL }
     | { kind: 'list'; name: string } // a collection
+    | { kind: 'folder'; to: string } // of the tickets, or of a collection
     | { kind: 'ticket' | 'commit'; id: string }
     | { kind: 'doc'; path: string }
     | { kind: 'file'; path: string; at: string }
@@ -88,6 +90,12 @@ export function parse(url: string, w: World): Address | null {
   if (list) return { ...here, kind: 'list', name: list.name };
   const text = w.paths.get(u.pathname);
   if (text) return { ...here, kind: 'doc', path: text };
+  // however its letters are written, a folder has one address
+  const to = u.pathname
+    .split('/')
+    .map(s => encodeURIComponent(decode(s)))
+    .join('/');
+  if (folderAt(w, to)) return { key: to, hash: u.hash, kind: 'folder', to };
   const [, first, rest = ''] = /^\/(\w+)\/(.+)$/.exec(p) ?? [];
   switch (first) {
     case 'ticket':
@@ -132,6 +140,13 @@ export function labelOf(a: Address, w: World, others: string[] = []): Label {
     case 'ticket':
     case 'commit':
       return named(a.kind === 'list' ? a.name : a.id);
+    case 'folder': {
+      const { list, way } = folderAt(w, a.to)!,
+        here = way.at(-1);
+      return here?.to === a.to
+        ? named(here.title, way.at(-2)?.title ?? list.name, decode(a.to))
+        : named(decode(lastPart(a.to)), list.name, decode(a.to));
+    }
     case 'name':
       return named(
         lastPart(a.id).split(':')[0]!,
