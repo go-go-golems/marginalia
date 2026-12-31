@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"os"
 	"slices"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"github.com/go-go-golems/marginalia/pkg/picture"
 	"github.com/go-go-golems/marginalia/pkg/project"
 	"github.com/go-go-golems/marginalia/pkg/repo"
+	"github.com/go-go-golems/marginalia/pkg/script"
 	"github.com/pkg/errors"
 	"gopkg.in/yaml.v3"
 )
@@ -53,17 +55,26 @@ func readGlossary(c *config.Config) (Glossary, error) {
 	return g, nil
 }
 
-func (s *Server) getConfig(_ *http.Request, who asker) (any, error) {
+func (s *Server) getConfig(r *http.Request, who asker) (any, error) {
 	c := *s.config
 	if !who.local {
 		c.Earlier = nil
 	}
+	pages, cards, docs, problems := []script.PageHead{}, []string{}, []string{}, []script.Problem{}
+	if s.script != nil {
+		cards, docs = s.script.Cards(r.Context()), s.script.Docs(r.Context())
+		pages, problems = s.script.Pages(r.Context()), s.script.Problems()
+	}
 	return struct {
 		config.Config
-		Milestone string   `json:"milestone"`
-		Glossary  Glossary `json:"glossary"`
-		Studio    bool     `json:"studio"`
-	}{c, c.Milestone(), s.glossary, s.studio != nil}, nil
+		Milestone string            `json:"milestone"`
+		Glossary  Glossary          `json:"glossary"`
+		Studio    bool              `json:"studio"`
+		Pages     []script.PageHead `json:"pages"`    // that a script describes
+		Cards     []string          `json:"cards"`    // what it has cards for
+		Docs      []string          `json:"docs"`     // what it explains: "page Security"
+		Problems  []script.Problem  `json:"problems"` // why changes of the script do not count
+	}{c, c.Milestone(), s.glossary, s.studio != nil, pages, cards, docs, problems}, nil
 }
 
 // ---- comments, as somebody may see them
@@ -77,6 +88,7 @@ type thread struct {
 	comments.Thread
 	Messages []message              `json:"messages"`
 	Meaning  map[string]names.Brief `json:"meaning"`
+	Own      map[string]script.Link `json:"own"`    // where words lead, as the script says
 	Cutout   bool                   `json:"cutout"` // one can see what the area was like
 }
 
@@ -117,12 +129,41 @@ func (s *Server) visible(ctx context.Context, who asker) ([]thread, error) {
 	return out, err
 }
 
-func meant(t *thread, x *names.Index) {
+// own says where the words of a text lead for which the script has a rule.
+func (s *Server) own(ctx context.Context, file, text string) script.Links {
+	if s.script == nil {
+		return script.Links{To: map[string]script.Link{}, Problems: []string{}}
+	}
+	return s.script.Links(ctx, file, text)
+}
+
+// meaning says what the words of a text mean. A rule of the script can choose among
+// several symbols with one name; its mistake is the second answer.
+func (s *Server) meaning(ctx context.Context, x *names.Index, text string) (map[string]names.Brief, []string) {
+	if s.script == nil {
+		return x.Meaning(text, nil), []string{}
+	}
+	wrong := []string{}
+	return x.Meaning(text, func(words map[string][]names.Brief) map[string]names.Brief {
+		out, err := s.script.Choose(ctx, text, words)
+		if err != nil {
+			wrong = append(wrong, "choose: "+err.Error())
+		}
+		return out
+	}), wrong
+}
+
+func (s *Server) meant(ctx context.Context, t *thread, x *names.Index) {
 	text := []string{}
 	for _, m := range t.Messages {
 		text = append(text, m.Text)
 	}
-	t.Meaning = x.Meaning(strings.Join(text, "\n"))
+	all, file := strings.Join(text, "\n"), ""
+	if t.Path != nil {
+		file = *t.Path
+	}
+	t.Meaning, _ = s.meaning(ctx, x, all)
+	t.Own = s.own(ctx, file, all).To
 }
 
 func (s *Server) getThreads(r *http.Request, who asker) (any, error) {
@@ -132,7 +173,7 @@ func (s *Server) getThreads(r *http.Request, who asker) (any, error) {
 	}
 	x := s.names.Of("")
 	for i := range ts {
-		meant(&ts[i], x)
+		s.meant(r.Context(), &ts[i], x)
 	}
 	slices.Reverse(ts)
 	return ts, nil
@@ -142,6 +183,7 @@ func (s *Server) getThreads(r *http.Request, who asker) (any, error) {
 
 type fileAnswer struct {
 	Path     string            `json:"path"`
+	Full     string            `json:"full,omitempty"` // where it lies, only for who is at this computer
 	At       string            `json:"at"`
 	Stamp    string            `json:"stamp"`
 	Text     string            `json:"text"`
@@ -155,9 +197,13 @@ type documentAnswer struct {
 	Tag     string                 `json:"tag"`
 	Blocks  []htmltext.Block       `json:"blocks,omitempty"` // of an HTML text
 	Meaning map[string]names.Brief `json:"meaning"`
-	Old     map[string]names.Brief `json:"old"`
-	Files   *[]project.Change      `json:"files,omitempty"` // of a text that can have a milestone
-	Beside  *[]project.Change      `json:"beside,omitempty"`
+	// where words lead, as the script says, and what is wrong with its rules
+	Own      map[string]script.Link `json:"own"`
+	Mistakes []string               `json:"mistakes"`
+	View     *script.View           `json:"view,omitempty"` // how it is shown
+	Old      map[string]names.Brief `json:"old"`
+	Files    *[]project.Change      `json:"files,omitempty"` // of a text that can have a milestone
+	Beside   *[]project.Change      `json:"beside,omitempty"`
 }
 
 type sourceAnswer struct {
@@ -191,6 +237,9 @@ func (s *Server) getFile(r *http.Request, who asker) (any, error) {
 	}
 	a := fileAnswer{Path: p, At: at, Stamp: s.repo.Stamp(p, at), Text: strings.Join(lines, "\n"),
 		Threads: []located{}, Hunks: s.repo.Hunks(p, base, at), Mentions: []project.Mention{}}
+	if who.local && at == "" {
+		a.Full = s.repo.Full(p, "")
+	}
 	ts, err := s.visible(ctx, who)
 	if err != nil {
 		return nil, err
@@ -205,7 +254,7 @@ func (s *Server) getFile(r *http.Request, who asker) (any, error) {
 		if t.Path == nil || *t.Path != p {
 			continue
 		}
-		meant(&t, now)
+		s.meant(ctx, &t, now)
 		a.Threads = append(a.Threads, locate(t, lines, hash))
 	}
 	if !s.old(p) {
@@ -217,7 +266,19 @@ func (s *Server) getFile(r *http.Request, who asker) (any, error) {
 		if config.IsHTML(p) {
 			d.Blocks = s.project.Blocks(p, a.Text)
 		}
-		d.Meaning = s.names.Of(d.Tag).Meaning(a.Text)
+		words := a.Text
+		if s.script != nil && at == "" {
+			d.View = s.script.View(ctx, p, lines)
+		}
+		if d.View != nil {
+			words += "\n" + d.View.Words()
+		}
+		d.Meaning, d.Mistakes = s.meaning(ctx, s.names.Of(d.Tag), words)
+		own := s.own(ctx, p, words)
+		d.Own, d.Mistakes = own.To, append(d.Mistakes, own.Problems...)
+		if d.View != nil {
+			d.Mistakes = append(d.Mistakes, d.View.Problems...)
+		}
 		d.Old = map[string]names.Brief{}
 		if who.local {
 			d.Old = s.names.OldMeaning(a.Text, d.Meaning)
@@ -234,14 +295,16 @@ func (s *Server) getFile(r *http.Request, who asker) (any, error) {
 	return sourceAnswer{a, s.names.Of(at).File(p)}, nil
 }
 
+func (s *Server) detail(id, at string) *names.Detail {
+	if s.old(id) {
+		return s.names.OldDetail(id)
+	}
+	return s.names.Of(at).Detail(id)
+}
+
 func (s *Server) getName(r *http.Request, _ asker) (any, error) {
 	id, at := r.URL.Query().Get("id"), r.URL.Query().Get("at")
-	var d *names.Detail
-	if s.old(id) {
-		d = s.names.OldDetail(id)
-	} else {
-		d = s.names.Of(at).Detail(id)
-	}
+	d := s.detail(id, at)
 	if d == nil {
 		return nil, Wrong{http.StatusNotFound, "There is no such name."}
 	}
@@ -278,15 +341,48 @@ func (s *Server) getCommit(r *http.Request, _ asker) (any, error) {
 	return nil, Wrong{http.StatusNotFound, "There is no such commit."}
 }
 
-func (s *Server) getWork(_ *http.Request, _ asker) (any, error) {
+func (s *Server) getWork(r *http.Request, _ asker) (any, error) {
+	folders, labels := map[string]script.Folders{}, script.Labels{Names: map[string]script.Label{}, Problems: []string{}}
+	if s.script != nil {
+		folders, labels = s.script.Folders(r.Context()), s.script.Labels(r.Context())
+	}
 	dirty := strings.Count(s.repo.Git("status", "--porcelain"), "\n")
 	return struct {
 		project.Work
 		Log   []repo.LogEntry `json:"log"`
 		Ahead []string        `json:"ahead"`
 		Dirty int             `json:"dirty"`
+		// of the lists that a script divides, by the address of their page
+		Folders map[string]script.Folders `json:"folders"`
+		Labels  script.Labels             `json:"labels"`
 	}{s.project.Work(), s.repo.Log(40),
-		append([]string{}, strings.Fields(s.repo.Git("log", "--format=%h", "@{u}.."))...), dirty}, nil
+		append([]string{}, strings.Fields(s.repo.Git("log", "--format=%h", "@{u}.."))...), dirty, folders, labels}, nil
+}
+
+// getPage computes a page of the script. What the reader has set on it comes as it stands in
+// the address of the page, behind its "?".
+func (s *Server) getPage(r *http.Request, _ asker) (any, error) {
+	q := r.URL.Query()
+	set, err := url.ParseQuery(q.Get("set"))
+	if err != nil {
+		return nil, Wrong{http.StatusBadRequest, "This is no address."}
+	}
+	var p *script.Page
+	if s.script != nil {
+		if p, err = s.script.Page(r.Context(), q.Get("address"), set); err != nil {
+			return nil, Wrong{http.StatusInternalServerError, "There is a mistake in the script.\n" + err.Error()}
+		}
+	}
+	if p == nil {
+		return nil, Wrong{http.StatusNotFound, "There is no such page."}
+	}
+	words := p.Words()
+	meaning, _ := s.meaning(r.Context(), s.names.Of(""), words)
+	return struct {
+		*script.Page
+		Meaning map[string]names.Brief `json:"meaning"`
+		Own     map[string]script.Link `json:"own"`
+	}{p, meaning, s.own(r.Context(), "", words).To}, nil
 }
 
 // ---- the state of everything

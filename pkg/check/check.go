@@ -22,7 +22,7 @@ import (
 )
 
 type Finding struct {
-	Kind    string // file, line, heading or name
+	Kind    string // file, line, heading, name or link
 	Path    string
 	Line    int
 	Written string
@@ -33,12 +33,16 @@ type Finding struct {
 type Options struct {
 	Paths   []string // files, folders or patterns; none for all collections
 	Tickets bool
+	// Own gives the words of a text that should lead somewhere by a rule of the script, and
+	// do not, each with the problem. It can be nil.
+	Own func(file, text string) map[string]string
 }
 
 type checker struct {
 	config  *config.Config
 	repo    *repo.Repo
 	project *project.Project
+	own     func(file, text string) map[string]string
 	old     *links.Files
 	worlds  map[string]links.World     // for each tag
 	places  map[string]map[string]bool // of each text
@@ -53,7 +57,7 @@ func Run(c *config.Config, r *repo.Repo, p *project.Project, o Options) ([]Findi
 	if err != nil {
 		return nil, 0, err
 	}
-	k := &checker{c, r, p, links.NewFiles(r.OldFiles()), map[string]links.World{}, map[string]map[string]bool{},
+	k := &checker{c, r, p, o.Own, links.NewFiles(r.OldFiles()), map[string]links.World{}, map[string]map[string]bool{},
 		map[string][]Finding{}, links.NewFiles(r.Deleted()), nil}
 	for _, f := range texts {
 		k.text(f)
@@ -107,12 +111,12 @@ func (k *checker) world(at string) links.World {
 }
 
 var (
-	// as in web/src/text/links.ts
-	file = regexp.MustCompile(`((?:[\w.-]+/)*[\w.-]*[\w-]\.(?:c|h|S|ld|py|sh|md|mjs|js|jsx|ts|tsx|css|html|txt|cfg|go|mod|yaml|yml|json|toml|sql)\b)(?::(\d+)(?:[-–](\d+))?((?:,\d+(?:[-–]\d+)?)*))?`)
-	more = regexp.MustCompile(`\d+`)
-	call = regexp.MustCompile(`\b([A-Za-z_]\w{2,})\(\)`)
-	kind = regexp.MustCompile(`^(?:struct|union|enum) (\w+)$`)
-	word = regexp.MustCompile(`[A-Za-z_]\w+`)
+	// A file that is not there is a mistake only if the word is surely a file. "e.g" is not.
+	endings = regexp.MustCompile(`\.(?:c|cc|cpp|cxx|h|hh|hpp|hxx|S|ld|py|sh|md|mjs|js|jsx|ts|tsx|css|html|txt|cfg|go|mod|rs|yaml|yml|json|toml|sql)$`)
+	more    = regexp.MustCompile(`\d+`)
+	call    = regexp.MustCompile(`\b([A-Za-z_]\w{2,})\(\)`)
+	kind    = regexp.MustCompile(`^(?:struct|union|enum) (\w+)$`)
+	word    = regexp.MustCompile(`[A-Za-z_]\w+`)
 )
 
 func (k *checker) text(f string) {
@@ -128,14 +132,24 @@ func (k *checker) text(f string) {
 	if at != "" {
 		when = " at " + at
 	}
-	all, _ := read(f, k.repo.Read(f, ""))
+	source := k.repo.Read(f, "")
+	all, _ := read(f, source)
+	nowhere := map[string]string{}
+	if k.own != nil {
+		nowhere = k.own(f, source)
+	}
 	for _, s := range all {
+		if !s.url {
+			for _, w := range links.Spelled(s.text, slices.Collect(maps.Keys(nowhere))) {
+				add(s, "link", w, "%s", nowhere[w])
+			}
+		}
 		if s.url {
 			k.address(f, at, when, s, add)
 			continue
 		}
 		old := earlier != "" && strings.Contains(strings.ToLower(s.near), earlier)
-		for _, m := range file.FindAllStringSubmatchIndex(s.text, -1) {
+		for _, m := range links.Written.FindAllStringSubmatchIndex(s.text, -1) {
 			p, written := s.text[m[2]:m[3]], s.text[m[0]:m[1]]
 			if m[0] > 0 && strings.ContainsRune("/~$*{}<>@", rune(s.text[m[0]-1])) {
 				continue // the end of a longer path that is not ours
@@ -143,7 +157,7 @@ func (k *checker) text(f string) {
 			to, several := w.Pick(p, f, old)
 			if to == "" {
 				// what came after the tag, or a file that is not in git, is no mistake
-				if now, _ := k.world("").Pick(p, f, old); now == "" && !several && !old && !k.there(p, f) {
+				if now, _ := k.world("").Pick(p, f, old); now == "" && !several && !old && endings.MatchString(p) && !k.there(p, f) {
 					if problem := k.dead(p, f); problem != "" {
 						add(s, "file", written, "%s", problem)
 						k.out[len(k.out)-1].missing = path.Clean(p)

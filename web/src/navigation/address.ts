@@ -1,5 +1,6 @@
 // The page's addresses: what each one shows, and what its tab says.
 import {
+  folderAt,
   isOld,
   listURL,
   milestoneName,
@@ -26,6 +27,8 @@ export type Address = Common &
     | { kind: 'home' }
     | { kind: 'plain'; page: PlainURL }
     | { kind: 'list'; name: string } // a collection
+    | { kind: 'folder'; to: string } // of the tickets, or of a collection
+    | { kind: 'own'; set: string } // of a script, and what is set on it
     | { kind: 'ticket' | 'commit'; id: string }
     | { kind: 'doc'; path: string }
     | { kind: 'file'; path: string; at: string }
@@ -34,6 +37,10 @@ export type Address = Common &
     | { kind: 'work'; id: string }
     | { kind: 'paper'; id: string; paper: string }
   );
+
+// the whole address, as the browser shows it
+export const urlOf = (a: Address) =>
+  a.key + (a.kind === 'own' && a.set ? '?' + a.set : '') + a.hash;
 
 const decode = (s: string) => {
   try {
@@ -86,8 +93,16 @@ export function parse(url: string, w: World): Address | null {
   if (w.config.studio && /^\/studio(\/|$)/.test(p)) return inStudio(u);
   const list = w.config.collections.find(c => listURL(c) === u.pathname);
   if (list) return { ...here, kind: 'list', name: list.name };
+  if (w.config.pages.some(x => x.address === u.pathname))
+    return { ...here, kind: 'own', set: u.search.slice(1) };
   const text = w.paths.get(u.pathname);
   if (text) return { ...here, kind: 'doc', path: text };
+  // however its letters are written, a folder has one address
+  const to = u.pathname
+    .split('/')
+    .map(s => encodeURIComponent(decode(s)))
+    .join('/');
+  if (folderAt(w, to)) return { key: to, hash: u.hash, kind: 'folder', to };
   const [, first, rest = ''] = /^\/(\w+)\/(.+)$/.exec(p) ?? [];
   switch (first) {
     case 'ticket':
@@ -128,10 +143,19 @@ export function labelOf(a: Address, w: World, others: string[] = []): Label {
       return named(w.config.collections.find(c => c.home)?.name ?? 'Start');
     case 'plain':
       return named(PLAIN[a.page]);
+    case 'own':
+      return named(w.config.pages.find(p => p.address === a.key)!.title);
     case 'list':
     case 'ticket':
     case 'commit':
       return named(a.kind === 'list' ? a.name : a.id);
+    case 'folder': {
+      const { list, way } = folderAt(w, a.to)!,
+        here = way.at(-1);
+      return here?.to === a.to
+        ? named(here.title, way.at(-2)?.title ?? list.name, decode(a.to))
+        : named(decode(lastPart(a.to)), list.name, decode(a.to));
+    }
     case 'name':
       return named(
         lastPart(a.id).split(':')[0]!,

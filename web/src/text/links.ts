@@ -1,5 +1,5 @@
 // Which files, lines and names a text mentions, and links to them.
-import type { Brief, Meaning } from '../api/types.ts';
+import type { Brief, Meaning, OwnLinks } from '../api/types.ts';
 import { esc } from './html.ts';
 import {
   type Context,
@@ -10,9 +10,10 @@ import {
   word,
 } from './world.ts';
 
-// boot/image.c, boot/image.c:90 and boot/image.c:90-94,120
-const FILE =
-  /((?:[\w.-]+\/)*[\w.-]*[\w-]\.(?:c|h|S|ld|py|sh|md|mjs|js|jsx|ts|tsx|css|html|txt|cfg|go|mod|yaml|yml|json|toml|sql)\b)(?::(\d+)(?:[-–](\d+))?((?:,\d+(?:[-–]\d+)?)*))?/g;
+// boot/image.c, boot/image.c:90 and boot/image.c:90-94,120. Any word with a dot can be
+// a file: whether there is one, pick() says. "written" in pkg/links is the same.
+export const FILE =
+  /((?:[\w.-]+\/)*[\w.-]*[\w-]\.[A-Za-z]\w*\b)(?::(\d+)(?:[-–](\d+))?((?:,\d+(?:[-–]\d+)?)*))?/g;
 
 // Which file a text means by p: ours, if there is one; the earlier project's, if
 // the text around it speaks of that, or if only that has it.
@@ -46,12 +47,34 @@ const has = (o: Meaning | undefined, w: string) =>
 export const meant = (w: string, ctx: Context, old = false) =>
   has(ctx.meaning, w) || (old && has(ctx.old, w)) || null;
 
+// The server has found these words in the text, with patterns that only it knows. The
+// longest one comes first, and GOJA-06 does not stand in GOJA-068. "Spelled" in
+// pkg/links is the same.
+const IN = '[\\p{L}\\p{Nd}_]',
+  inWord = new RegExp(IN, 'u'),
+  patterns = new WeakMap<OwnLinks, RegExp>();
+export function spelled(own: OwnLinks): RegExp {
+  let p = patterns.get(own);
+  if (!p) {
+    const one = (w: string) =>
+        (inWord.test([...w][0]!) ? `(?<!${IN})` : '') +
+        w.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&') +
+        (inWord.test([...w].at(-1)!) ? `(?!${IN})` : ''),
+      all = Object.keys(own).sort((a, b) => b.length - a.length);
+    p = new RegExp(all.length ? all.map(one).join('|') : '(?!)', 'gu');
+    patterns.set(own, p);
+  }
+  return p;
+}
+
 export interface Ref {
   from: number;
   to: number;
   url: string;
   name?: Brief;
   manual?: string; // an entry of the glossary instead
+  hint?: string;
+  rule?: string; // of the script, which has made this link
 }
 // The places in a text that can be links. "code" is for text between
 // `backquotes`, where a name needs no () behind it.
@@ -107,22 +130,36 @@ export function refs(
         if (instruction(w, m[0]))
           add(m.index, m.index + m[0].length, '', { manual: m[0] });
   }
+  // what the script says counts before what else begins there
+  const own = [...(ctx.own ? text.matchAll(spelled(ctx.own)) : [])].map(m => {
+    const { to: url, ...more } = ctx.own![m[0]]!;
+    return { from: m.index, to: m.index + m[0].length, url, ...more };
+  });
+  out.unshift(...own);
   out.sort((x, y) => x.from - y.from);
-  return out.filter((x, i) => !i || x.from >= out[i - 1]!.to);
+  // each begins behind the last one that stays: a long one can cover several
+  let end = 0;
+  return out.filter(x => x.from >= end && ((end = x.to), true));
 }
 
 // a register or an instruction: to the manual, in a window of its own
 export const toManual = (ctx: Context, k: string) =>
   `<a class="reg" data-reg="${esc(k)}" href="${esc(entry(ctx.world, k)!.url)}"` +
   ' target="_blank" rel="noopener noreferrer">';
+// of a rule in the script: the card asks for it, and begins with the hint
+const byRule = (r: Ref) =>
+  (r.rule ? ` data-rule="${esc(r.rule)}"` : '') +
+  (r.hint ? ` data-hint="${esc(r.hint)}"` : '');
 export const open = (r: Ref, ctx: Context, cls = '') =>
   r.manual
     ? toManual(ctx, r.manual)
-    : `<a data-in${cls} href="${esc(r.url)}"${
-        r.name
-          ? ` data-id="${esc(r.name.id)}" data-at="${esc(ctx.at || '')}"`
-          : ''
-      }>`;
+    : !r.url.startsWith('/')
+      ? `<a href="${esc(r.url)}"${byRule(r)} target="_blank" rel="noopener noreferrer">`
+      : `<a data-in${cls} href="${esc(r.url)}"${byRule(r)}${
+          r.name
+            ? ` data-id="${esc(r.name.id)}" data-at="${esc(ctx.at || '')}"`
+            : ''
+        }>`;
 export function linked(
   text: string,
   ctx: Context,

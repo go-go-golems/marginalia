@@ -23,8 +23,9 @@ func TestWhatAReaderFinds(t *testing.T) {
 		"AGENTS.md": "# For agents", "README.md": "# The start", "docs/2026-12-30-b.md": "# B", "docs/a.md": "# A",
 		"book/ch10.html": `<h1 id="ch10">Ten</h1><p>First <b>words</b>.</p>`, "book/ch2.html": two, "book/3.md": "# Three",
 		"book/notes.txt": "", "other.html": "<h1>Code</h1>",
-		ticket + "index.md":        "---\nTitle: First\nTicket: A-1\n---\n",
-		ticket + "design-doc/a.md": "# Design", ticket + ".docmgr-operations/close.json": "{}",
+		ticket + "index.md":                    "---\nTitle: First\nTicket: A-1\nTopics:\n    - boot\n    - 'page tables'\nOwners: []\n---\n",
+		"ttmp/2026-11-02/A-2--second/index.md": "---\nTicket: A-2\nTopics: [boot, \"net\"]\n---\n",
+		ticket + "design-doc/a.md":             "# Design", ticket + ".docmgr-operations/close.json": "{}",
 		"ttmp/2026/12/30/none/index.md": "# No ticket",
 	} {
 		full := filepath.Join(d, p)
@@ -52,6 +53,16 @@ func TestWhatAReaderFinds(t *testing.T) {
 	require.Contains(t, p.Blocks("book/ch2.html", two)[1].HTML, `<a href="ch10.html#ch10">x</a> <a href="#none">y</a>`)
 	require.Equal(t, []Mention{{"book/ch2.html", "Two", []int{2}}}, p.OfName("map"))
 	require.Nil(t, w.Collections[0].Texts[1].N, "a date is no number")
-	require.Len(t, w.Tickets, 1)
-	require.Equal(t, []Doc{{Path: ticket + "design-doc/a.md", Title: "Design", Words: 2}}, w.Tickets[0].Docs)
+	require.Len(t, w.Tickets, 2)
+	newer, older := w.Tickets[0], w.Tickets[1]
+	require.Equal(t, []Doc{{Path: ticket + "design-doc/a.md", Title: "Design", Words: 2}}, newer.Docs)
+	require.Equal(t, []string{"2026-12-30", "2026-11-02"}, []string{newer.Date, older.Date})
+	require.Equal(t, [][]string{{"boot", "page tables"}, {"boot", "net"}}, [][]string{newer.Topics, older.Topics})
+}
+
+func TestFront(t *testing.T) {
+	f := readFront("---\nTitle: Lab 1: Boot\nTopics:\n    - boot\n    - page tables\nRelatedFiles:\n    - Path: repo://a.c\n      Note: maps\nNone: []\n---\n")
+	require.Equal(t, map[string]string{"Title": "Lab 1: Boot"}, f.values)
+	require.Equal(t, map[string][]string{"Topics": {"boot", "page tables"}}, f.lists)
+	require.Equal(t, map[string][]map[string]string{"RelatedFiles": {{"Path": "repo://a.c", "Note": "maps"}}}, f.records)
 }

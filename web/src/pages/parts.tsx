@@ -32,6 +32,20 @@ export const Line = ({ text, inLink }: { text: string; inLink?: boolean }) => {
   return <Html html={inLink ? noLinks(html) : html} />;
 };
 
+// A sign that shows what the script says about a part of the page, if it does. Resting on
+// it is enough: shell/pointer.ts
+export const Why = ({ of }: { of: string }) =>
+  useWorld().config.docs.includes(of) && (
+    <button
+      type="button"
+      className="why"
+      data-doc={of}
+      aria-label="What is it?"
+    >
+      ?
+    </button>
+  );
+
 // a part of a page; without content nothing is shown, not even its title
 export function Section({
   title,
@@ -54,28 +68,42 @@ export function Section({
   );
 }
 
-// a line to press: a title, something at its right end, and a text below
+// a line, mostly to press: a title, something at its right end, and a text below
 export const Row = ({
   to,
   title,
   side,
   about,
 }: {
-  to: string;
+  to?: string; // here, or elsewhere
   title: ReactNode;
   side?: ReactNode;
   about?: string;
-}) => (
-  <Go to={to} className="row">
-    <b>{title}</b>
-    {side && <i>{side}</i>}
-    {about && (
-      <span>
-        <Line text={shorten(about, 230)} inLink />
-      </span>
-    )}
-  </Go>
-);
+}) => {
+  const all = (
+    <>
+      <b>{title}</b>
+      {side && <i>{side}</i>}
+      {about && (
+        <span>
+          <Line text={shorten(about, 230)} inLink />
+        </span>
+      )}
+    </>
+  );
+  if (!to) return <div className="row">{all}</div>;
+  if (to.startsWith('/'))
+    return (
+      <Go to={to} className="row">
+        {all}
+      </Go>
+    );
+  return (
+    <a href={to} className="row" target="_blank" rel="noopener noreferrer">
+      {all}
+    </a>
+  );
+};
 
 // files that a commit or a lab changed; without "to" one is gone
 export const Files = ({

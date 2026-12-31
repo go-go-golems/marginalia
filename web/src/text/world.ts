@@ -5,7 +5,10 @@ import type {
   Collection,
   Config,
   Entry,
+  Folder,
+  Folders,
   Meaning,
+  OwnLinks,
   Text,
   TextList,
 } from '../api/types.ts';
@@ -51,6 +54,13 @@ export interface World {
   paths: Map<string, string>; // and back
   texts: Map<string, { of: Collection; text: Text }>;
   words: Map<string, string>; // each spelling in the glossary -> its entry
+  lists: List[]; // those that can have folders
+}
+interface List {
+  name: string;
+  address: string;
+  below: string; // the beginning of the addresses of its folders
+  folders: Folder[];
 }
 
 export const listURL = (c: Collection) => c.address;
@@ -60,6 +70,7 @@ export function makeWorld(
   files: string[],
   old: string[],
   lists: TextList[],
+  folders: Record<string, Folders> = {},
 ): World {
   const w: World = {
     config,
@@ -70,6 +81,15 @@ export function makeWorld(
     paths: new Map(),
     texts: new Map(),
     words: new Map(),
+    lists: [
+      { name: 'Tickets', address: '/tickets', below: '/tickets' },
+      ...lists,
+    ].map(({ name, address, below }) => ({
+      name,
+      address,
+      below,
+      folders: folders[address]?.folders ?? [],
+    })),
   };
   for (const c of lists) {
     const first = milestoneWord(c.milestone);
@@ -102,6 +122,22 @@ export const isOld = (w: World, p: string) => p.startsWith(w.prefix);
 export const speaksOfOld = (w: World, text: string) =>
   !!w.config.earlier &&
   text.toLowerCase().includes(w.config.earlier.name.toLowerCase());
+
+// The list that the address of a folder belongs to, and the way down to it. If the
+// folder is gone, the way ends at the last one that is there.
+export function folderAt(w: World, to: string) {
+  const list = w.lists.find(l => to.startsWith(l.below + '/'));
+  if (!list) return null;
+  const way: Folder[] = [];
+  for (let some: Folder[] | undefined = list.folders; some;) {
+    const next: Folder | undefined = some.find(f =>
+      (to + '/').startsWith(f.to + '/'),
+    );
+    if (next) way.push(next);
+    some = next?.folders;
+  }
+  return { list, way };
+}
 
 // ---- addresses
 type Line = number | string | null | undefined;
@@ -139,5 +175,6 @@ export interface Context {
   at?: string; // the milestone whose source it talks about
   files?: Files; // the files of that milestone
   meaning?: Meaning; // names of our source
+  own?: OwnLinks; // words for which the script has a rule
   old?: Meaning; // names that only the earlier project has
 }

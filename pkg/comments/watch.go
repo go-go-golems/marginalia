@@ -1,9 +1,11 @@
 package comments
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 )
 
@@ -45,4 +47,41 @@ func (s *Store) Doing() []string {
 		_ = json.Unmarshal(b, &out)
 	}
 	return out
+}
+
+// Waiting gives the comments that ask the LLM and have no answer yet, the oldest first.
+func (s *Store) Waiting(ctx context.Context) ([]Thread, error) {
+	all, err := s.Threads(ctx, Comment)
+	out := all[:0]
+	for _, t := range all {
+		if t.Waiting {
+			out = append(out, t)
+		}
+	}
+	return out, err
+}
+
+// Wait looks once a second until a comment waits, and says on the page that somebody does.
+// fits can leave some out; nil: all of them count.
+func (s *Store) Wait(ctx context.Context, fits func(*Thread) bool) ([]Thread, error) {
+	for {
+		ts, err := s.Waiting(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if fits != nil {
+			ts = slices.DeleteFunc(ts, func(t Thread) bool { return !fits(&t) })
+		}
+		if len(ts) > 0 {
+			return ts, nil
+		}
+		if err := s.Beat(); err != nil {
+			return nil, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
 }

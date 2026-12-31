@@ -32,6 +32,7 @@ import (
 	"github.com/go-go-golems/marginalia/pkg/presence"
 	"github.com/go-go-golems/marginalia/pkg/project"
 	"github.com/go-go-golems/marginalia/pkg/repo"
+	"github.com/go-go-golems/marginalia/pkg/script"
 	"github.com/go-go-golems/marginalia/pkg/studio"
 	"github.com/pkg/errors"
 	"golang.org/x/sync/errgroup"
@@ -45,13 +46,14 @@ type Server struct {
 	project  *project.Project
 	presence *presence.Presence
 	studio   *studio.Studio // or nil
+	script   *script.Script // or nil
 	page     fs.FS          // the built page: index.html and assets/
 	network  []string       // names under which other computers may ask
 	glossary Glossary
 	hub      *hub
 }
 
-func New(ctx context.Context, c *config.Config, r *repo.Repo, s *comments.Store, page fs.FS, network []string) (*Server, error) {
+func New(ctx context.Context, c *config.Config, r *repo.Repo, s *comments.Store, own *script.Script, page fs.FS, network []string) (*Server, error) {
 	changes, err := s.Changes(ctx)
 	if err != nil {
 		return nil, err
@@ -61,7 +63,10 @@ func New(ctx context.Context, c *config.Config, r *repo.Repo, s *comments.Store,
 		return nil, err
 	}
 	v := &Server{config: c, repo: r, store: s, names: names.New(c, r), project: project.New(c, r),
-		presence: presence.New(), page: page, glossary: g}
+		presence: presence.New(), page: page, glossary: g, script: own}
+	if own != nil {
+		own.Attach(r, v.project, v.names)
+	}
 	if c.Studio != "" {
 		v.studio = studio.Open(c.Path(c.Studio))
 	}
@@ -80,7 +85,7 @@ func (s *Server) Run(ctx context.Context, port int, ready func()) error {
 	}
 	l, err := (&net.ListenConfig{}).Listen(ctx, "tcp4", fmt.Sprintf("%s:%d", host, port))
 	if errors.Is(err, syscall.EADDRINUSE) {
-		return errors.Errorf("port %d is in use, perhaps by the page of another repository: choose one with --port", port)
+		return errors.Errorf("port %d is in use, perhaps by the page of another repository: choose another one", port)
 	}
 	if err != nil {
 		return err
@@ -115,6 +120,9 @@ func (s *Server) Run(ctx context.Context, port int, ready func()) error {
 	return g.Wait()
 }
 
+// Names are those of the source. They end with Run.
+func (s *Server) Names() *names.Names { return s.names }
+
 // Wrong is a request that cannot be answered: its code and why.
 type Wrong struct {
 	Code int
@@ -140,6 +148,8 @@ func (s *Server) Handler() http.Handler {
 		"GET /api/name":                s.getName,
 		"GET /api/find":                s.getFind,
 		"GET /api/work":                s.getWork,
+		"GET /api/page":                s.getPage,
+		"GET /api/card":                s.getCard,
 		"GET /api/old":                 s.getOld,
 		"GET /api/files":               s.getFiles,
 		"GET /api/threads":             s.getThreads,

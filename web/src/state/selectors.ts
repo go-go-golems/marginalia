@@ -19,10 +19,11 @@ export const selectWorld = createSelector(
     (s: RootState) => selectState(s)?.files,
     (s: RootState) => api.endpoints.old.select()(s).data,
     (s: RootState) => selectWork(s)?.collections,
+    (s: RootState) => selectWork(s)?.folders,
   ],
-  (config, files, old, lists) =>
+  (config, files, old, lists, folders) =>
     config && files && old && lists
-      ? makeWorld(config, files, old, lists)
+      ? makeWorld(config, files, old, lists, folders)
       : null,
 );
 // for all that is only drawn when the world is there

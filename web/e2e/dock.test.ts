@@ -99,6 +99,60 @@ test('the gutter follows the pointer', async () => {
   expect(Math.abs(now.x + now.width / 2 - g.x - 150)).toBeLessThan(4);
 });
 
+test('both columns get another width, and keep it', async () => {
+  const p = await w.open('/lab/01-initial-boot'),
+    line = (name: string) => p.getByRole('separator', { name }),
+    files = line('Width of the list of files'),
+    side = line('Width of the list beside the text').first(),
+    width = async (what: string) =>
+      Math.round((await p.locator(what).first().boundingBox())!.width),
+    pull = async (it: typeof files, by: number) => {
+      const b = (await it.boundingBox())!;
+      await p.mouse.move(b.x, 400);
+      await p.mouse.down();
+      await p.mouse.move(b.x + by, 400, { steps: 4 });
+      await p.mouse.up();
+    };
+  await p.locator('.view.doc .side').first().waitFor();
+  expect([await width('#files'), await width('.side')]).toEqual([244, 208]);
+  await pull(files, 100);
+  await pull(side, -60);
+  expect([await width('#files'), await width('.side')]).toEqual([344, 268]);
+  await p.reload();
+  await p.locator('.view.doc .side').first().waitFor();
+  expect([await width('#files'), await width('.side')]).toEqual([344, 268]);
+  await w.picture(p, 'columns');
+  // the keyboard moves the lines, too, and a double click brings them back
+  await files.focus();
+  await p.keyboard.press('ArrowLeft');
+  await side.focus();
+  await p.keyboard.press('ArrowLeft');
+  expect([await width('#files'), await width('.side')]).toEqual([328, 284]);
+  // the text keeps its room
+  await pull(side, -900);
+  expect(await width('.view.doc .vscroll')).toBeGreaterThanOrEqual(448);
+  await side.dblclick();
+  expect(await width('.side')).toBe(208);
+  // as far as the edge: the list is shut, and comes back as wide as before
+  await pull(files, -300);
+  expect(await p.locator('#files, .cols > .edge').count()).toBe(0);
+  expect(await p.locator('body').getAttribute('class')).not.toContain(
+    'resizing',
+  );
+  await p.getByRole('button', { name: 'Files' }).click();
+  expect(await width('#files')).toBe(328);
+  await files.dblclick();
+  expect(await width('#files')).toBe(244);
+});
+
+test('the key / opens the list and leads to its field', async () => {
+  const p = await w.open('/lab/01-initial-boot');
+  await p.getByRole('button', { name: 'Files' }).click();
+  expect(await p.locator('#files').count()).toBe(0);
+  await p.keyboard.type('/main');
+  expect(await p.locator('#filter').inputValue()).toBe('main');
+});
+
 test('the + of a tile and the menu of a link open beside', async () => {
   const p = await w.open('/lab/01-initial-boot');
   await p.locator('.tabact').click();

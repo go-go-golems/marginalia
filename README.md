@@ -80,7 +80,7 @@ of the source can link to exactly that state, by a git tag.
 
 ![The list of tickets, in dark colours](docs/images/tickets.png)
 
-Tabs and tiles can be dragged, split and moved with the keyboard. `/` finds a file or a name.
+Tabs and tiles can be dragged, split and moved with the keyboard. So can the edges of the list of files and of the outline. `/` finds a file or a name.
 
 ## Installation
 
@@ -156,6 +156,7 @@ the whole loop, what to do with requests that change something, and how to write
 | `marginalia comments pending`, `show ID`, `list` | print what waits, one comment, or all as rows |
 | `marginalia comments reply ID`, `ask PATH LINES` | write an answer or a question, from standard input |
 | `marginalia comments resolve ID` | marks one as resolved |
+| `marginalia run FILE` | runs a script that reads and answers comments, or serves the page: `marginalia help live` |
 | `marginalia doing "NOW" "NEXT"` | shows on the page what is being worked on |
 | `marginalia names find WORD`, `names show NAME` | look up a name, its callers and its uses |
 | `marginalia names allow`, `names check` | show and allow the programs for names, and see what they find |
@@ -192,6 +193,23 @@ names:                     # who tells what a name means
     command: [tools/python-names]
 ```
 
+A long list of tickets or texts can be divided into folders. Which one an entry belongs to is a rule, so it needs a script,
+`.marginalia.js`, in place of the YAML file:
+
+```js
+const { site, by } = require("marginalia");
+
+module.exports = site("go-go-goja").tickets(t => t
+  .folders(by.year)
+  .folders(by.month, f => f.order("newest")));
+```
+
+- The script can say all that YAML can: `marginalia help javascript` ([as a file](pkg/doc/javascript.md)). It cannot read files outside of the
+  repository, start programs or use the network.
+- A script for `marginalia run` can also read and answer comments: `marginalia help live` ([as a file](pkg/doc/live.md)).
+- `marginalia types > marginalia.d.ts` lets an editor offer the words of a script and mark mistakes.
+- It can also make pages of its own, turn words into links, fill the cards, show documents of one kind in another way, and choose what a name in a
+  text means.
 - `studio: .studio` names the folder of an art direction studio.
 - In a large repository, set `source.only` first. `marginalia config` shows the number of files as `indexed code`.
 - All keys: `marginalia help configuration` ([as a file](pkg/doc/configuration.md))
@@ -217,6 +235,7 @@ The server is Go with the standard library's HTTP. The page is TypeScript with R
 ```
 cmd/marginalia/cmds   the commands
 pkg/config            .marginalia.yaml, and what the user has allowed
+pkg/script            .marginalia.js: runs it, and asks its rules for folders, links, cards and pages
 pkg/repo              files, tags, changes: everything from git
 pkg/names             what the names in the source mean: the index, and when sources run
 pkg/names/source      what a source has to give; clang, golang, scip and lines are four

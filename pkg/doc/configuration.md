@@ -17,7 +17,8 @@ SectionType: GeneralTopic
 ---
 
 Marginalia works in any git repository. A file `.marginalia.yaml` at its top says what is special there. All
-keys are optional, and an unknown key is an error.
+keys are optional, and an unknown key is an error. A script can take its place, if the tickets or the texts belong into folders: see
+`marginalia help javascript`.
 
 ```yaml
 title: Glimmung OS              # default: the name of the folder

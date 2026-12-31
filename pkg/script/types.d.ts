@@ -1,0 +1,176 @@
+// The words of .marginalia.js, of .marginalia.d and of a script for marginalia run, for an
+// editor. Made by: marginalia types
+// Write this above a script:
+//   // @ts-check
+//   /// <reference path="./marginalia.d.ts" />
+declare module 'marginalia' {
+  /** Begins the description of a repository: module.exports = site("…") */
+  export function site(title: string): SiteBuilder;
+  /** A part of it, as a file in .marginalia.d gives one: s => s.page("…", …) */
+  export type Part = (s: SiteBuilder) => unknown;
+
+  /** All tickets */
+  export function tickets(): Query<Ticket>;
+  /** The texts of one collection, or of all */
+  export function texts(collection?: string): Query<Text>;
+  /** What the source in these files defines, such as "pkg/*.go" */
+  export function symbols(files: string): Query<SourceSymbol>;
+  /** Something that a reader can set on a page: c.params.name has its value */
+  export function param(name: string, how: How<ParamBuilder>): Param;
+  /** Words of your own for some builders: .use(…) adds them */
+  export function fragment(name: string, kinds: FragmentWords): Fragment;
+  /** Which folder an entry belongs to */
+  export const by: {
+    year(x: { date: string }): string;
+    month(x: { date: string }): string;
+    day(x: { date: string }): string;
+    status(x: { status: string }): string;
+    topic(x: { topics: string[] }): string[];
+    /** GOJA of GOJA-069 */
+    prefix(x: { id: string }): string | undefined;
+  };
+  /** All words, each with a sentence about it */
+  export function words(): Record<string, Record<string, string>>;
+
+  type First<F> = F extends (first: infer A, ...rest: any[]) => any ? A : never;
+  /** A function that gets the builder, or an object with a value for each word */
+  export type How<B> =
+    ((b: B) => unknown) | { [Word in keyof B]?: First<B[Word]> };
+  type Key = string | number | null | undefined;
+  /** The name of a folder, or of several */
+  export type Keys = Key | Key[];
+  type Compare<T> = (a: T, b: T) => number;
+  export type Entry = Ticket | Text | SourceSymbol;
+  export interface Param {
+    readonly name: string;
+  }
+  export interface Fragment {
+    readonly fragment: string;
+  }
+  export interface Doc {
+    /** Markdown */
+    text?: string;
+    example?: string;
+    /** a file of the repository, or an address */
+    see?: string;
+  }
+  /** What a rule can say about a line in a list */
+  export interface Line {
+    to?: string | Entry | null;
+    title?: unknown;
+    side?: unknown;
+    about?: unknown;
+  }
+  export interface Context {
+    /** what the reader has set */
+    params: Record<string, any>;
+    /** such as 2026-12-31 */
+    today: string;
+    /** in a card: the text with the link */
+    from?: string;
+    /** the entries of a query */
+    get<E>(query: Query<E>): E[];
+  }
+  export interface Repo {
+    ticket(id: string | ((t: Ticket) => unknown)): Ticket | null;
+    text(path: string | ((t: Text) => unknown)): Text | null;
+    symbol(name: string): SourceSymbol | null;
+  }
+
+  // ---- what the rules get
+  /*entries*/
+  /** What a card can be for */
+  export interface Things {
+    symbol: SourceSymbol;
+    word: Word;
+    file: File;
+    text: Text;
+    ticket: Ticket;
+    commit: Commit;
+  }
+
+  // ---- the words
+  /*builders*/
+}
+
+/** Only for a script that a person starts: marginalia run FILE */
+declare module 'marginalia/live' {
+  import { Query, SiteBuilder, SourceSymbol } from 'marginalia';
+
+  /** Opens the repository of a folder, or of the present one; site takes the place of its settings */
+  export function open(folder?: string, site?: SiteBuilder): Repository;
+  /** What stands after the file: marginalia run FILE -- one two */
+  export const args: readonly string[];
+
+  export interface Repository {
+    readonly title: string;
+    readonly root: string;
+    readonly comments: Comments;
+    /** Begins a comment on a line, or on [first, last] */
+    ask(path: string, lines: number | [number, number], text: string): Comment;
+    /** Says on the page what the LLM does now, the present task first; nothing: it is idle */
+    doing(...tasks: string[]): void;
+    /** The entries of a query: get(tickets().where(t => t.open > 0)) */
+    get<T>(query: Query<T>): T[];
+    readonly symbols: {
+      /** The names of the source that fit a text, the best first */
+      find(text: string): SourceSymbol[];
+    };
+    /** What leads nowhere, as marginalia check */
+    check(options?: { paths?: string[]; tickets?: boolean }): Finding[];
+    /** A file of the repository, now or at a tag */
+    read(path: string, tag?: string): string;
+    /** Calls a function for each comment that waits, once for each new message, after the last line */
+    on(what: 'comment', f: (c: Comment) => unknown): this;
+    /** Serves the page after the last line, on port 8767 if there is no other */
+    serve(options?: { port?: number; network?: string[] }): this;
+  }
+  export interface Comments {
+    /** Those that wait for an answer, the oldest first */
+    waiting(): Comment[];
+    /** The same, but waits until there is one, or until the seconds are over */
+    wait(options?: { seconds?: number; within?: string | string[] }): Comment[];
+    get(id: string): Comment;
+    all(options?: { state?: State; path?: string }): Comment[];
+  }
+  export type State = /*states*/ string;
+  export interface Comment {
+    readonly id: string;
+    readonly state: State;
+    /** what it is on; null: not on a file */
+    readonly path: string | null;
+    /** where the lines are now; null: on the whole file */
+    readonly line: number | null;
+    readonly end: number | null;
+    /** false: the lines have changed since */
+    readonly exact: boolean;
+    /** the lines as they were */
+    readonly quote: string[];
+    readonly selected: string | null;
+    readonly url: string | null;
+    readonly title: string | null;
+    /** of the last message */
+    readonly text: string;
+    readonly name: string | null;
+    readonly when: string;
+    readonly messages: Message[];
+    /** Answers as the LLM, in Markdown */
+    reply(text: string): Comment;
+    resolve(): Comment;
+  }
+  export interface Message {
+    readonly by: 'reader' | 'llm';
+    readonly name: string | null;
+    readonly text: string;
+    readonly when: string;
+    /** false: for the other people, and not for the LLM */
+    readonly ask: boolean;
+  }
+  export interface Finding {
+    kind: string;
+    path: string;
+    line: number;
+    written: string;
+    problem: string;
+  }
+}

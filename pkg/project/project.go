@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/go-go-golems/marginalia/pkg/config"
+	"github.com/go-go-golems/marginalia/pkg/links"
 	"github.com/go-go-golems/marginalia/pkg/repo"
 )
 
@@ -186,10 +187,9 @@ type mentions struct{ name, file map[string][]spot }
 type Mention [3]any
 
 var (
-	fileName = regexp.MustCompile(`(?:[\w.-]+/)*[\w-]+\.(?:c|h|S|ld|sh|py|mjs|js|jsx|ts|tsx|go)\b`)
-	meant    = regexp.MustCompile("`([^`\\n]+)`|\\b([A-Za-z_]\\w+)\\(\\)|\\b(?:struct|union|enum) (\\w+)")
-	calls    = regexp.MustCompile(`\b([A-Za-z_]\w+)\(`)
-	word     = regexp.MustCompile(`[A-Za-z_]\w+`)
+	meant = regexp.MustCompile("`([^`\\n]+)`|\\b([A-Za-z_]\\w+)\\(\\)|\\b(?:struct|union|enum) (\\w+)")
+	calls = regexp.MustCompile(`\b([A-Za-z_]\w+)\(`)
+	word  = regexp.MustCompile(`[A-Za-z_]\w+`)
 )
 
 // find reads all documents: the texts of the first page first, then the newest.
@@ -274,8 +274,8 @@ func listen(f, text string) said {
 			}
 		}
 		files := map[string]bool{}
-		for _, x := range fileName.FindAllString(s, -1) {
-			if !files[x] {
+		for _, m := range links.Written.FindAllStringSubmatch(s, -1) {
+			if x := m[1]; !files[x] {
 				files[x] = true
 				out.files = append(out.files, spoken{x, i + 1})
 			}
@@ -335,6 +335,36 @@ func outlineOf(f, text string) outline {
 		o.steps = steps(f, text)
 	}
 	return o
+}
+
+// A Document is any text, also one that belongs to no collection.
+type Document struct {
+	Title string // that of the block at its top, or its first heading, or ""
+	About string // its first paragraph
+	Date  string
+	Words int
+	Front map[string]any // the block at its top: texts, and lists of texts or of records
+}
+
+// Document gives what is known of a text. Source is none.
+func (p *Project) Document(f string) (Document, bool) {
+	if !p.config.IsText(f) {
+		return Document{}, false
+	}
+	o, ok := p.outlined()[f]
+	v := o.front.values
+	d := Document{Title: first(v["Title"], v["title"], o.heading), About: first(v["Summary"], o.about),
+		Date: first(v["created"], v["date"]), Words: o.words, Front: map[string]any{}}
+	for k, x := range v {
+		d.Front[k] = x
+	}
+	for k, x := range o.front.lists {
+		d.Front[k] = x
+	}
+	for k, x := range o.front.records {
+		d.Front[k] = x
+	}
+	return d, ok
 }
 
 func (o outline) title(f string) string {
@@ -405,6 +435,8 @@ type Ticket struct {
 	ID      string            `json:"id"`
 	Title   string            `json:"title"`
 	Status  string            `json:"status"`
+	Date    string            `json:"date"` // from its folder: 2026-12-31
+	Topics  []string          `json:"topics"`
 	About   string            `json:"about"`
 	Base    string            `json:"base"`
 	Index   string            `json:"index"`
@@ -421,6 +453,7 @@ const TicketFiles = "ttmp/<date>/<folder>/index.md with `Ticket:`"
 
 var (
 	ticketIndex = regexp.MustCompile(`^ttmp/\d.*/index\.md$`)
+	ticketDate  = regexp.MustCompile(`^ttmp/(\d{4})[/-](\d\d)[/-](\d\d)/`)
 	scriptLine  = regexp.MustCompile(`[\w.-]+ — (.+?[.?:])(?:\s|$)`)
 	taskLine    = regexp.MustCompile(`^\s*- \[([ xX])\] (.*?)\s*(?:<!--.*)?$`)
 	stepLine    = regexp.MustCompile(`^## Step (\d+)[:.] *(.*)`)
@@ -459,8 +492,11 @@ func (p *Project) ticket(index string, files []string) *Ticket {
 		return nil
 	}
 	t := &Ticket{ID: f["Ticket"], Title: first(f["Title"], f["Ticket"]), Status: f["Status"], About: f["Summary"],
-		Base: base, Index: index, Docs: []Doc{}, Scripts: []Script{}, Sources: []Doc{},
+		Topics: append([]string{}, all[index].front.lists["Topics"]...), Base: base, Index: index, Docs: []Doc{}, Scripts: []Script{}, Sources: []Doc{},
 		Related: map[string]string{}, Steps: []Step{}, Tasks: []Task{}}
+	if m := ticketDate.FindStringSubmatch(base); m != nil {
+		t.Date = strings.Join(m[1:], "-")
+	}
 	t.Tasks = append(t.Tasks, all[base+"tasks.md"].tasks...)
 	for _, q := range files {
 		if !strings.HasPrefix(q, base) || q == index || strings.Contains(q[len(base)-1:], "/.") {

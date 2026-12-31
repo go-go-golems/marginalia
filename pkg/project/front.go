@@ -11,6 +11,7 @@ import (
 // which YAML refuses.
 type front struct {
 	values  map[string]string
+	lists   map[string][]string            // lists of words
 	records map[string][]map[string]string // lists of small records
 }
 
@@ -22,7 +23,7 @@ var (
 func unquote(s string) string { return strings.Trim(strings.TrimSpace(s), `'"`) }
 
 func readFront(text string) front {
-	f := front{map[string]string{}, map[string][]map[string]string{}}
+	f := front{map[string]string{}, map[string][]string{}, map[string][]map[string]string{}}
 	lines := strings.Split(text, "\n")
 	if lines[0] != "---" {
 		return f
@@ -37,13 +38,24 @@ func readFront(text string) front {
 			list = ""
 			if m[2] == "" || m[2] == "[]" {
 				list = m[1]
-			} else {
-				f.values[m[1]] = unquote(m[2])
+				continue
+			}
+			f.values[m[1]] = unquote(m[2])
+			if in, ok := strings.CutPrefix(m[2], "["); ok && strings.HasSuffix(in, "]") { // Topics: [a, b]
+				for _, x := range strings.Split(strings.TrimSuffix(in, "]"), ",") {
+					f.lists[m[1]] = append(f.lists[m[1]], unquote(x))
+				}
 			}
 			continue
 		}
 		m := frontItem.FindStringSubmatch(s)
-		if list == "" || m == nil || m[2] == "" || strings.HasPrefix(m[3], "//") {
+		if list == "" || m == nil || strings.HasPrefix(m[3], "//") {
+			continue
+		}
+		if m[2] == "" {
+			if m[1] != "" && m[3] != "" {
+				f.lists[list] = append(f.lists[list], unquote(m[3]))
+			}
 			continue
 		}
 		if m[1] != "" || f.records[list] == nil {

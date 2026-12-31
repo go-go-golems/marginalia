@@ -14,34 +14,64 @@ const NUM =
 // c: comment, s: string, p: preprocessor and the like, n: number, k: keyword, t: type
 interface Language {
   rules: [string, RegExp][];
+  templates?: boolean; // `text ${code} text`
   kw: Set<string>;
   ty: Set<string>;
 }
 const JS =
   'break case catch class const continue default delete do else export extends finally for function if import in instanceof let new of return switch this throw try typeof var void while async await null true false undefined';
+// A regular expression. After a name, a number or a bracket that closes, / divides
+// instead. So one of these has to stand before it.
+const PATTERN =
+  /(?=\/)(?<=(?:^|[=(,:;!&|?{[*%~^]|(?<!\+)\+|(?<!-)-|=>|\b(?:return|typeof|case|in|of|delete|void|throw|else|do|await|yield))\s*)\/(?![*/])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+\/[a-z]*/y;
+// The text of a template, to its end or to the next ${, where code begins
+const TEMPLATE = /(?:\\(?:[\s\S]|$)|\$(?!\{)|[^`\\$])*(`|\$\{|$)/y;
 const js: Language = {
   rules: [
     ['c', COMMENT],
-    ['s', /`(?:\\[\s\S]|[^`\\])*`/y],
+    ['s', PATTERN],
     ['s', STR],
     ['n', NUM],
   ],
+  templates: true,
   kw: words(JS),
   ty: NONE,
 };
+const C =
+    'break case continue default do else enum extern for goto if inline return sizeof static struct switch typedef union volatile while const register asm __asm__ __attribute__',
+  CTYPES =
+    'void char short int long signed unsigned float double u8 u16 u32 u64 s8 s16 s32 s64 i8 i16 i32 i64 size_t wide va_list',
+  HASH = /^[ \t]*#[ \t]*\w+(?:[ \t]*<[^>\n]*>)?/my;
 const LANG: Record<string, Language> = {
   c: {
     rules: [
       ['c', COMMENT],
       ['s', STR],
-      ['p', /^[ \t]*#[ \t]*\w+(?:[ \t]*<[^>\n]*>)?/my],
+      ['p', HASH],
       ['n', NUM],
     ],
+    kw: words(C),
+    ty: words(CTYPES),
+  },
+  cpp: {
+    rules: [
+      ['c', COMMENT],
+      ['s', /R"([^()\\\s]{0,16})\([\s\S]*?(?:\)\1"|$)/y],
+      ['s', STR],
+      ['p', HASH],
+      // 1'000'000
+      [
+        'n',
+        /\b0[xX][\da-fA-F']+[uUlLzZ]*\b|\b\d(?:'?\d)*(?:\.\d+)?(?:[eE][+-]?\d+)?[uUlLfFzZ]*\b/y,
+      ],
+    ],
     kw: words(
-      'break case continue default do else enum extern for goto if inline return sizeof static struct switch typedef union volatile while const register asm __asm__ __attribute__',
+      C +
+        ' alignas alignof catch class co_await co_return co_yield concept consteval constexpr constinit const_cast decltype delete dynamic_cast explicit export final friend mutable namespace new noexcept nullptr operator override private protected public reinterpret_cast requires static_assert static_cast template this thread_local throw try typeid typename using virtual true false',
     ),
     ty: words(
-      'void char short int long signed unsigned float double u8 u16 u32 u64 s8 s16 s32 s64 i8 i16 i32 i64 size_t wide va_list',
+      CTYPES +
+        ' auto bool char8_t char16_t char32_t wchar_t int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t uintptr_t intptr_t ptrdiff_t',
     ),
   },
   asm: {
@@ -134,6 +164,13 @@ const ENDINGS: Record<string, string> = {
   h: 'c',
   ld: 'c',
   dts: 'c',
+  cc: 'cpp',
+  cpp: 'cpp',
+  cxx: 'cpp',
+  hh: 'cpp',
+  hpp: 'cpp',
+  hxx: 'cpp',
+  'c++': 'cpp', // behind ```
   S: 'asm',
   s: 'asm',
   py: 'py',
@@ -166,9 +203,11 @@ export function highlight(
 ): string[] {
   const L = LANG[lang]!,
     world = ctx.world,
-    machine = lang === 'asm' || lang === 'c',
+    inC = lang === 'c' || lang === 'cpp',
+    machine = lang === 'asm' || inC,
     lines = [''],
     spots = new Map((known.links ?? []).map(x => [x[0] + ':' + x[1], x]));
+  const inside: number[] = []; // for each ${ that we are in: how many { are open there
   let i = 0,
     from = 0, // where the current line begins in the text
     plain = '';
@@ -255,7 +294,7 @@ export function highlight(
   };
   const token = (cls: string, s: string) => {
     const o = `<span class="${cls}">`,
-      file = cls === 's' && lang === 'c' && included(s),
+      file = cls === 's' && inC && included(s),
       r =
         lang === 'asm' && cls === 'k' && word(world, s.slice(1).toUpperCase());
     if (cls === 'c') comment(s, o, '</span>');
@@ -265,7 +304,7 @@ export function highlight(
     } else if (r) put(o + toManual(ctx, r), s, '</a></span>');
     else if (
       cls === 's' &&
-      lang === 'c' &&
+      inC &&
       text.lastIndexOf('__asm__', i) > text.lastIndexOf(');', i)
     )
       inAsm(s, o);
@@ -277,6 +316,17 @@ export function highlight(
     return lines;
   }
   outer: while (i < text.length) {
+    const c = text[i]!;
+    if (L.templates && (c === '`' || (c === '}' && inside.at(-1) === 0))) {
+      flush();
+      if (c === '}') inside.pop();
+      TEMPLATE.lastIndex = i + 1;
+      const m = TEMPLATE.exec(text)!;
+      if (m[1] === '${') inside.push(0);
+      token('s', c + m[0]);
+      step(c + m[0]);
+      continue;
+    }
     for (const [cls, re] of L.rules) {
       re.lastIndex = i;
       const m = re.exec(text);
@@ -294,8 +344,10 @@ export function highlight(
       i += w[0].length;
       continue;
     }
-    plain += text[i];
-    step(text[i]!);
+    if (inside.length && (c === '{' || c === '}'))
+      inside[inside.length - 1]! += c === '{' ? 1 : -1;
+    plain += c;
+    step(c);
   }
   flush();
   return lines;

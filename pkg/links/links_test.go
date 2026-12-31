@@ -3,6 +3,7 @@ package links
 import (
 	"encoding/json"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -19,7 +20,7 @@ func TestReferences(t *testing.T) {
 			Name  string
 			Files []string
 		}
-		Pick, Target, Slug []one
+		Pick, Words, Target, Slug, Spelled []one
 	}
 	b, err := os.ReadFile("../../web/src/text/references.json")
 	require.NoError(t, err)
@@ -29,6 +30,16 @@ func TestReferences(t *testing.T) {
 	for _, x := range all.Pick {
 		p, _ := w.Pick(x.Written, x.In, x.Old)
 		require.Equal(t, x.Leads, p, "%+v", x)
+	}
+	require.NotEmpty(t, all.Words)
+	for _, x := range all.Words {
+		found := []string{}
+		for _, m := range Written.FindAllStringSubmatch(x.Written, -1) {
+			if p, _ := w.Pick(m[1], x.In, x.Old); p != "" {
+				found = append(found, p)
+			}
+		}
+		require.Equal(t, x.Leads, strings.Join(found, " "), "%+v", x)
 	}
 	for _, x := range all.Target {
 		p, hash, ok := w.Target(x.Written, x.In)
@@ -42,6 +53,10 @@ func TestReferences(t *testing.T) {
 			p = ""
 		}
 		require.Equal(t, x.Leads, p, "%+v", x)
+	}
+	require.NotEmpty(t, all.Spelled)
+	for _, x := range all.Spelled {
+		require.Equal(t, x.Leads, strings.Join(Spelled(x.Written, strings.Split(x.In, "|")), "|"), "%+v", x)
 	}
 	for _, x := range all.Slug {
 		require.Equal(t, x.Leads, Slug(x.Written))

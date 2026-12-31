@@ -4,7 +4,9 @@ import { api } from '../api/client.ts';
 import type { Address } from '../navigation/address.ts';
 import { CommitPage } from '../pages/CommitPage.tsx';
 import { NamePage } from '../pages/NamePage.tsx';
+import { OwnPage } from '../pages/own.tsx';
 import { ThreadsPage } from '../pages/ThreadsPage.tsx';
+import { FolderPage } from '../pages/lists.tsx';
 import {
   Commits,
   Diary,
@@ -13,6 +15,7 @@ import {
   TicketPage,
   Tickets,
 } from '../pages/work.tsx';
+import { useApp } from '../state/store.ts';
 import { Failed } from './Failed.tsx';
 import { Frame } from './Frame.tsx';
 import { useArrival, type ViewProps, whileActive } from './useView.ts';
@@ -45,6 +48,8 @@ export function WorkView(props: ViewProps<Address>) {
         switch (a.kind) {
           case 'list':
             return <Texts d={d} name={a.name} />;
+          case 'folder':
+            return <FolderPage d={d} to={a.to} />;
           case 'ticket':
             return <TicketPage d={d} id={a.id} />;
           case 'plain':
@@ -59,6 +64,24 @@ export function WorkView(props: ViewProps<Address>) {
             return <Home d={d} />;
         }
       }}
+    </Answer>
+  );
+}
+export function OwnView(props: ViewProps<Address>) {
+  const { key } = props.address,
+    set = useApp(s => s.params[key] ?? ''),
+    answer = api.usePageQuery(whileActive(props.active, { address: key, set })),
+    { data, currentData, isFetching, error } = answer;
+  return (
+    <Answer view={props} answer={answer}>
+      {p => (
+        <OwnPage
+          page={key}
+          p={p}
+          answered={!!data && currentData === data}
+          error={isFetching ? undefined : error}
+        />
+      )}
     </Answer>
   );
 }

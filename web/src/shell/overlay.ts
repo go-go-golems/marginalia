@@ -47,8 +47,21 @@ export const toast = (text: string, act?: Toast['act']) =>
 export const dismiss = (id: number) =>
   set({ toasts: now.toasts.filter(t => t.id !== id) });
 export const copy = (text: string) =>
-  // a page from another computer without TLS has no clipboard
-  (navigator.clipboard?.writeText(text) ?? Promise.reject()).then(
+  (navigator.clipboard?.writeText(text) ?? copyOld(text)).then(
     () => toast('Copied.'),
     () => toast('The browser did not allow copying.'),
   );
+// A page from another computer without TLS has no clipboard. It can only copy what is
+// selected.
+async function copyOld(text: string) {
+  const was = document.activeElement,
+    field = document.createElement('textarea');
+  field.value = text;
+  field.style.position = 'fixed'; // so that nothing scrolls
+  document.body.append(field);
+  field.select();
+  const done = document.execCommand('copy');
+  field.remove();
+  if (was instanceof HTMLElement) was.focus({ preventScroll: true });
+  if (!done) throw new Error('not copied');
+}

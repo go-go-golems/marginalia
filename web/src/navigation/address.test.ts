@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import type { Config } from '../api/types.ts';
-import { makeWorld } from '../text/world.ts';
-import { labelOf, parse } from './address.ts';
+import { folderAt, makeWorld } from '../text/world.ts';
+import { labelOf, parse, urlOf } from './address.ts';
 
 const labs = {
     name: 'Labs',
@@ -12,6 +12,7 @@ const labs = {
     milestone: 'lab-',
     home: true,
     address: '/',
+    below: '/texts/labs',
   },
   reports = {
     ...labs,
@@ -20,8 +21,10 @@ const labs = {
     milestone: '',
     home: false,
     address: '/reports',
+    below: '/reports',
   },
   config = {
+    pages: [{ title: 'Recent work', address: '/team/recent' }],
     title: 'Sample',
     milestone: 'lab-',
     collections: [labs, reports],
@@ -42,6 +45,22 @@ const labs = {
       { ...labs, texts: [lab] },
       { ...reports, texts: [] },
     ] as unknown as Parameters<typeof makeWorld>[3],
+    {
+      '/tickets': {
+        folders: [
+          {
+            title: '2026',
+            to: '/tickets/2026',
+            n: 2,
+            folders: [
+              { title: 'June', to: '/tickets/2026/06', n: 1, list: ['a'] },
+              { title: 'Page tables', to: '/tickets/2026/page%20tables', n: 1 },
+            ],
+          },
+          { title: '20', to: '/tickets/20', n: 1, list: ['b'] },
+        ],
+      },
+    },
   ),
   kind = (url: string) => parse(url, world)?.kind,
   label = (url: string, others?: string[]) =>
@@ -72,6 +91,38 @@ test('labels tell two files of the same name apart', () => {
   expect(label('/lab/01-start').label).toBe('Lab 1');
   expect(label('/src/boot/main.c').small).toBe('');
   expect(label('/src/boot/main.c', ['user/main.c']).small).toBe('boot');
+});
+test('folders have addresses below those of their list', () => {
+  const said = (url: string) => {
+    const l = label(url);
+    return [kind(url), l.label, l.small];
+  };
+  expect(said('/tickets/2026')).toEqual(['folder', '2026', 'Tickets']);
+  expect(said('/tickets/2026/06')).toEqual(['folder', 'June', '2026']);
+  expect(said('/tickets/20')).toEqual(['folder', '20', 'Tickets']);
+  // the browser writes a space as %20, and a person may write a letter so, too
+  for (const u of [
+    '/tickets/2026/page tables',
+    '/tickets/2026/p%61ge%20tables',
+  ])
+    expect(parse(u, world)!.key).toBe('/tickets/2026/page%20tables');
+  const way = (to: string) => folderAt(world, to)?.way.map(f => f.title);
+  expect(way('/tickets/2026/06')).toEqual(['2026', 'June']);
+  expect(way('/tickets/2026/07/x'), 'the last that is there').toEqual(['2026']);
+  expect(way('/tickets/2027')).toEqual([]);
+  expect(way('/texts/labs/x')).toEqual([]);
+  expect(way('/tickets')).toBeUndefined();
+  expect(said('/tickets/2026/07')).toEqual(['folder', '07', 'Tickets']);
+});
+test('a page of a script, with what is set on it', () => {
+  const a = parse('/team/recent?many=5&status=a%20b#x', world)!;
+  // one view, whatever is set
+  expect(a).toMatchObject({ kind: 'own', key: '/team/recent' });
+  expect(urlOf(a)).toBe('/team/recent?many=5&status=a%20b#x');
+  expect(urlOf(parse('/team/recent', world)!)).toBe('/team/recent');
+  expect(labelOf(a, world).label).toBe('Recent work');
+  expect(parse('/team/other', world)).toBeNull();
+  expect(urlOf(parse('/tickets?many=5', world)!)).toBe('/tickets');
 });
 test('pictures and rounds of the studio are places in the page of a work', () => {
   const studio = { ...world, config: { ...config, studio: true } },

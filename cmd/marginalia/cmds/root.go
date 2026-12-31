@@ -21,11 +21,14 @@ comments beside the text. People use the page, and a coding agent uses these com
 
     marginalia help guidebook        for an agent: set it up, serve it, answer comments
     marginalia help configuration    which texts there are, and what else can be set
+    marginalia help javascript       the same in a script, with pages, links and views of its own
+    marginalia help live             scripts that read and answer comments
 
     marginalia config                what is set, and what it finds in this repository
     marginalia texts                 what a reader finds on the page, in order
     marginalia check                 references in the texts that lead nowhere
-    marginalia serve                 the page, for as long as this command runs`,
+    marginalia serve                 the page, for as long as this command runs
+    marginalia run FILE              a script that answers comments, or serves the page in its way`,
 		Version:       version,
 		SilenceUsage:  true,
 		SilenceErrors: true,
@@ -51,7 +54,7 @@ comments beside the text. People use the page, and a coding agent uses these com
 		return nil, err
 	}
 	root.AddCommand(talk, lookup)
-	if err := common.Add(root, NewServeCommand(), NewConfigCommand(), NewTextsCommand(), NewCheckCommand(), NewDoingCommand()); err != nil {
+	if err := common.Add(root, NewServeCommand(), NewConfigCommand(), NewTextsCommand(), NewCheckCommand(), NewDoingCommand(), NewTypesCommand(), NewRunCommand()); err != nil {
 		return nil, err
 	}
 	return root, nil

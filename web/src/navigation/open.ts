@@ -4,18 +4,26 @@ import { flushSync } from 'react-dom';
 import { dock, type DockState, kindOf, openKeys } from '../dock/slice.ts';
 import { type Side, tileOf } from '../dock/tree.ts';
 import { card } from '../state/card.ts';
+import { params } from '../state/params.ts';
 import { prefs } from '../state/prefs.ts';
 import { selectWorld } from '../state/selectors.ts';
 import type { Store, Thunk } from '../state/store.ts';
 import type { World } from '../text/world.ts';
-import { type Address, labelOf, parse, pathOf } from './address.ts';
+import { type Address, labelOf, parse, pathOf, urlOf } from './address.ts';
 import { reach } from './arrive.ts';
 
 const PHONE = 800; // pixels: below, the list of files covers the text
 const here = () => location.pathname + location.search + location.hash;
 const push = (a: Address) => {
-  if (here() !== a.key + a.hash) history.pushState(null, '', a.key + a.hash);
+  if (here() !== urlOf(a)) history.pushState(null, '', urlOf(a));
 };
+
+// An address says everything that is set on the page: without a "?" all is as at the start.
+const setBy =
+  (a: Address): Thunk =>
+  send => {
+    if (a.kind === 'own') send(params.set({ page: a.key, set: a.set }));
+  };
 
 export interface How {
   from?: string | null; // the view with the link
@@ -34,6 +42,7 @@ export const open =
     flushSync(() => {
       send(card.hidden());
       if (innerWidth < PHONE) send(prefs.set({ hideFiles: true }));
+      send(setBy(a));
       send(dock.opened({ key: a.key, into, beside }));
     });
     send(reach(a.key, a.hash));
@@ -43,10 +52,11 @@ export const openAt =
   (a: Address, by: string, side?: Side): Thunk =>
   (send, get) => {
     const to = tileOf(get().dock.tree, by);
-    if (!to || get().dock.narrow) return send(open(a.key + a.hash));
+    if (!to || get().dock.narrow) return send(open(urlOf(a)));
     push(a);
     flushSync(() => {
       send(card.hidden());
+      send(setBy(a));
       send(dock.opened({ key: a.key, into: to.id }));
       send(dock.moved({ key: a.key, to: to.id, side }));
     });
@@ -74,7 +84,9 @@ export function followFocus(store: Store) {
   const follow = () => {
     const s = store.getState(),
       w = selectWorld(s),
-      key = s.dock.focus;
+      key = s.dock.focus,
+      set = key && s.params[key],
+      url = (key ?? '/') + (set ? '?' + set : '');
     if (!w) return;
     if (!begun) {
       begun = true;
@@ -85,10 +97,10 @@ export function followFocus(store: Store) {
       });
       return;
     }
-    if (key === was) return;
-    was = key;
-    if (location.pathname + location.search !== (key ?? '/'))
-      history.replaceState(null, '', key ?? '/');
+    if (url === was) return;
+    was = url;
+    if (location.pathname + location.search !== url)
+      history.replaceState(null, '', url);
     document.title =
       (key ? labels(s.dock, w)(key).label + ' · ' : '') + w.config.title;
   };

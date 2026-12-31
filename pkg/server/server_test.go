@@ -22,6 +22,7 @@ import (
 	"github.com/go-go-golems/marginalia/pkg/comments"
 	"github.com/go-go-golems/marginalia/pkg/config"
 	"github.com/go-go-golems/marginalia/pkg/repo"
+	"github.com/go-go-golems/marginalia/pkg/script"
 	"github.com/stretchr/testify/require"
 )
 
@@ -58,12 +59,18 @@ func start(t *testing.T, network ...string) fixture {
 
 func startWith(t *testing.T, settings string, network ...string) fixture {
 	t.Helper()
+	return startFrom(t, config.Name, settings, network...)
+}
+
+// startFrom takes the settings from this file of the repository.
+func startFrom(t *testing.T, name, settings string, network ...string) fixture {
+	t.Helper()
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
 	top := t.TempDir()
 	root := filepath.Join(top, "repo")
 	for p, text := range map[string]string{
-		"repo/.marginalia.yaml": settings,
+		"repo/" + name:          settings,
 		"repo/glossary.yaml":    "CR3: {url: 'https://example.com/#3', from: Manual, about: Tables.}\n",
 		"repo/labs/01-start.md": "# Lab 1: Start\n\nIt calls `start()` in a.py and <b>old_thing()</b>.\n",
 		"repo/a.py":             "def start():\n    pass\n",
@@ -81,15 +88,18 @@ func startWith(t *testing.T, settings string, network ...string) fixture {
 		git(t, filepath.Join(top, d), "commit", "-qm", "first")
 	}
 	git(t, root, "tag", "lab-01")
-	c, err := config.Load(root)
+	c, own, err := script.Load(context.Background(), root)
 	require.NoError(t, err)
+	if own != nil {
+		t.Cleanup(own.Close)
+	}
 	r, err := repo.New(c)
 	require.NoError(t, err)
 	s, err := comments.Open(context.Background(), c.Path(c.Data))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = s.Close() })
 	page := fstest.MapFS{"index.html": {Data: []byte("<title>page</title>")}, "assets/a.js": {Data: []byte("1")}}
-	v, err := New(context.Background(), c, r, s, page, network)
+	v, err := New(context.Background(), c, r, s, own, page, network)
 	require.NoError(t, err)
 	return fixture{t, root, v.Handler(), s}
 }
@@ -177,7 +187,7 @@ func TestWhoMayAsk(t *testing.T) {
 		require.Equal(t, x.code, w.Code, "%+v: %s", x.q, w.Body)
 		require.Contains(t, w.Header().Get("Content-Security-Policy"), "default-src 'self'")
 	}
-	for path, hidden := range map[string]string{"/api/old": "before/old.c", "/api/config": "before",
+	for path, hidden := range map[string]string{"/api/file?path=a.py": `"full":"/`, "/api/old": "before/old.c", "/api/config": "before",
 		"/api/find?q=old_th": "old_thing", "/api/file?path=labs/01-start.md": "before/old.c"} {
 		require.Contains(t, f.do(request{path: path}).Body.String(), hidden)
 		require.NotContains(t, f.do(request{path: path, host: "f.local:8767", from: lan}).Body.String(), hidden, path)

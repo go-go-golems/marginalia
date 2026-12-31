@@ -1,9 +1,11 @@
-// Package config reads .marginalia.yaml: what is special about one repository.
+// Package config has the settings: what is special about one repository. They come from
+// .marginalia.yaml, or from a script, which pkg/script runs.
 package config
 
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -38,6 +40,8 @@ type Collection struct {
 	Style string `yaml:"style" json:"-"`
 	// Its page, also if nothing leads there: see Page.
 	Address string `yaml:"-" json:"address"`
+	// The beginning of the addresses of its folders, which only a script can make.
+	Below string `yaml:"-" json:"below"`
 }
 
 // Page is where the first page or the bar leads to for this collection, or "" if its
@@ -58,15 +62,38 @@ var (
 	spaces = regexp.MustCompile(`\s+`)
 )
 
-func (c Collection) address() string {
+// addresses gives those of its page and of its folders. The first page has none below it.
+func (c Collection) addresses() (string, string) {
 	s := spaces.ReplaceAllString(strings.TrimSpace(odd.ReplaceAllString(strings.ToLower(c.Name), "")), "-")
 	switch {
 	case c.Home:
-		return "/"
+		return "/", "/texts/" + s
 	case slices.Contains(taken, s):
-		return "/texts/" + s
+		s = "texts/" + s
 	}
-	return "/" + s
+	return "/" + s, "/" + s
+}
+
+var place = regexp.MustCompile(`^(/[\w-][\w.-]*)+$`)
+
+// Taken says why a further page cannot have this address, or "" if it can.
+func (c *Config) Taken(address string) string {
+	if !place.MatchString(address) {
+		return "an address is such as /security or /team/security"
+	}
+	first := strings.Split(address, "/")[1]
+	if slices.Contains(taken, first) {
+		return "/" + first + " belongs to Marginalia itself"
+	}
+	for _, k := range c.Collections {
+		if k.Below == "/"+first {
+			return fmt.Sprintf("it belongs to the collection %q", k.Name)
+		}
+	}
+	if w := unword.ReplaceAllString(c.Milestone(), ""); first == w {
+		return "the texts with a milestone have such addresses"
+	}
+	return ""
 }
 
 // Has says whether a file belongs to the collection.
@@ -98,7 +125,7 @@ func (p Patterns) Place(path string) int {
 	})
 }
 
-func (p Patterns) valid() bool {
+func (p Patterns) Valid() bool {
 	return len(p) > 0 && !slices.ContainsFunc(p, func(one string) bool {
 		return one == "" || !doublestar.ValidatePattern(one)
 	})
@@ -186,7 +213,7 @@ const Out = "{out}"
 
 type Config struct {
 	Root            string       `yaml:"-" json:"-"`
-	Found           bool         `yaml:"-" json:"-"`
+	From            string       `yaml:"-" json:"-"` // the file with the settings, or "" without one
 	Title           string       `yaml:"title" json:"title"`
 	Lead            string       `yaml:"lead" json:"lead"`
 	Guide           string       `yaml:"guide" json:"guide"`
@@ -223,18 +250,23 @@ var word = regexp.MustCompile(`^[a-z][a-z0-9_-]*$`)
 
 // Load reads the settings of the repository at root. The file may be missing.
 func Load(root string) (*Config, error) {
-	c := &Config{Root: root}
 	b, err := os.ReadFile(filepath.Join(root, Name))
 	switch {
 	case err == nil:
-		c.Found = true
-		d := yaml.NewDecoder(bytes.NewReader(b))
-		d.KnownFields(true)                                  // a spelling mistake must not do nothing silently
-		if err := d.Decode(c); err != nil && err != io.EOF { // an empty file
-			return nil, errors.Wrap(err, Name)
-		}
-	case !os.IsNotExist(err):
-		return nil, err
+		return Read(root, Name, b)
+	case os.IsNotExist(err):
+		return Read(root, "", nil)
+	}
+	return nil, err
+}
+
+// Read takes settings in YAML, which come from this file. JSON is YAML, too.
+func Read(root, from string, b []byte) (*Config, error) {
+	c := &Config{Root: root, From: from}
+	d := yaml.NewDecoder(bytes.NewReader(b))
+	d.KnownFields(true)                                  // a spelling mistake must not do nothing silently
+	if err := d.Decode(c); err != nil && err != io.EOF { // an empty file
+		return nil, errors.Wrap(err, from)
 	}
 	if c.Title == "" {
 		c.Title = filepath.Base(root)
@@ -257,7 +289,7 @@ func Load(root string) (*Config, error) {
 		c.Collections = []Collection{{Name: "Documents", Files: Patterns{"*.md", "docs/**/*.md", "doc/**/*.md"}}}
 	}
 	for i := range c.Collections {
-		c.Collections[i].Address = c.Collections[i].address()
+		c.Collections[i].Address, c.Collections[i].Below = c.Collections[i].addresses()
 	}
 	if c.Facets == nil {
 		c.Facets = []Facet{}
@@ -271,7 +303,7 @@ func Load(root string) (*Config, error) {
 	if c.Source.Without == nil { // an empty list turns it off
 		c.Source.Without = foreign
 	}
-	return c, c.check()
+	return c, errors.Wrap(c.check(), from)
 }
 
 func (c *Config) check() error {
@@ -279,43 +311,43 @@ func (c *Config) check() error {
 	for _, f := range c.Facets {
 		// it becomes part of a class name and of <!-- arm --> in a text
 		if !word.MatchString(f.ID) || f.ID == "all" {
-			return errors.Errorf("%s: %q cannot be the id of a facet", Name, f.ID)
+			return errors.Errorf("%q cannot be the id of a facet", f.ID)
 		}
 		facets[f.ID] = true
 	}
 	milestone := ""
 	for _, k := range c.Collections {
-		if k.Name == "" || !k.Files.valid() {
-			return errors.Errorf("%s: the collection %q needs a name and a pattern", Name, k.Name)
+		if k.Name == "" || !k.Files.Valid() {
+			return errors.Errorf("the collection %q needs a name and a pattern", k.Name)
 		}
 		if !facets[k.Facet] {
-			return errors.Errorf("%s: %q has the unknown facet %q", Name, k.Name, k.Facet)
+			return errors.Errorf("%q has the unknown facet %q", k.Name, k.Facet)
 		}
 		if k.Milestone != "" {
 			if milestone != "" {
-				return errors.Errorf("%s: only one collection can have milestones", Name)
+				return errors.Errorf("only one collection can have milestones")
 			}
 			milestone = k.Milestone
 			if w := unword.ReplaceAllString(milestone, ""); w == "" || slices.Contains(taken, w) {
-				return errors.Errorf("%s: %q cannot begin the tags: /%s/ is another page", Name, milestone, w)
+				return errors.Errorf("%q cannot begin the tags: /%s/ is another page", milestone, w)
 			}
 		}
 	}
 	for _, p := range slices.Concat(c.Source.Only, c.Source.Without) {
 		if strings.Trim(p, "/") == "" || p[0] == '/' || strings.HasPrefix(p, "./") || !doublestar.ValidatePattern(p) {
-			return errors.Errorf("%s: %q is not a pattern for a path from the top of the repository", Name, p)
+			return errors.Errorf("%q is not a pattern for a path from the top of the repository", p)
 		}
 	}
-	if w := c.Check.Without; len(w) > 0 && !w.valid() {
-		return errors.Errorf("%s: check: %q has no pattern for texts", Name, w)
+	if w := c.Check.Without; len(w) > 0 && !w.Valid() {
+		return errors.Errorf("check: %q has no pattern for texts", w)
 	}
 	for _, n := range c.Names {
 		if err := n.check(); err != nil {
-			return errors.Wrap(err, Name)
+			return err
 		}
 	}
 	if c.Earlier != nil && (!word.MatchString(c.Earlier.Name) || c.Earlier.Path == "") {
-		return errors.Errorf("%s: earlier needs a name of small letters and a path", Name)
+		return errors.Errorf("earlier needs a name of small letters and a path")
 	}
 	return nil
 }

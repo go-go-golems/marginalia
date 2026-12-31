@@ -10,6 +10,8 @@
     "docs/notes.md",
     "docs/deep/more.md",
     "net/util.c",
+    "net/serve.cc",
+    "net/serve.conf.example",
     "picture.png",
     "book/ch2.html"
   ],
@@ -103,6 +105,26 @@
       "why": "a longer path to the earlier project"
     }
   ],
+  "words": [
+    {
+      "in": "docs/boot.md",
+      "written": "See net/serve.cc:7-9,12 and serve.cc.",
+      "leads": "net/serve.cc net/serve.cc",
+      "why": "any ending, with and without lines"
+    },
+    {
+      "in": "docs/boot.md",
+      "written": "Copy serve.conf.example, not serve.conf",
+      "leads": "net/serve.conf.example",
+      "why": "the whole name counts"
+    },
+    {
+      "in": "docs/boot.md",
+      "written": "e.g. links.Pick() of v1.2.3 in gone.cc",
+      "leads": "",
+      "why": "words with a dot that are no files"
+    }
+  ],
   "target": [
     { "in": "docs/boot.md", "written": "notes.md", "leads": "docs/notes.md" },
     {
@@ -152,6 +174,22 @@
     },
     { "in": "README.md", "written": "mailto:a@example.com", "leads": "" },
     { "in": "README.md", "written": "javascript:x", "leads": "" }
+  ],
+  "spelled": [
+    {
+      "in": "GOJA-06|GOJA-068|PR #106|§ 5|C++",
+      "written": "XGOJA-068, GOJA-0681, GOJA-068x and GOJA-06.",
+      "leads": "GOJA-06",
+      "why": "a part of a longer word does not count"
+    },
+    {
+      "in": "GOJA-06|GOJA-068|PR #106|§ 5|C++",
+      "written": "GOJA-068: PR #106 (§ 5) in C++ and PR #1060",
+      "leads": "GOJA-068|PR #106|§ 5|C++",
+      "why": "the longest one, and signs of all kinds"
+    },
+    { "in": "Größe", "written": "Größen, Größe", "leads": "Größe" },
+    { "in": "", "written": "nothing", "leads": "" }
   ],
   "slug": [
     { "written": "Physical memory", "leads": "physical-memory" },

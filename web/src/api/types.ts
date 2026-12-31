@@ -11,6 +11,7 @@ export interface Collection {
   milestone: string; // "lab-": its second text belongs to the tag lab-02
   home: boolean;
   address: string;
+  below: string; // the beginning of the addresses of its folders
 }
 export interface Entry {
   url: string;
@@ -30,6 +31,11 @@ export interface Config {
   milestone: string;
   glossary: Record<string, Entry>;
   studio: boolean; // there are pages of an art direction studio
+  pages: { title: string; address: string }[]; // that a script describes
+  cards: string[]; // for which the script has cards
+  docs: string[]; // what it explains: "page Security"
+  // why changes of the script do not count
+  problems: { about: string; text?: string }[];
 }
 
 export interface Person {
@@ -91,7 +97,10 @@ export interface Ticket {
   id: string;
   title: string;
   status: string;
+  date: string;
+  topics: string[];
   about: string;
+  index: string; // the path of its index.md
   docs: Doc[];
   scripts: { path: string; about: string }[];
   sources: Doc[];
@@ -105,12 +114,81 @@ export interface LogEntry {
   ts: string;
 }
 export type TextList = Collection & { texts: Text[] };
+// Entries are paths: of a text, or of the index.md of a ticket.
+export interface Folders {
+  error?: string; // then the list has all of them
+  folders?: Folder[];
+  list?: string[];
+}
+export interface Folder extends Folders {
+  title: string;
+  about?: string;
+  to: string; // its address
+  n: number;
+}
+// ---- what a script describes: pkg/script/blocks.go has the same
+export interface Line {
+  to?: string;
+  title: string;
+  side?: string;
+  about?: string;
+}
+export interface Shelf {
+  rows?: Line[];
+  folders?: Group[];
+}
+export interface Group extends Shelf {
+  title: string;
+  about?: string;
+  n: number;
+}
+export interface PageBlock extends Shelf {
+  kind:
+    | 'text'
+    | 'list'
+    | 'table'
+    | 'folders'
+    | 'section'
+    | 'facts'
+    | 'mistake'
+    | 'own'; // on a card, what the page itself knows
+  text?: string; // Markdown, or the message of a mistake
+  title?: string; // of a section
+  blocks?: PageBlock[];
+  facts?: [name: string, value: string][];
+  head?: string[]; // of a table
+  body?: string[][];
+}
+// Something that a reader can set: with a range, with a choice, or yes or no.
+export interface Param {
+  name: string;
+  label: string;
+  range?: [min: number, max: number, step: number];
+  choice?: string[];
+  start: string | number | boolean;
+  value: string | number | boolean;
+}
+export interface OwnPage {
+  title: string;
+  about: string;
+  params: Param[];
+  blocks: PageBlock[];
+  meaning: Meaning;
+  own: OwnLinks;
+}
+// how a script calls a file in the list at the left
+export interface FileLabel {
+  label?: string;
+  side?: string;
+}
 export interface Work {
   collections: TextList[];
   tickets: Ticket[];
   log: LogEntry[];
   ahead: string[];
   dirty: number;
+  folders: Record<string, Folders>; // by the address of the list
+  labels: { names: Record<string, FileLabel>; problems: string[] }; // names: by path
 }
 export type Count = number | string; // of lines, or "-" for a picture
 export interface Commit {
@@ -131,6 +209,11 @@ export interface Brief {
   line: number;
 }
 export type Meaning = Record<string, Brief>;
+// where words of a text lead, as the script of the repository says
+export type OwnLinks = Record<
+  string,
+  { to: string; hint?: string; rule: string }
+>;
 export type Mention = [path: string, title: string, lines: number[]];
 export interface Detail extends Brief {
   how: string;
@@ -172,6 +255,7 @@ export interface Thread extends Whereabouts {
   ts: number;
   messages: Message[];
   meaning: Meaning;
+  own: OwnLinks;
   // in a file: where its lines are now, and whether they or the picture are the same
   at?: number | null;
   to?: number | null;
@@ -184,8 +268,16 @@ export interface Hunk {
 }
 export type Link = [line: number, column: number, name: number, here: number];
 export type Change = [path: string, added: Count, removed: Count];
+// How a script shows a document. Its sections are named by their first line.
+export interface DocView {
+  name: string;
+  head: PageBlock[] | null; // above the text; null: as usual
+  order?: number[]; // all sections, if some have changed places
+  sections: Record<string, { fold?: boolean; hide?: boolean; about?: string }>;
+}
 export interface FileAnswer {
   path: string;
+  full?: string; // where it lies, only for somebody at this computer
   at: string;
   stamp: string; // changes with the file
   text: string;
@@ -200,6 +292,9 @@ export interface FileAnswer {
   tag?: string;
   blocks?: Block[]; // of an HTML text; Markdown is read here
   meaning?: Meaning;
+  own?: OwnLinks;
+  mistakes?: string[]; // in the rules for them, or in the view
+  view?: DocView; // of the script
   old?: Meaning;
   files?: Change[]; // only a text that can have a milestone
   beside?: Change[];
@@ -326,4 +421,11 @@ export interface Paper extends FileAnswer {
   work: string;
   of: string; // the title of the work
   pictures: Picture[];
+}
+
+export interface CardAnswer {
+  path?: string; // relative links lead from here
+  blocks: PageBlock[];
+  meaning: Meaning;
+  own: OwnLinks;
 }

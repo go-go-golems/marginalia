@@ -61,6 +61,10 @@ The page has four kinds of things:
 - **Tickets** are found by themselves: each `ttmp/<date>/<folder>/index.md` of docmgr with a `Ticket:` in its front matter. They have the pages
   `/tickets` and `/diary`, and need no collection. `/diary` shows the steps of the tickets' diaries. A diary elsewhere is a collection like any other.
 - **Source** is every file that git knows or does not ignore. Names in it have cards and links.
+- **Links** in texts have cards, too: rest on one for half a second. A link to a file shows the lines that it names, one to a text its first
+  paragraph, and one to a ticket its status and tasks. `marginalia help javascript` says how a script changes them.
+  Above a Markdown file, **Copy** puts its text or its path on the clipboard. The absolute path is there only for somebody at the computer
+  where the server runs.
 - **Commits**, comments and notes.
 
 ### 2. Say what a reader should begin with
@@ -83,7 +87,8 @@ source:
 ```
 
 Within a pattern the texts are ordered by path, and 2 comes before 10, so names like `01-start.md` or `2026-12-30-start.md` give the order. All keys are in
-`marginalia help configuration`. Do not rewrite or convert the texts of the repository for the page, unless the person wants that.
+`marginalia help configuration`. If `/tickets` or a collection is too long to find something in it, a script can divide it into folders:
+`marginalia help javascript`. Do not rewrite or convert the texts of the repository for the page, unless the person wants that.
 
 ### 3. Check it
 
@@ -128,7 +133,8 @@ sleep 2; tmux capture-pane -p -t sample-page
 ```
 
 - If the port is in use, it says so and ends. It is probably the page of another repository: leave that one alone and take another port.
-- After a change in `.marginalia.yaml`, start it again. Changed texts and source appear by themselves.
+- After a change in `.marginalia.yaml`, start it again. Changed texts and source appear by themselves, and so do new rules in a script. If a
+  change in a script needs a new start, the page says so.
 - After a restart of the computer it has to be started again.
 - Do not add `--network` on your own. It has no password, and everybody in that network can then read the repository and write
   comments. The person decides that.
@@ -144,6 +150,9 @@ ends. If some wait already, it does so at once. While it waits, the page says "L
 comments", so people know that somebody will answer. Start it as a background task that wakes you when it ends. Do not call
 `pending` again and again instead: that costs you a turn each time, and the page does not show that you are there. If you have no background
 tasks, call it in the foreground with a limit, `timeout 600 marginalia comments wait`, and again when the time is over.
+
+If a program can find the answers, or you want to go through all comments of a folder, a script saves you many calls: `marginalia help
+live`.
 
 It prints this:
 
@@ -367,5 +376,7 @@ is no other copy.
 ## See Also
 
 - `marginalia help configuration`: all settings
+- `marginalia help javascript`: the same in a script, with folders
+- `marginalia help live`: a script of your own for `marginalia run`, for work on many comments, tickets or references
 - `marginalia help comments`: the commands for comments
 - `marginalia help serve`: the server and its options

@@ -41,8 +41,8 @@ func TestIndex(t *testing.T) {
 	require.Equal(t, "clang", a.How)
 	require.Equal(t, [][3]any{{"Adds one.", "a.c", 4}}, a.Comments)
 	require.Equal(t, "main", a.Callers[0][0].(Brief).Name)
-	require.Equal(t, "macro", x.Meaning("TWICE and nonsense")["TWICE"].Kind)
-	require.Len(t, x.Meaning("TWICE and nonsense"), 1)
+	require.Equal(t, "macro", x.Meaning("TWICE and nonsense", nil)["TWICE"].Kind)
+	require.Len(t, x.Meaning("TWICE and nonsense", nil), 1)
 	places(t, x)
 }
 

@@ -7,9 +7,8 @@ import {
   useRef,
   useState,
 } from 'react';
-import { flushSync } from 'react-dom';
 import { api } from '../api/client.ts';
-import type { LogEntry } from '../api/types.ts';
+import type { FileLabel, LogEntry } from '../api/types.ts';
 import { lastPart, parse, pathOf } from '../navigation/address.ts';
 import { added } from '../pages/parts.tsx';
 import { prefs } from '../state/prefs.ts';
@@ -30,29 +29,14 @@ const SOURCE = 'Source',
   OLD = 'The earlier project';
 
 export function FileList() {
-  const send = useSend(),
-    field = useRef<HTMLInputElement>(null),
-    tree = useRef<HTMLDivElement>(null),
+  const tree = useRef<HTMLDivElement>(null),
     [typed, setTyped] = useState(''),
     words = useDeferredValue(typed.trim().toLowerCase());
-  useEffect(() => {
-    const slash = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== '/' || e.ctrlKey || e.metaKey) return;
-      if ((e.target as Element).closest?.('input, textarea, select')) return;
-      e.preventDefault();
-      // at once: the next letters are typed already
-      flushSync(() => void send(prefs.set({ hideFiles: false })));
-      field.current?.focus();
-    };
-    document.addEventListener('keydown', slash);
-    return () => document.removeEventListener('keydown', slash);
-  }, [send]);
   return (
     <nav id="files" aria-label="Files">
       <input
         className="field"
         id="filter"
-        ref={field}
         type="search"
         placeholder="Find a file or a name  /"
         aria-label="Find a file or a name"
@@ -83,7 +67,20 @@ function useCurrentFile() {
   if (now) last.current = now;
   return last.current;
 }
-function File({ path, text }: { path: string; text: string }) {
+const NONE: Record<string, FileLabel> = {};
+// what a script of the repository calls the files
+const useLabels = () => useApp(selectWork)?.labels.names ?? NONE;
+function File({
+  path,
+  text,
+  behind,
+  side,
+}: {
+  path: string;
+  text: string;
+  behind?: string; // in small letters
+  side?: string;
+}) {
   const world = useWorld(),
     { threads, changed } = useServer(),
     current = useCurrentFile() === path,
@@ -96,7 +93,11 @@ function File({ path, text }: { path: string; text: string }) {
       title={path}
       aria-current={current ? 'page' : undefined}
     >
-      <span>{text}</span>
+      <span>
+        {text}
+        {behind && <small className="behind"> {behind}</small>}
+      </span>
+      {side && <small>{side}</small>}
       {open > 0 && (
         <small className={waiting ? 'wait' : undefined} title="comments">
           {open} ✎
@@ -105,6 +106,40 @@ function File({ path, text }: { path: string; text: string }) {
       {lines && <small className="good">{added(...lines)}</small>}
     </a>
   );
+}
+// The files of one place. If two of them have the same label, their names stand behind.
+function Files({
+  paths,
+  name,
+}: {
+  paths: string[];
+  name: (p: string) => string;
+}) {
+  const labels = useLabels(),
+    n = new Map<string | undefined, number>();
+  for (const p of paths) {
+    const l = labels[p]?.label;
+    n.set(l, (n.get(l) ?? 0) + 1);
+  }
+  return paths.map(p => {
+    const { label, side } = labels[p] ?? {};
+    return (
+      <File
+        key={p}
+        path={p}
+        text={label ?? name(p)}
+        behind={label && n.get(label)! > 1 ? name(p) : ''}
+        side={side}
+      />
+    );
+  });
+}
+// Files from everywhere: here only the path says which one it is.
+function Anywhere({ paths }: { paths: string[] }) {
+  const labels = useLabels();
+  return paths.map(p => (
+    <File key={p} path={p} text={short(p)} behind={labels[p]?.label} />
+  ));
 }
 // Its contents are made when it is opened: the earlier project has 2,000 files.
 function Folder({
@@ -156,9 +191,7 @@ function Inside({ prefix, paths }: { prefix: string; paths: string[] }) {
           name={d.slice(prefix.length, -1)}
         />
       ))}
-      {own.map(p => (
-        <File key={p} path={p} text={p.slice(prefix.length)} />
-      ))}
+      <Files paths={own} name={p => p.slice(prefix.length)} />
     </>
   );
 }
@@ -223,7 +256,9 @@ function Everything() {
     // not again when only the world has changed
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [current, send]);
-  const collections = useApp(selectWork)?.collections ?? [],
+  const work = useApp(selectWork),
+    collections = work?.collections ?? [],
+    problems = work?.labels.problems ?? [],
     tickets = [
       ...new Set(
         within(files, 'ttmp/').flatMap(
@@ -233,13 +268,16 @@ function Everything() {
     ].reverse();
   return (
     <div>
+      {problems.map(p => (
+        <pre key={p} className="mistake">
+          {p}
+        </pre>
+      ))}
       {collections.map(c => (
         <Part key={c.name} name={c.name} facet={c.facet}>
           {() =>
             c.texts.length ? (
-              c.texts.map(t => (
-                <File key={t.path} path={t.path} text={textName(t.path)} />
-              ))
+              <Files paths={c.texts.map(t => t.path)} name={textName} />
             ) : (
               <p className="dim">
                 Nothing yet. Files like {c.files} appear here.
@@ -301,11 +339,7 @@ function Source() {
           name={d}
         />
       ))}
-      {rest
-        .filter(p => !p.includes('/'))
-        .map(p => (
-          <File key={p} path={p} text={p} />
-        ))}
+      <Files paths={rest.filter(p => !p.includes('/'))} name={p => p} />
     </>
   );
 }
@@ -338,9 +372,7 @@ function Changed() {
           </option>
         ))}
       </select>
-      {(all ? news : news.slice(0, MANY)).map(p => (
-        <File key={p} path={p} text={short(p)} />
-      ))}
+      <Anywhere paths={all ? news : news.slice(0, MANY)} />
       {!all && news.length > MANY && (
         <button type="button" className="btn" onClick={() => showAll(true)}>
           and {news.length - MANY} more
@@ -353,9 +385,11 @@ function Changed() {
 
 function Found({ words }: { words: string }) {
   const world = useWorld(),
+    labels = useLabels(),
     { data: names = [] } = api.useFindQuery(words, { skip: words.length < 2 }),
-    files = [...world.files.all, ...world.old.all].filter(p =>
-      p.toLowerCase().includes(words),
+    fits = (s = '') => s.toLowerCase().includes(words),
+    files = [...world.files.all, ...world.old.all].filter(
+      p => fits(p) || fits(labels[p]?.label),
     );
   return (
     <div>
@@ -371,9 +405,7 @@ function Found({ words }: { words: string }) {
         </Go>
       ))}
       <h3>Files</h3>
-      {files.slice(0, 80).map(p => (
-        <File key={p} path={p} text={short(p)} />
-      ))}
+      <Anywhere paths={files.slice(0, 80)} />
       {!files.length && <p className="dim">No file has that name.</p>}
     </div>
   );

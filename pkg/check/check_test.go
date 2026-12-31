@@ -156,3 +156,12 @@ func TestMilestone(t *testing.T) {
 		"labs/01-a.md": "`boot/image.c:4` boot/first.c early() later() boot/new.c", "boot/new.c": "",
 	}, Options{}))
 }
+
+func TestOwnLinks(t *testing.T) {
+	own := func(file, text string) map[string]string {
+		require.Contains(t, text, "```")
+		return map[string]string{"X-1": "nowhere", "X-12": "nowhere, too"}
+	}
+	require.Equal(t, []string{"link docs/a.md:3 X-1: nowhere", "link docs/a.md:3 X-12: nowhere, too"},
+		run(t, map[string]string{"docs/a.md": "# A\n\nX-1, `X-12` and AX-1, X-123. [X](http://example.com/X-1)\n\n```\nx\n```\n"}, Options{Own: own}))
+}

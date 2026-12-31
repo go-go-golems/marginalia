@@ -11,6 +11,7 @@ import { dockReducer, restored, saved } from '../dock/slice.ts';
 import { cardReducer } from './card.ts';
 import { looksReducer } from './looks.ts';
 import { type Draft, draftsReducer } from './drafts.ts';
+import { paramsReducer } from './params.ts';
 import { peopleReducer } from './people.ts';
 import { prefsReducer, usual } from './prefs.ts';
 import { seenFrom, seenReducer } from './seen.ts';
@@ -24,6 +25,7 @@ const reducer = combineReducers({
   seen: seenReducer,
   people: peopleReducer,
   card: cardReducer,
+  params: paramsReducer,
   looks: looksReducer,
 });
 export type RootState = ReturnType<typeof reducer>;
@@ -36,7 +38,7 @@ function remembered(): Partial<RootState> {
     .filter(d => typeof d?.key === 'string' && typeof d.text === 'string');
   return {
     dock: restored(storage.get('dock')),
-    prefs: { ...usual, ...(storage.get('prefs') as object | null), folded: [] },
+    prefs: { ...usual, ...(storage.get('prefs') as object | null), folded: {} },
     drafts: Object.fromEntries(some.map(d => [d!.key, d!])),
     seen: seenFrom(storage.get('seen')),
   };

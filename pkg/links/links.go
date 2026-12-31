@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Files finds files by their path, or by the end of it.
@@ -83,6 +85,11 @@ func (w World) Pick(p, in string, old bool) (string, bool) {
 	return "", len(mine)+len(theirs) > 0
 }
 
+// Written finds what can be a file in the words of a text: boot/image.c, boot/image.c:90
+// and boot/image.c:90-94,120. Its parts are the path, two lines, and more lines. Any word
+// with a dot can be a file: whether there is one, Pick says. It is FILE in links.ts.
+var Written = regexp.MustCompile(`((?:[\w.-]+/)*[\w.-]*[\w-]\.[A-Za-z]\w*\b)(?::(\d+)(?:[-–](\d+))?((?:,\d+(?:[-–]\d+)?)*))?`)
+
 var (
 	scheme = regexp.MustCompile(`^[\w+.-]+:`)
 	lines  = regexp.MustCompile(`^L(\d+)(?:-L?(\d+))?$`)
@@ -122,4 +129,36 @@ func Lines(hash string) (string, string) {
 // Slug is the place of a heading.
 func Slug(s string) string {
 	return spaces.ReplaceAllString(strings.TrimSpace(odd.ReplaceAllString(strings.ToLower(s), "")), "-")
+}
+
+// ---- words for which the script of a repository has a link
+
+func inWord(r rune) bool { return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r) }
+
+// Whole says whether text[from:to] is no part of a longer word: GOJA-06 does not stand in
+// GOJA-068.
+func Whole(text string, from, to int) bool {
+	before, _ := utf8.DecodeLastRuneInString(text[:from])
+	first, _ := utf8.DecodeRuneInString(text[from:to])
+	last, _ := utf8.DecodeLastRuneInString(text[from:to])
+	behind, _ := utf8.DecodeRuneInString(text[to:])
+	return (from == 0 || !inWord(first) || !inWord(before)) && (to == len(text) || !inWord(last) || !inWord(behind))
+}
+
+// Spelled finds these spellings in a text, the longest one at each place.
+func Spelled(text string, spellings []string) []string {
+	out, all := []string{}, slices.Clone(spellings)
+	slices.SortFunc(all, func(a, b string) int { return len(b) - len(a) })
+	for i := 0; i < len(text); {
+		n := slices.IndexFunc(all, func(w string) bool {
+			return w != "" && strings.HasPrefix(text[i:], w) && Whole(text, i, i+len(w))
+		})
+		if n < 0 {
+			i++
+			continue
+		}
+		out = append(out, all[n])
+		i += len(all[n])
+	}
+	return out
 }
