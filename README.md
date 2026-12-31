@@ -156,6 +156,7 @@ the whole loop, what to do with requests that change something, and how to write
 | `marginalia comments pending`, `show ID`, `list` | print what waits, one comment, or all as rows |
 | `marginalia comments reply ID`, `ask PATH LINES` | write an answer or a question, from standard input |
 | `marginalia comments resolve ID` | marks one as resolved |
+| `marginalia run FILE` | runs a script that reads and answers comments, or serves the page: `marginalia help live` |
 | `marginalia doing "NOW" "NEXT"` | shows on the page what is being worked on |
 | `marginalia names find WORD`, `names show NAME` | look up a name, its callers and its uses |
 | `marginalia names allow`, `names check` | show and allow the programs for names, and see what they find |
@@ -205,6 +206,7 @@ module.exports = site("go-go-goja").tickets(t => t
 
 - The script can say all that YAML can: `marginalia help javascript` ([as a file](pkg/doc/javascript.md)). It cannot read files outside of the
   repository, start programs or use the network.
+- A script for `marginalia run` can also read and answer comments: `marginalia help live` ([as a file](pkg/doc/live.md)).
 - `marginalia types > marginalia.d.ts` lets an editor offer the words of a script and mark mistakes.
 - It can also make pages of its own, turn words into links, fill the cards, show documents of one kind in another way, and choose what a name in a
   text means.

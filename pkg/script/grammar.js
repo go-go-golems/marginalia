@@ -4,11 +4,11 @@
 'use strict';
 
 // ---- misuse: what is wrong, what would be right, and in which line
-const HERE = /\(?([^\s(]+):\d+:\d+/.exec(new Error().stack.split('\n')[1])[1];
+const OURS = /^marginalia\/(grammar|run|live)\.js$/;
 function where() {
   for (const l of new Error().stack.split('\n').slice(1)) {
     const m = /\(?([^\s(]+):(\d+):\d+\(\d+\)\)?$/.exec(l.trim());
-    if (m && m[1] !== HERE) return `${m[1]}:${m[2]}`;
+    if (m && !OURS.test(m[1])) return `${m[1]}:${m[2]}`;
   }
   return '';
 }
@@ -707,6 +707,7 @@ const host = {
   module: known(exports, '"marginalia"'),
   unknown,
   Misuse,
+  known,
   fail: s => fail(s),
   documented,
   speaks: name => {

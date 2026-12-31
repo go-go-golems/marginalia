@@ -2,6 +2,7 @@ package script
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -149,8 +150,7 @@ func (s *Script) questions(file, text string) ([]question, [][]string) {
 // stands, or "" if it is no file.
 func (s *Script) Links(ctx context.Context, file, text string) Links {
 	out := Links{map[string]Link{}, map[string]string{}, []string{}}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer s.lock(ctx)()
 	err := s.fresh(ctx)
 	if len(s.rules.Links) == 0 {
 		return out
@@ -200,4 +200,14 @@ func (s *Script) Links(ctx context.Context, file, text string) Links {
 		}
 	}
 	return out
+}
+
+// Lost gives the words of a text that should lead somewhere by a link of the script and do
+// not, each with the problem, for marginalia check. The second are mistakes in rules.
+func (s *Script) Lost(ctx context.Context, file, text string) (map[string]string, []string) {
+	own, out := s.Links(ctx, file, text), map[string]string{}
+	for w, rule := range own.Nowhere {
+		out[w] = fmt.Sprintf("the link %q leads nowhere", rule)
+	}
+	return out, own.Problems
 }

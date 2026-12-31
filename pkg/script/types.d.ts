@@ -1,4 +1,5 @@
-// The words of .marginalia.js and .marginalia.d, for an editor. Made by: marginalia types
+// The words of .marginalia.js, of .marginalia.d and of a script for marginalia run, for an
+// editor. Made by: marginalia types
 // Write this above a script:
 //   // @ts-check
 //   /// <reference path="./marginalia.d.ts" />
@@ -90,4 +91,86 @@ declare module 'marginalia' {
 
   // ---- the words
   /*builders*/
+}
+
+/** Only for a script that a person starts: marginalia run FILE */
+declare module 'marginalia/live' {
+  import { Query, SiteBuilder, SourceSymbol } from 'marginalia';
+
+  /** Opens the repository of a folder, or of the present one; site takes the place of its settings */
+  export function open(folder?: string, site?: SiteBuilder): Repository;
+  /** What stands after the file: marginalia run FILE -- one two */
+  export const args: readonly string[];
+
+  export interface Repository {
+    readonly title: string;
+    readonly root: string;
+    readonly comments: Comments;
+    /** Begins a comment on a line, or on [first, last] */
+    ask(path: string, lines: number | [number, number], text: string): Comment;
+    /** Says on the page what the LLM does now, the present task first; nothing: it is idle */
+    doing(...tasks: string[]): void;
+    /** The entries of a query: get(tickets().where(t => t.open > 0)) */
+    get<T>(query: Query<T>): T[];
+    readonly symbols: {
+      /** The names of the source that fit a text, the best first */
+      find(text: string): SourceSymbol[];
+    };
+    /** What leads nowhere, as marginalia check */
+    check(options?: { paths?: string[]; tickets?: boolean }): Finding[];
+    /** A file of the repository, now or at a tag */
+    read(path: string, tag?: string): string;
+    /** Calls a function for each comment that waits, once for each new message, after the last line */
+    on(what: 'comment', f: (c: Comment) => unknown): this;
+    /** Serves the page after the last line, on port 8767 if there is no other */
+    serve(options?: { port?: number; network?: string[] }): this;
+  }
+  export interface Comments {
+    /** Those that wait for an answer, the oldest first */
+    waiting(): Comment[];
+    /** The same, but waits until there is one, or until the seconds are over */
+    wait(options?: { seconds?: number; within?: string | string[] }): Comment[];
+    get(id: string): Comment;
+    all(options?: { state?: State; path?: string }): Comment[];
+  }
+  export type State = /*states*/ string;
+  export interface Comment {
+    readonly id: string;
+    readonly state: State;
+    /** what it is on; null: not on a file */
+    readonly path: string | null;
+    /** where the lines are now; null: on the whole file */
+    readonly line: number | null;
+    readonly end: number | null;
+    /** false: the lines have changed since */
+    readonly exact: boolean;
+    /** the lines as they were */
+    readonly quote: string[];
+    readonly selected: string | null;
+    readonly url: string | null;
+    readonly title: string | null;
+    /** of the last message */
+    readonly text: string;
+    readonly name: string | null;
+    readonly when: string;
+    readonly messages: Message[];
+    /** Answers as the LLM, in Markdown */
+    reply(text: string): Comment;
+    resolve(): Comment;
+  }
+  export interface Message {
+    readonly by: 'reader' | 'llm';
+    readonly name: string | null;
+    readonly text: string;
+    readonly when: string;
+    /** false: for the other people, and not for the LLM */
+    readonly ask: boolean;
+  }
+  export interface Finding {
+    kind: string;
+    path: string;
+    line: number;
+    written: string;
+    problem: string;
+  }
 }

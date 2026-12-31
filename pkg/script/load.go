@@ -27,16 +27,21 @@ var grammar string
 //go:embed run.js
 var answers string
 
-const module = "marginalia" // what a script writes in require("…")
+const (
+	module   = "marginalia" // what a script writes in require("…")
+	LiveName = module + "/live"
+)
 
 // rules is a runtime in which the files have run, and what they have described.
 type rules struct {
 	runtime *engine.Runtime
 	answers *goja.Object // what run.js gives
 	from    *origin
-	timer   *timer       // of the call that runs now
-	names   *names.Names // of the source; nil until Attach
-	asked   bool         // whether a rule wants to know them: then its answers depend on them
+	modules map[string]goja.Value // that only a program has
+	timer   *timer                // of the call that runs now; nil if it has no limit
+	names   *names.Names          // of the source; nil until Attach
+	program context.Context       // of the program that runs now, or nil
+	asked   bool                  // whether a rule wants to know them: then its answers depend on them
 	description
 }
 
@@ -113,13 +118,18 @@ func (r *rules) describe(ctx context.Context, name string, files []string) (*con
 	said, err := r.call(ctx, limit, func(vm *goja.Runtime) (goja.Value, error) {
 		return r.run(vm, files, name == FolderName, filepath.Base(r.from.root))
 	})
-	if err == nil {
-		err = json.Unmarshal([]byte(said), &r.description)
-	}
 	if err != nil {
 		return nil, errors.Wrap(err, name)
 	}
-	c, err := config.Read(r.from.root, name, r.Settings)
+	return r.described(r.from.root, name, said)
+}
+
+// described reads what the grammar has made of a site.
+func (r *rules) described(root, name, said string) (*config.Config, error) {
+	if err := json.Unmarshal([]byte(said), &r.description); err != nil {
+		return nil, errors.Wrap(err, name)
+	}
+	c, err := config.Read(root, name, r.Settings)
 	if err != nil {
 		return nil, err
 	}
@@ -158,8 +168,15 @@ func (r *rules) close() {
 // gone: others get the result, too.
 func (r *rules) call(ctx context.Context, d time.Duration, f func(vm *goja.Runtime) (goja.Value, error)) (string, error) {
 	v, err := r.runtime.Owner.Call(context.WithoutCancel(ctx), "script", func(_ context.Context, vm *goja.Runtime) (any, error) {
+		before := r.timer
 		r.timer = limited(vm, d)
-		defer r.timer.end()
+		defer func() {
+			r.timer.end()
+			r.timer = before
+			if r.program != nil && r.program.Err() != nil { // end has taken this away, too
+				vm.Interrupt(stopped)
+			}
+		}()
 		v, err := f(vm)
 		if err != nil {
 			return "", err
@@ -172,14 +189,19 @@ func (r *rules) call(ctx context.Context, d time.Duration, f func(vm *goja.Runti
 	return v.(string), nil
 }
 
+func asJSON(x any) (string, error) {
+	b, err := json.Marshal(x)
+	return string(b), err
+}
+
 // ask gives a question to run.js, and reads its answer. A mistake in a rule is an error.
 func (r *rules) ask(ctx context.Context, d time.Duration, name string, in, out any) error {
-	b, err := json.Marshal(in)
+	question, err := asJSON(in)
 	if err != nil {
 		return err
 	}
 	said, err := r.call(ctx, d, func(vm *goja.Runtime) (goja.Value, error) {
-		return call(r.answers, name, vm.ToValue(string(b)))
+		return call(r.answers, name, vm.ToValue(question))
 	})
 	if err != nil {
 		return err
@@ -220,7 +242,7 @@ func limited(vm *goja.Runtime, d time.Duration) *timer {
 
 // without does something that is not the fault of the script: its time does not count.
 func (t *timer) without(f func()) {
-	if t.t.Stop() {
+	if t != nil && t.t.Stop() {
 		t.left -= time.Since(t.at)
 		defer func() {
 			t.at = time.Now()
@@ -263,11 +285,10 @@ func call(o *goja.Object, name string, args ...goja.Value) (goja.Value, error) {
 	return f(goja.Undefined(), args...)
 }
 
-// run loads the grammar and then the files, and gives what they describe, as JSON.
-func (r *rules) run(vm *goja.Runtime, files []string, folder bool, title string) (goja.Value, error) {
+// prepare loads our own files, and gives what grammar.js has for the program.
+func (r *rules) prepare(vm *goja.Runtime) (*goja.Object, error) {
 	vm.SetMaxCallStackSize(depth)
-	exports := vm.NewObject()
-	host, err := ours(vm, "grammar.js", grammar, "exports", exports)
+	host, err := ours(vm, "grammar.js", grammar, "exports", vm.NewObject())
 	if err != nil {
 		return nil, err
 	}
@@ -277,7 +298,13 @@ func (r *rules) run(vm *goja.Runtime, files []string, folder bool, title string)
 	if r.answers, err = ours(vm, "run.js", answers, "host", host); err != nil {
 		return nil, err
 	}
-	if err := vm.Set("require", r.require(vm, host)); err != nil {
+	return host, vm.Set("require", r.require(vm, host))
+}
+
+// run gives what the files describe, as JSON.
+func (r *rules) run(vm *goja.Runtime, files []string, folder bool, title string) (goja.Value, error) {
+	host, err := r.prepare(vm)
+	if err != nil {
 		return nil, err
 	}
 	all := []any{}
@@ -305,6 +332,12 @@ func (r *rules) require(vm *goja.Runtime, host *goja.Object) func(goja.FunctionC
 		n := c.Argument(0).String()
 		if n == module {
 			return host.Get("module")
+		}
+		if m, ok := r.modules[n]; ok {
+			return m
+		}
+		if n == LiveName {
+			return wrong("%q is only for a script that a person starts: marginalia run FILE", n)
 		}
 		if !strings.HasPrefix(n, "./") && !strings.HasPrefix(n, "../") {
 			return wrong("there is no module %q here: a script can load %q and files of the repository, such as %q", n, module, "./lib/months.js")

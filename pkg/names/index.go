@@ -574,11 +574,19 @@ func (x *Index) In(fits func(path string) bool) []Told {
 	return x.told(out)
 }
 
+// About is the comment above a name, or empty.
+func (x *Index) About(id string) string {
+	n := x.names[id]
+	if n == nil {
+		return ""
+	}
+	return comment(x.lines[n.path], n.first, n.last)
+}
+
 func (x *Index) told(some []Brief) []Told {
 	out := make([]Told, len(some))
 	for i, b := range some {
-		n := x.names[b.ID]
-		out[i] = Told{b, comment(x.lines[n.path], n.first, n.last)}
+		out[i] = Told{b, x.About(b.ID)}
 	}
 	return out
 }

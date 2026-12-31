@@ -903,10 +903,10 @@ MARG-INDEX-SCOPE
   tasks
 ```
 
-### Example 18: a server with its own reaction (not run)
+### Example 18: a server with its own reaction
 
 Both halves together. The script opens the repository with a site of its own, reacts to new comments, and
-serves the page. This is a sketch for the last step of the implementation.
+serves the page. It was a sketch until the last step of the implementation, and runs now.
 
 ```js
 const { site, by } = require("marginalia");
@@ -1418,7 +1418,7 @@ commands use already:
 | JavaScript | Go |
 |---|---|
 | `m.comments.waiting()` | `Store.Threads`, those with `Waiting` |
-| `m.comments.wait({ seconds, within })` | the loop of `marginalia comments wait`; `within` needs the filter for folders from the ticket MARG-UX |
+| `m.comments.wait({ seconds, within })` | `Store.Wait`, which `marginalia comments wait` uses, too |
 | `m.comments.get(id)`, `.all({ state, path })` | `Store.Thread`, `Store.Threads` |
 | `c.reply(text)`, `c.resolve()` | `Store.Say`, `Store.Resolve` |
 | `m.ask(path, [first, last], text)` | `Store.NewThread` |
@@ -2025,10 +2025,19 @@ use the blocks of step 6. The first half of step 7 needs no script, and could co
 - **There is no function `Finish`.** `config.Read(root, from, bytes)` takes settings from anywhere. The script
   gives them as JSON with the names of the YAML file, and JSON is YAML. So one decoder with one set of checks
   reads both.
-- **`console.log` does not exist.** Its text would need a place where the author sees it. An error with a text is
+- **`console.log` does not exist in `.marginalia.js`.** Its text would need a place where the author sees it. An error with a text is
   the way to look at a value today: `throw new Error(JSON.stringify(x))`.
 - **A text has a field `collection`** since the names in the list of files. A rule in a collection does not need
   it, but `texts()` gives the texts of all collections.
+- **The functions of `marginalia/live` take and give JSON,** and `live.js` makes objects of it. The design wanted to
+  build them field by field in Go. With JSON, no value of Go can get into a script by mistake, and a misspelled
+  field is a mistake with a suggestion, as in the rules.
+- **`on` and `serve` begin after the last line of a script.** So the order in which it calls them does not matter, and
+  a mistake below them ends it before a page is open. `comments.wait()` beside them is a mistake.
+- **A site in `open(".", site(…))` lives in the runtime of the script,** because its functions do. The rules of the page
+  and the functions of `on` take turns there. Who wants a turn takes the lock of the site first. Without this order,
+  `m.check()` in a function of `on` and a page that opens at the same time wait for each other for ever.
+- **`console.log` exists for `marginalia run` only.**
 - **The first page** shows folders as well, because it has the same lists. The sample repository of the browser
   tests has a home collection with folders.
 

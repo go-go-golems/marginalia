@@ -151,6 +151,9 @@ comments", so people know that somebody will answer. Start it as a background ta
 `pending` again and again instead: that costs you a turn each time, and the page does not show that you are there. If you have no background
 tasks, call it in the foreground with a limit, `timeout 600 marginalia comments wait`, and again when the time is over.
 
+If a program can find the answers, or you want to go through all comments of a folder, a script saves you many calls: `marginalia help
+live`.
+
 It prints this:
 
 ```
@@ -374,5 +377,6 @@ is no other copy.
 
 - `marginalia help configuration`: all settings
 - `marginalia help javascript`: the same in a script, with folders
+- `marginalia help live`: a script of your own for `marginalia run`, for work on many comments, tickets or references
 - `marginalia help comments`: the commands for comments
 - `marginalia help serve`: the server and its options

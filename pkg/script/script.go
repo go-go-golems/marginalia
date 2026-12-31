@@ -50,6 +50,7 @@ type Script struct {
 	mu     sync.Mutex // for all that follows. It is taken before the locks of the others
 	rules  *rules
 	from   *origin
+	fixed  bool      // it belongs to a program, and does not change or end by itself
 	looked time.Time // when the files of the script were compared
 	renewed
 	stamp  string    // of the files from which the runtime has its entries
@@ -90,7 +91,9 @@ func (s *Script) Attach(r *repo.Repo, p *project.Project, n *names.Names) {
 func (s *Script) Close() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.rules.close()
+	if !s.fixed {
+		s.rules.close()
+	}
 }
 
 // fresh gives the entries to the runtime, if a file has changed since the last time.

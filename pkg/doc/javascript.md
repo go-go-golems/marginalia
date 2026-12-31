@@ -607,6 +607,8 @@ A script runs whenever you start Marginalia in its repository, and nobody asks y
   0.2 seconds. What took too long is tried again after half a minute, or when a file changes.
 - Memory has no limit of its own. A script that fills it can stop Marginalia.
 
+A script for `marginalia run` can do more, because a person starts it: `marginalia help live`.
+
 ## Changing the script
 
 While the server runs, you can change the script and look at the page: the new rules take the place of the old ones as soon as a file is

@@ -25,6 +25,7 @@ import (
 // origin is what a script was made from.
 type origin struct {
 	root  string
+	given map[string][]byte // files that are not on the disk, such as standard input
 	found []string          // which of the three names there are
 	parts []string          // the files that describe the repository
 	read  map[string]string // each file that was asked for, also a missing one, and its stamp
@@ -104,6 +105,9 @@ func (o *origin) changed() bool {
 func (o *origin) source(p string) ([]byte, error) {
 	// before it is read: a change in between is noticed the next time
 	o.read[p] = repo.StampOf(filepath.Join(o.root, p))
+	if b, ok := o.given[p]; ok {
+		return translated(p, b)
+	}
 	f, err := os.OpenInRoot(o.root, p)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, require.ModuleFileDoesNotExistError
@@ -119,6 +123,10 @@ func (o *origin) source(p string) ([]byte, error) {
 	if err != nil || path.Ext(p) != ".js" {
 		return b, err
 	}
+	return translated(p, b)
+}
+
+func translated(p string, b []byte) ([]byte, error) {
 	out, err := tsscript.TransformSource(tsscript.Source{Path: path.Base(p), Contents: b},
 		tsscript.Options{Target: api.ESNext, Format: api.FormatCommonJS, Sourcemap: api.SourceMapInline})
 	if err != nil { // it knows only the last part of the path
@@ -144,7 +152,7 @@ const often = 200 * time.Millisecond // between two looks at the files of the sc
 // renew takes new rules, if the files of the script have changed. If something is wrong with
 // them, the old ones stay. New settings need a new start: much was made from the old ones.
 func (s *Script) renew(ctx context.Context) {
-	if time.Since(s.looked) < often {
+	if s.fixed || time.Since(s.looked) < often {
 		return
 	}
 	s.looked = time.Now()

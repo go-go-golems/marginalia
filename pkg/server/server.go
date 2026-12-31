@@ -85,7 +85,7 @@ func (s *Server) Run(ctx context.Context, port int, ready func()) error {
 	}
 	l, err := (&net.ListenConfig{}).Listen(ctx, "tcp4", fmt.Sprintf("%s:%d", host, port))
 	if errors.Is(err, syscall.EADDRINUSE) {
-		return errors.Errorf("port %d is in use, perhaps by the page of another repository: choose one with --port", port)
+		return errors.Errorf("port %d is in use, perhaps by the page of another repository: choose another one", port)
 	}
 	if err != nil {
 		return err
@@ -119,6 +119,9 @@ func (s *Server) Run(ctx context.Context, port int, ready func()) error {
 	defer s.names.Close()
 	return g.Wait()
 }
+
+// Names are those of the source. They end with Run.
+func (s *Server) Names() *names.Names { return s.names }
 
 // Wrong is a request that cannot be answered: its code and why.
 type Wrong struct {

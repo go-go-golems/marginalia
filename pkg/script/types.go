@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/dop251/goja"
+	"github.com/go-go-golems/marginalia/pkg/comments"
 	"github.com/pkg/errors"
 )
 
@@ -83,7 +84,8 @@ func Types() (string, error) {
 		}
 	}
 	builders.WriteString("  }\n")
-	return strings.NewReplacer("  /*entries*/\n", entries.String(), "  /*builders*/\n", builders.String()).Replace(declarations), nil
+	return strings.NewReplacer("  /*entries*/\n", entries.String(), "  /*builders*/\n", builders.String(),
+		"/*states*/ string", "'"+strings.Join(comments.States, "' | '")+"'").Replace(declarations), nil
 }
 
 func builderOf(kind string) string { return strings.ToUpper(kind[:1]) + kind[1:] + "Builder" }

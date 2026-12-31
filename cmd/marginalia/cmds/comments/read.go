@@ -187,18 +187,9 @@ func rows(ctx context.Context, e *common.Env, ts []comments.Thread, gp middlewar
 			return err
 		}
 		_, first, last, exact := place(e, t, on)
-		state := "answered"
-		switch {
-		case t.Resolved:
-			state = "resolved"
-		case t.Waiting:
-			state = "waiting"
-		case t.Messages[len(t.Messages)-1].Author == comments.Reader:
-			state = "among people"
-		}
 		end := t.Messages[len(t.Messages)-1]
 		if err := gp.AddRow(ctx, types.NewRow(
-			types.MRP("id", t.ID), types.MRP("state", state), types.MRP("path", deref(t.Path)),
+			types.MRP("id", t.ID), types.MRP("state", t.State()), types.MRP("path", deref(t.Path)),
 			types.MRP("url", deref(t.URL)), types.MRP("title", deref(t.Title)),
 			types.MRP("line", first), types.MRP("end", last), types.MRP("exact", exact),
 			types.MRP("messages", len(t.Messages)), types.MRP("name", deref(end.Name)),
@@ -209,17 +200,6 @@ func rows(ctx context.Context, e *common.Env, ts []comments.Thread, gp middlewar
 		}
 	}
 	return nil
-}
-
-func waiting(ctx context.Context, e *common.Env) ([]comments.Thread, error) {
-	all, err := e.Store.Threads(ctx, comments.Comment)
-	out := all[:0]
-	for _, t := range all {
-		if t.Waiting {
-			out = append(out, t)
-		}
-	}
-	return out, err
 }
 
 func one(ctx context.Context, e *common.Env, id string) (*comments.Thread, error) {
@@ -315,20 +295,10 @@ it prints before you call it again.
 }
 
 func (c *pending) get(ctx context.Context, e *common.Env) ([]comments.Thread, error) {
-	for {
-		ts, err := waiting(ctx, e)
-		if err != nil || len(ts) > 0 || !c.wait {
-			return ts, err
-		}
-		if err := e.Store.Beat(); err != nil {
-			return nil, err
-		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(time.Second):
-		}
+	if c.wait {
+		return e.Store.Wait(ctx, nil)
 	}
+	return e.Store.Waiting(ctx)
 }
 
 func (c *pending) RunIntoWriter(ctx context.Context, v *values.Values, w io.Writer) error {

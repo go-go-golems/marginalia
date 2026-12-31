@@ -2,7 +2,6 @@ package cmds
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strings"
 
@@ -74,15 +73,11 @@ func (c *CheckCommand) RunIntoGlazeProcessor(ctx context.Context, v *values.Valu
 		defer n.Close()
 		script.Attach(r, p, n)
 		o.Own = func(file, text string) map[string]string {
-			own := script.Links(ctx, file, text)
-			for _, x := range own.Problems {
+			out, problems := script.Lost(ctx, file, text)
+			for _, x := range problems {
 				if !slices.Contains(wrong, x) {
 					wrong = append(wrong, x)
 				}
-			}
-			out := map[string]string{}
-			for w, rule := range own.Nowhere {
-				out[w] = fmt.Sprintf("the link %q leads nowhere", rule)
 			}
 			return out
 		}

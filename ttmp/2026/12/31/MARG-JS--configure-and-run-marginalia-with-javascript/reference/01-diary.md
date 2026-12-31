@@ -10,6 +10,8 @@ DocType: reference
 Intent: long-term
 Owners: []
 RelatedFiles:
+    - Path: repo://pkg/live/live.go
+      Note: the direct API
     - Path: repo://pkg/script/run.js
       Note: divides lists into folders
     - Path: repo://pkg/script/script.go
@@ -1112,4 +1114,85 @@ ask its author.
 ```text
 GOWORK=off go test ./pkg/script -run "Types|Help" && GOWORK=off go test ./pkg/server -run Expl
 cd web && npx vitest run src/types.test.ts
+```
+
+## Step 17: Scripts that act: marginalia run
+
+The last step is a second module. `.marginalia.js` describes, and cannot change anything. A file for `marginalia run` is started by a person, and with
+`marginalia/live` it can read and answer comments, look things up, and serve the page. With this, all twelve steps of the guide are built.
+
+### Prompt Context
+
+**User prompt (verbatim):** the second one in Step 8.
+
+**Assistant interpretation:** Step 12 of the guide, with examples 11 and 18.
+
+**Inferred user intent:** An agent or a person should be able to do work on many comments with one script, instead of one command for each.
+
+**Commit (code):** "marginalia run: scripts that read and answer comments"
+
+### What I did
+
+- `pkg/live` has the module: `live.js` with the words, `live.go` with the repository, `on` and `serve`, and `comments.go` with a comment as data.
+- `pkg/script/program.go` runs such a file. It shares the runtime, `require` and the messages for mistakes with `.marginalia.js`, but has no limit
+  for the time.
+- The loop of `comments wait`, the words for the state of a comment, and the part of `check` that asks the script moved from the commands to
+  `pkg/comments` and `pkg/script`. Commands and scripts now use the same functions.
+- `marginalia types` declares the second module, too. `marginalia help live` is a page of its own.
+
+### Why
+
+- **Why JSON between Go and the script?** The spike handed over structures of Go. `Thread.Line` is a pointer there, and `c.line === 2` was false without
+  any message. A function that can only give JSON cannot do that.
+- **Why a separate package?** `pkg/script` is needed by the server. The module needs the server for `serve`. In one package, both would import each other.
+- **Why do `on` and `serve` start after the last line?** Otherwise a function of `on` could run while the script is still at work, in the middle of
+  another function. JavaScript has no protection against that, and people do not expect it.
+
+### What worked
+
+- Example 11 ran without a change. Example 18 needed no change, either.
+- Ctrl-C ends a script at every place that I tried: an endless loop, `wait()`, a loop in a `catch` behind it, a function of `on`, and a rule of its own site.
+  The test gives each of them 0.2 seconds, and all end in less than 2.
+- The help page has four examples, and `TestHelp` runs all of them.
+
+### What didn't work
+
+- **A test opened the wrong repository.** I had written `open(".", site(…))`, and `"."` meant the folder in which the *process* runs. For `go test` that is
+  `pkg/live`, so the script opened Marginalia's own repository, with its real comments. The test would have answered them. I saw it from a message that
+  made no sense, `there is no file "a.py" in the repository`, although the script had just found a name in that file. The database was empty and older than the
+  test, so nothing was lost. Two changes followed: a relative folder now counts from `--repo`, and the tests run in an empty folder outside of any repository.
+- **`Object.freeze` on a list from Go** gave `TypeError: Host object field 0 cannot be made read-only`. `args` was the only value that did not go through JSON.
+- **I used words that do not exist, five times:** `.pattern()` for `.match()`, `p.get()` on a page, `m.get(q => …)`, `.names([])`, and the address `/texts`, which
+  Marginalia uses itself. Each time the message named the line, and four times also what is needed instead. This was the first long use of these messages by
+  somebody who did not look up the words first.
+
+### What I learned
+
+- The runtime of go-go-goja knows from the context whether a call comes from inside. Then it runs at once and does not wait for its turn. So the
+  context has to be passed on, and a plain `context.Background()` in the wrong place would stop everything.
+
+### What was tricky to build
+
+- **Two locks in two orders.** The page takes the lock of the script and then waits for the runtime. A function of `on` has the runtime, and `m.check()` in it
+  wanted the lock. `Program.Do` now takes the lock first, and marks the context, so that `Links` knows that its caller has it. I took this out once to see
+  the test fail: it does, after its 10 seconds.
+- **The time limit of a rule takes Ctrl-C away.** Both use the same signal of goja, and a rule clears it at its end. If the user stopped the script
+  meanwhile, the signal is now set again.
+
+### What warrants a second pair of eyes
+
+- `Script.lock` in `pkg/script/program.go`: only `Links` uses it, because only `check` calls the script from inside. Another function of `marginalia/live` that
+  asks the own site would need it, too.
+
+### What should be done in the future
+
+- The page waits while a function of `on` runs, if the site is from the same script. A function that takes a minute would be felt. None does today.
+- A script cannot start programs. An agent that wants to call another one still needs the commands.
+
+### Code review instructions
+
+```text
+GOWORK=off go test -race ./pkg/live ./pkg/script
+marginalia help live
+marginalia run - <<< 'console.log(require("marginalia/live").open().title)'
 ```

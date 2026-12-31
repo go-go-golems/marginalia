@@ -56,13 +56,15 @@ function check(scripts: string[]): string[] {
   }
 }
 
-test('the examples of the help page', () => {
-  const page = readFileSync(join(pkg, 'doc/javascript.md'), 'utf8'),
+test('the examples of the help pages', () => {
+  const page = ['javascript', 'live']
+      .map(p => readFileSync(join(pkg, `doc/${p}.md`), 'utf8'))
+      .join('\n'),
     // those that begin with a file name belong together, and import each other
     all = [...page.matchAll(/```js\n(.*?)```/gs)]
       .map(m => m[1]!)
       .filter(s => !/^\/\/ \S+\.js\n/.test(s));
-  expect(all.length).toBeGreaterThan(10);
+  expect(all.length).toBeGreaterThan(14);
   // it cannot know the words of a fragment
   expect(check(all)).toEqual([
     expect.stringMatching(/Property 'byDate' does not exist on type 'Tickets/),
@@ -82,6 +84,7 @@ test('mistakes', () => {
         `module.exports = site("x").card("file", c => c.text(f => f.nme)).card("my link", c => c.text(l => l.word));`,
       begin +
         `symbols("*.go").where(s => s.line > 3).order((a, b) => a.line - b.lines);`,
+      `const { open } = require("marginalia/live");\nfor (const c of open().comments.wait({ second: 3 })) c.repli(c.txt);`,
     ]),
   ).toEqual([
     "0:2: Property 'ticket' does not exist on type 'SiteBuilder'. Did you mean 'tickets'?",
@@ -90,5 +93,8 @@ test('mistakes', () => {
     "2:2: Type 'string' is not assignable to type 'number'.",
     "3:2: Property 'nme' does not exist on type 'File'. Did you mean 'name'?",
     "4:2: Property 'lines' does not exist on type 'SourceSymbol'. Did you mean 'line'?",
+    expect.stringMatching(/^5:2: .*'second' does not exist in type/),
+    "5:2: Property 'repli' does not exist on type 'Comment'. Did you mean 'reply'?",
+    "5:2: Property 'txt' does not exist on type 'Comment'. Did you mean 'text'?",
   ]);
 });

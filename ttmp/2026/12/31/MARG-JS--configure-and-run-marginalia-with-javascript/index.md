@@ -25,8 +25,9 @@ A repository should be able to say in JavaScript how Marginalia shows it: folder
 what appears when the pointer rests on a link, and how a kind of document looks. Programs and agents should be able to answer comments
 with the same language.
 
-**The design is written, the implementation has not begun.** Read the guide in `design-doc/` first. The programs in `scripts/` run its
-examples on a repository with tickets.
+**All twelve steps of the guide are built.** They are in pull request 9 of Marginalia. Read the guide in `design-doc/` first. Its section
+"What was built differently" has the differences between the design and the program, and the diary in `reference/` how each step went. The
+programs in `scripts/` are from before the implementation: they ran the examples on a repository with tickets.
 
 ## Key Links
 

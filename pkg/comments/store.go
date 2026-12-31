@@ -103,6 +103,23 @@ type Thread struct {
 	Waiting  bool      `json:"waiting"`
 }
 
+// States are the words that State gives.
+var States = []string{"waiting", "answered", "among people", "resolved"}
+
+// State says where a comment stands. Waiting is for the LLM. Among people, the LLM is not
+// asked.
+func (t *Thread) State() string {
+	switch {
+	case t.Resolved:
+		return "resolved"
+	case t.Waiting:
+		return "waiting"
+	case t.Messages[len(t.Messages)-1].Author == Reader:
+		return "among people"
+	}
+	return "answered"
+}
+
 type Person struct {
 	ID     string `json:"id"`
 	Name   string `json:"name"`

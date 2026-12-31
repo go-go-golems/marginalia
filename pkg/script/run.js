@@ -34,6 +34,7 @@ const TICKET = guard('a ticket'),
   CONTEXT = guard('the context'),
   PARAMS = guard('c.params');
 
+host.guard = guard;
 let world = { tickets: [], texts: {} };
 const SYMBOL = guard('a symbol'),
   symbols = new Map(); // what was asked for -> its answer, until something changes
@@ -211,6 +212,8 @@ function context(more) {
     c = new Proxy({ ...more, get: q => ask(host.query(q)) }, CONTEXT);
   return { c, ask };
 }
+// for a program, which has no page
+host.entries = (q, today) => context({ params: {}, today }).ask(host.query(q));
 // A mistake in a block stands in its place. thing: what a card or a head is about; its
 // functions get it before the context.
 const draw = (blocks, what, { c, ask }, ...thing) =>

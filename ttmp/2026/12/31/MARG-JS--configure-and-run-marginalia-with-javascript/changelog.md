@@ -88,3 +88,12 @@ marginalia types, and doc for the readers: step 10 is complete
 ### Related Files
 
 - pkg/script/types.go — declarations from the grammar and the Go types
+
+## 2026-12-31
+
+marginalia run and the module marginalia/live: step 12, the last one, is complete
+
+### Related Files
+
+- pkg/live/live.go — the module
+- pkg/script/program.go — runs a script that a person starts
