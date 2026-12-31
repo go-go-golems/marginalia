@@ -53,7 +53,7 @@ func (c *ServeCommand) Run(ctx context.Context, v *values.Values) error {
 		return err
 	}
 	defer e.Close()
-	h, err := server.New(ctx, e.Config, e.Repo, e.Store, web.PublicFS, s.Network)
+	h, err := server.New(ctx, e.Config, e.Repo, e.Store, e.Script, web.PublicFS, s.Network)
 	if err != nil {
 		return err
 	}

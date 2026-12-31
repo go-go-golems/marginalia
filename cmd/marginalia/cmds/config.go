@@ -3,6 +3,7 @@ package cmds
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/go-go-golems/marginalia/pkg/names"
 	"github.com/go-go-golems/marginalia/pkg/project"
 	"github.com/go-go-golems/marginalia/pkg/repo"
+	"github.com/go-go-golems/marginalia/pkg/script"
 	"github.com/go-go-golems/marginalia/pkg/studio"
 )
 
@@ -25,16 +27,20 @@ var _ cmds.GlazeCommand = &ConfigCommand{}
 func NewConfigCommand() *ConfigCommand {
 	return &ConfigCommand{cmds.NewCommandDescription("config",
 		cmds.WithShort("Show the settings of a repository, what they find, and where the page shows it"),
-		cmds.WithLong("The settings are in "+config.Name+" at the top of the repository. For a collection, "+
-			"`files` counts its texts:\nonly Markdown and HTML are shown as texts. See: marginalia help configuration"),
+		cmds.WithLong("The settings are in "+config.Name+" at the top of the repository, or in a script. For a collection, "+
+			"`files` counts its texts:\nonly Markdown and HTML are shown as texts. "+
+			"See: marginalia help configuration, marginalia help javascript"),
 		cmds.WithFlags(common.RepoFlag()),
 	)}
 }
 
 func (c *ConfigCommand) RunIntoGlazeProcessor(ctx context.Context, v *values.Values, gp middlewares.Processor) error {
-	k, err := common.Config(v)
+	k, own, err := common.Load(ctx, v)
 	if err != nil {
 		return err
+	}
+	if own != nil {
+		defer own.Close()
 	}
 	r, err := repo.New(k)
 	if err != nil {
@@ -44,9 +50,9 @@ func (c *ConfigCommand) RunIntoGlazeProcessor(ctx context.Context, v *values.Val
 		return gp.AddRow(ctx, types.NewRow(types.MRP("setting", name), types.MRP("value", value),
 			types.MRP("files", files), types.MRP("note", note)))
 	}
-	from := "defaults, because there is no " + config.Name
-	if k.Found {
-		from = k.Path(config.Name)
+	from := fmt.Sprintf("defaults, because there is no %s, %s or %s", config.Name, script.Name, script.FolderName)
+	if k.From != "" {
+		from = k.Path(k.From)
 	}
 	all := r.Files("")
 	if err := row("from", from, len(all), "in the repository"); err != nil {
@@ -58,7 +64,8 @@ func (c *ConfigCommand) RunIntoGlazeProcessor(ctx context.Context, v *values.Val
 	if err := row("data", k.Path(k.Data), 0, "comments.db is here, without another copy"); err != nil {
 		return err
 	}
-	work := project.New(k, r).Work()
+	p := project.New(k, r)
+	work := p.Work()
 	for _, c := range work.Collections {
 		if err := row("collection "+c.Name, c.Files.String(), len(c.Texts), where(c, k, all, len(work.Tickets) > 0)); err != nil {
 			return err
@@ -66,6 +73,12 @@ func (c *ConfigCommand) RunIntoGlazeProcessor(ctx context.Context, v *values.Val
 	}
 	if err := row("tickets", project.TicketFiles, len(work.Tickets), "/tickets, and their diaries are /diary"); err != nil {
 		return err
+	}
+	if own != nil {
+		own.Attach(r, p)
+		if err := folderRows(own.Folders(ctx), row); err != nil {
+			return err
+		}
 	}
 	if m := k.Milestone(); m != "" {
 		if err := row("milestones", m, len(r.Tags()), "tags"); err != nil {
@@ -105,6 +118,43 @@ func (c *ConfigCommand) RunIntoGlazeProcessor(ctx context.Context, v *values.Val
 		return row("earlier "+k.Earlier.Name, k.Path(k.Earlier.Path), len(r.OldFiles()), "only on this computer")
 	}
 	return nil
+}
+
+// folderRows says what the rules of a script make of the lists.
+func folderRows(all map[string]script.Folders, row func(name, value string, files int, note string) error) error {
+	for _, at := range slices.Sorted(maps.Keys(all)) {
+		f, first := all[at], []string{}
+		for _, x := range f.Folders {
+			first = append(first, fmt.Sprintf("%s (%d)", x.Title, x.N))
+		}
+		note := fmt.Sprintf("%d folders on all levels", f.Count())
+		switch {
+		case f.Error != "":
+			note = f.Error
+		case len(f.Folders) == 0:
+			note = "no folders"
+		}
+		if err := row("folders "+at, strings.Join(first, ", "), entries(f), note); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// entries counts what is in a list. One can be in several folders.
+func entries(f script.Folders) int {
+	seen := map[string]bool{}
+	var walk func(script.Folders)
+	walk = func(f script.Folders) {
+		for _, p := range f.List {
+			seen[p] = true
+		}
+		for _, x := range f.Folders {
+			walk(x.Folders)
+		}
+	}
+	walk(f)
+	return len(seen)
 }
 
 // where says how a reader comes to a collection, and what may be missing there.

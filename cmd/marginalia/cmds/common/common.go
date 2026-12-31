@@ -15,6 +15,7 @@ import (
 	"github.com/go-go-golems/marginalia/pkg/comments"
 	"github.com/go-go-golems/marginalia/pkg/config"
 	"github.com/go-go-golems/marginalia/pkg/repo"
+	"github.com/go-go-golems/marginalia/pkg/script"
 	"github.com/go-go-golems/marginalia/pkg/studio"
 	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
@@ -35,16 +36,26 @@ func Decode(v *values.Values, into any) error {
 	return v.DecodeSectionInto(schema.DefaultSlug, into)
 }
 
-func Config(v *values.Values) (*config.Config, error) {
+// Config is for a command that needs the settings only.
+func Config(ctx context.Context, v *values.Values) (*config.Config, error) {
+	c, s, err := Load(ctx, v)
+	if s != nil {
+		s.Close()
+	}
+	return c, err
+}
+
+// Load gives the settings, and the script from which they come, or nil.
+func Load(ctx context.Context, v *values.Values) (*config.Config, *script.Script, error) {
 	s := &repoSettings{}
 	if err := Decode(v, s); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	root, err := config.FindRoot(s.Repo)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return config.Load(root)
+	return script.Load(ctx, root)
 }
 
 // Env is an opened repository.
@@ -53,29 +64,36 @@ type Env struct {
 	Repo   *repo.Repo
 	Store  *comments.Store
 	Studio *studio.Studio // or nil
+	Script *script.Script // or nil
 }
 
 func Open(ctx context.Context, v *values.Values) (*Env, error) {
-	c, err := Config(v)
+	c, own, err := Load(ctx, v)
 	if err != nil {
 		return nil, err
 	}
-	r, err := repo.New(c)
+	e := &Env{Config: c, Script: own}
+	if e.Repo, err = repo.New(c); err == nil {
+		e.Store, err = comments.Open(ctx, c.Path(c.Data))
+	}
 	if err != nil {
+		e.Close()
 		return nil, err
 	}
-	s, err := comments.Open(ctx, c.Path(c.Data))
-	if err != nil {
-		return nil, err
-	}
-	e := &Env{Config: c, Repo: r, Store: s}
 	if c.Studio != "" {
 		e.Studio = studio.Open(c.Path(c.Studio))
 	}
 	return e, nil
 }
 
-func (e *Env) Close() { _ = e.Store.Close() }
+func (e *Env) Close() {
+	if e.Store != nil {
+		_ = e.Store.Close()
+	}
+	if e.Script != nil {
+		e.Script.Close()
+	}
+}
 
 // Add builds commands and puts them under a parent. One that can print both text and
 // rows prints text, unless --with-glaze-output asks for rows.

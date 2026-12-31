@@ -1,0 +1,381 @@
+// The words of .marginalia.js. They only describe: the result is plain data, and
+// beside it a list of functions, which the data calls "fn 0", "fn 1". run.js calls
+// these later. What belongs to the settings has the names of .marginalia.yaml.
+'use strict';
+
+// ---- misuse: what is wrong, what would be right, and in which line
+const HERE = /\(?([^\s(]+):\d+:\d+/.exec(new Error().stack.split('\n')[1])[1];
+function where() {
+  for (const l of new Error().stack.split('\n').slice(1)) {
+    const m = /\(?([^\s(]+):(\d+):\d+\(\d+\)\)?$/.exec(l.trim());
+    if (m && m[1] !== HERE) return `${m[1]}:${m[2]}`;
+  }
+  return '';
+}
+class Misuse extends Error {
+  constructor(text, at = where()) {
+    super(at ? `${text}\n  at ${at}` : text);
+    this.name = 'Misuse';
+  }
+}
+const fail = (text, at) => {
+  throw new Misuse(text, at);
+};
+// how many letters have to change to make b of a
+function distance(a, b) {
+  let row = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++)
+      next[j] = Math.min(
+        row[j] + 1,
+        next[j - 1] + 1,
+        row[j - 1] + (a[i - 1] !== b[j - 1]),
+      );
+    row = next;
+  }
+  return row[b.length];
+}
+function unknown(what, word, known) {
+  const [far, near] = known
+      .map(k => [distance(word.toLowerCase(), k.toLowerCase()), k])
+      .sort((x, y) => x[0] - y[0])[0] ?? [Infinity],
+    hint =
+      far <= Math.max(2, word.length / 3) ? ` Did you mean "${near}"?` : '';
+  return `${what} has no "${word}".${hint}\n  It has: ${known.join(', ')}`;
+}
+
+// ---- values
+const functions = [];
+const isFunction = f => typeof f === 'function';
+const keep = (f, what) =>
+  isFunction(f)
+    ? `fn ${functions.push(f) - 1}`
+    : fail(`.${what}() needs a function`);
+const text = (s, what) =>
+  typeof s === 'string' ? s : fail(`.${what}() needs a text`);
+const texts = (all, what) => all.flat().map(s => text(s, what));
+const placed = n => Object.defineProperty(n, 'at', { value: where() });
+const push = (n, k, ...x) => (n[k] ??= []).push(...x);
+// one of the known orders, or a function that compares two
+const ordered = (o, known) =>
+  isFunction(o)
+    ? keep(o, 'order')
+    : known.includes(o)
+      ? o
+      : fail(`.order() needs a function or one of: ${known.join(', ')}`);
+
+// ---- the words, each with a sentence about it
+const one = (word, about) => [about, (n, s) => (n[word] = text(s, word))];
+const many = (word, about) => [
+  about,
+  (n, ...all) => (n[word] = texts(all, word)),
+];
+let part = ''; // the file of .marginalia.d that speaks now
+const said = new WeakMap(); // site -> word -> where it was said, and in which part
+// in one file only: otherwise the order of the files would decide
+const once = (word, [about, f]) => [
+  about,
+  (n, ...args) => {
+    const all = said.get(n) ?? said.set(n, {}).get(n),
+      was = all[word];
+    if (was && was.part !== part)
+      fail(`.${word}(…) stands in two files. The other place is ${was.at}`);
+    all[word] ??= { part, at: where() };
+    f(n, ...args);
+  },
+];
+const level = (n, list, by, how) => {
+  // all levels stand in one list, also one that is written inside another
+  const f = placed({ by: keep(by, 'folders') });
+  Object.defineProperty(f, 'levels', { value: list });
+  list.push(f);
+  configure('folder', f, how, n);
+};
+const LIST = {
+  // of a collection and of the tickets
+  folders: [
+    'one more level of folders: to which one, or to which ones, an entry belongs',
+    (n, by, how) => level(n, ((n.list ??= {}).folders ??= []), by, how),
+  ],
+  order: [
+    'newest, oldest, name, or a function that compares two entries',
+    (n, o) =>
+      ((n.list ??= {}).order = ordered(o, ['newest', 'oldest', 'name'])),
+  ],
+  where: [
+    'which entries are shown there',
+    (n, f) => push((n.list ??= {}), 'where', keep(f, 'where')),
+  ],
+};
+const KINDS = {
+  site: {
+    lead: once('lead', one('lead', 'a sentence for the first page')),
+    guide: once('guide', one('guide', 'the text that explains how to work')),
+    data: once('data', one('data', 'the folder of comments.db')),
+    collection: [
+      'a set of texts',
+      (n, name, how) => {
+        if (typeof name !== 'string' || !name) fail('a collection needs a name');
+        const same = n.collections?.find(x => x.name === name);
+        if (same)
+          fail(`there is already a collection "${name}", at ${same.at}`);
+        const c = placed({ name });
+        push(n, 'collections', c);
+        configure('collection', c, how, n);
+      },
+    ],
+    tickets: once('tickets', [
+      'how the tickets are shown',
+      (n, how) => configure('tickets', (n.tickets ??= {}), how, n),
+    ]),
+    source: once('source', [
+      'which code there is, and whose names are known',
+      (n, how) => configure('source', (n.source ??= {}), how, n),
+    ]),
+    names: [
+      'who tells what the names in some files mean; .names() alone: nobody',
+      (n, files, how) => {
+        n.names ??= [];
+        if (files === undefined) return;
+        const s = placed({ files: text(files, 'names') });
+        n.names.push(s);
+        configure('names', s, how, n);
+      },
+    ],
+    facet: [
+      'a kind of reader, for whom a part of a text can be',
+      (n, id, label = id) =>
+        push(n, 'facets', {
+          id: text(id, 'facet'),
+          label: text(label, 'facet'),
+        }),
+    ],
+    earlier: once('earlier', [
+      'a second repository, only on this computer: its name and its path',
+      (n, name, path) =>
+        (n.earlier = {
+          name: text(name, 'earlier'),
+          path: text(path, 'earlier'),
+        }),
+    ]),
+    glossary: once(
+      'glossary',
+      one('glossary', 'a file with words that lead to a manual'),
+    ),
+    compileCommands: once('compileCommands', [
+      'the file that tells clang how to read C',
+      (n, s) => (n.compile_commands = text(s, 'compileCommands')),
+    ]),
+    studio: once('studio', one('studio', 'the folder of a studio')),
+    check: once('check', [
+      'for the command marginalia check',
+      (n, how) => configure('check', (n.check ??= {}), how, n),
+    ]),
+  },
+  collection: {
+    files: [
+      'patterns, in the order that the texts have',
+      (n, ...all) => push(n, 'files', ...texts(all, 'files')),
+    ],
+    one: one('one', 'what one of them is called: Lab gives "Lab 2"'),
+    about: one('about', 'a sentence; it also gives a page of its own'),
+    home: [
+      'shown one by one on the first page',
+      (n, yes = true) => (n.home = !!yes),
+    ],
+    milestone: one('milestone', 'text 02 belongs to the tag of this and 02'),
+    facet: one('facet', 'only for this kind of reader'),
+    style: one('style', 'a style sheet for the drawings in HTML texts'),
+    ...LIST,
+  },
+  tickets: LIST,
+  folder: {
+    title: [
+      'what the page calls it, from its key',
+      (n, f) => (n.title = keep(f, 'title')),
+    ],
+    about: [
+      'a sentence below its title, from its key and its entries',
+      (n, f) => (n.about = keep(f, 'about')),
+    ],
+    order: [
+      'name, newest, size, or a function that compares two keys',
+      (n, o) => (n.order = ordered(o, ['name', 'newest', 'size'])),
+    ],
+    above: [
+      'only where there are more than so many entries',
+      (n, k) =>
+        (n.above = Number.isInteger(k)
+          ? k
+          : fail('.above() needs a whole number')),
+    ],
+    rest: one('rest', 'the name for entries that belong to no folder'),
+    folders: [
+      'a level inside of this one',
+      (n, by, how) => level(n, n.levels, by, how),
+    ],
+  },
+  source: {
+    first: many('first', 'folders that come first in the list of files'),
+    apart: many('apart', 'folders that the texts are not about, such as tools'),
+    only: many('only', 'our own code: only its names are known'),
+    without: many('without', "other people's code; without words: none"),
+  },
+  names: {
+    use: one('use', 'clang, go, scip or lines'),
+    command: many('command', 'a program and its words, for scip and lines'),
+  },
+  check: {
+    without: many('without', 'texts that tell what was true at their time'),
+  },
+};
+
+// ---- the builders. A Proxy knows each word that is not there.
+const added = new WeakMap(), // node -> the words of fragments
+  nodes = new WeakMap(); // builder -> what it describes
+const quiet = w => typeof w === 'symbol' || w === 'then' || w === 'toJSON';
+function builder(kind, node, parent) {
+  const more = (parent && added.get(parent)) ?? {},
+    title = node.name ? `${kind} "${node.name}"` : `.${kind}()`;
+  added.set(node, more);
+  const b = new Proxy(
+    {},
+    {
+      get(_, word) {
+        if (quiet(word)) return undefined;
+        const own = Object.hasOwn(KINDS[kind], word) && KINDS[kind][word],
+          theirs = more[kind]?.[word];
+        if (!own && !theirs && word !== 'use')
+          fail(
+            unknown(title, word, [
+              ...Object.keys(KINDS[kind]),
+              'use',
+              ...Object.keys(more[kind] ?? {}),
+            ]),
+          );
+        return (...args) => {
+          if (own) own[1](node, ...args);
+          else if (theirs) theirs(b, ...args);
+          else use(b, args, more);
+          return b;
+        };
+      },
+      set: (_, word) =>
+        fail(`write .${String(word)}(…), not .${String(word)} = …`),
+    },
+  );
+  nodes.set(b, node);
+  return b;
+}
+// how: a function that gets the builder, or an object with a value for each word
+function configure(kind, node, how, parent) {
+  const b = builder(kind, node, parent);
+  if (isFunction(how)) how(b);
+  else if (how && typeof how === 'object' && !nodes.has(how))
+    for (const [word, x] of Object.entries(how)) b[word](x);
+  else if (how !== undefined)
+    fail(`.${kind}() needs a function or an object with its words`);
+}
+function use(b, parts, more) {
+  for (const p of parts)
+    if (isFunction(p)) p(b);
+    else if (p?.fragment)
+      for (const [kind, words] of Object.entries(p.kinds)) {
+        if (!Object.hasOwn(KINDS, kind))
+          fail(unknown('the grammar', kind, Object.keys(KINDS)));
+        Object.assign((more[kind] ??= {}), words);
+      }
+    else fail('.use() needs a function or a fragment');
+}
+
+// ---- what a script gets from require("marginalia")
+exports.site = title => builder('site', { title: text(title, 'site') });
+exports.fragment = (name, kinds) => ({ fragment: name, kinds });
+exports.by = {
+  year: x => x.date.slice(0, 4),
+  month: x => x.date.slice(5, 7),
+  day: x => x.date.slice(8, 10),
+  status: x => x.status,
+  topic: x => x.topics,
+  prefix: x => /^[A-Za-z]+/.exec(x.id)?.[0],
+};
+exports.words = () =>
+  Object.fromEntries(
+    Object.entries(KINDS).map(([kind, words]) => [
+      kind,
+      Object.fromEntries(
+        Object.entries(words).map(([w, [about]]) => [w, about]),
+      ),
+    ]),
+  );
+
+// ---- for the program that runs it
+const host = {
+  functions,
+  unknown,
+  Misuse,
+  fail: s => fail(s),
+  speaks: name => {
+    part = name;
+  },
+  // what one file gives to another: a name that is not there is a mistake
+  given: (x, file) => {
+    if (!x || typeof x !== 'object' || nodes.has(x)) return x;
+    if (Object.getPrototypeOf(x) !== Object.prototype) return x;
+    return new Proxy(x, {
+      get(o, k) {
+        if (quiet(k) || Object.hasOwn(o, k)) return o[k];
+        if (k === '__esModule' || k === 'default') return o[k];
+        return fail(unknown(file, k, Object.keys(o)));
+      },
+    });
+  },
+  // parts: [file, what it exports]. One may give the site, the others get it
+  done: (parts, folder, title) => {
+    const is = x => nodes.get(x)?.title !== undefined;
+    parts = parts.map(([file, x]) => [
+      file,
+      !nodes.has(x) && x?.__esModule ? x.default : x,
+    ]);
+    const whole = parts.filter(([, x]) => is(x));
+    if (whole.length > 1)
+      fail(
+        `two files give a site: ${whole[0][0]} and ${whole[1][0]}. ` +
+          'The others export a function that gets it: s => s.tickets(…)',
+        '',
+      );
+    const s = whole[0]?.[1] ?? exports.site(title);
+    for (const [file, x] of parts) {
+      if (x === s) continue;
+      if (!folder)
+        fail(`${file} has to give a site: module.exports = site(…)`, '');
+      if (!isFunction(x))
+        fail(
+          `${file} gives no part of the site. It has to export a function ` +
+            'that gets it: s => s.tickets(…)\n  A file that only helps others ' +
+            'belongs into a folder below, such as .marginalia.d/lib',
+          '',
+        );
+      part = file;
+      x(s);
+    }
+    return described(nodes.get(s));
+  },
+};
+// The settings, with the names of the YAML file, and the lists with folders
+function described(site) {
+  const { tickets, ...settings } = site,
+    lists = [{ of: 'tickets', ...tickets?.list }],
+    wrong = [];
+  for (const c of settings.collections ?? []) {
+    if (!c.files?.length)
+      wrong.push(`collection "${c.name}" has no files(…)\n  at ${c.at}`);
+    if (c.list) lists.push({ of: 'collection', name: c.name, ...c.list });
+  }
+  if (wrong.length) fail(wrong.join('\n'), '');
+  settings.collections = settings.collections?.map(({ list, ...c }) => c);
+  host.lists = lists.filter(l => l.folders || l.order || l.where);
+  return JSON.stringify({ settings, lists: host.lists });
+}
+return host;

@@ -52,7 +52,7 @@ func (c *CheckCommand) RunIntoGlazeProcessor(ctx context.Context, v *values.Valu
 	if err := common.Decode(v, s); err != nil {
 		return err
 	}
-	k, err := common.Config(v)
+	k, err := common.Config(ctx, v)
 	if err != nil {
 		return err
 	}

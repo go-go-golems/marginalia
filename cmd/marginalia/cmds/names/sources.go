@@ -43,7 +43,7 @@ func (c *check) RunIntoGlazeProcessor(ctx context.Context, v *values.Values, gp 
 	if err := common.Decode(v, s); err != nil {
 		return err
 	}
-	k, err := common.Config(v)
+	k, err := common.Config(ctx, v)
 	if err != nil {
 		return err
 	}
@@ -54,7 +54,7 @@ func (c *check) RunIntoGlazeProcessor(ctx context.Context, v *values.Values, gp 
 		return errors.New("nothing may run in this repository yet, and names are found by searching the text.\n" +
 			"`marginalia names allow` shows what would run. Whether it may is for the user to decide")
 	}
-	n, err := index(v)
+	n, err := index(ctx, v)
 	if err != nil {
 		return err
 	}
@@ -127,7 +127,7 @@ func newAllow() *allow {
 		cmds.WithLong("Without --yes it only shows them. With it, they are started when a file has changed and a page is\n"+
 			"open. This is for the user to decide: they are programs that the repository names. Without the\n"+
 			"permission nothing runs, and names are found by searching the text. It is written in your own\n"+
-			"configuration folder, and it ends when the settings for names in "+config.Name+" change.\n"+
+			"configuration folder, and it ends when the settings for names change.\n"+
 			"See: marginalia help name-sources"),
 		cmds.WithFlags(common.RepoFlag(),
 			fields.New("yes", fields.TypeBool, fields.WithDefault(false), fields.WithHelp("Give the permission")),
@@ -135,7 +135,7 @@ func newAllow() *allow {
 	)}
 }
 
-func (c *allow) RunIntoWriter(_ context.Context, v *values.Values, w io.Writer) error {
+func (c *allow) RunIntoWriter(ctx context.Context, v *values.Values, w io.Writer) error {
 	s := &struct {
 		Yes    bool `glazed:"yes"`
 		Remove bool `glazed:"remove"`
@@ -143,7 +143,7 @@ func (c *allow) RunIntoWriter(_ context.Context, v *values.Values, w io.Writer) 
 	if err := common.Decode(v, s); err != nil {
 		return err
 	}
-	k, err := common.Config(v)
+	k, err := common.Config(ctx, v)
 	if err != nil {
 		return err
 	}
@@ -159,7 +159,7 @@ func (c *allow) RunIntoWriter(_ context.Context, v *values.Values, w io.Writer) 
 		_, err = fmt.Fprintf(w, "%s: nothing may run any more\n", k.Root)
 		return errors.Wrap(err, "write")
 	}
-	n, err := index(v)
+	n, err := index(ctx, v)
 	if err != nil {
 		return err
 	}

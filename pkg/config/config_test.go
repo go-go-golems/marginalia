@@ -21,7 +21,7 @@ func load(t *testing.T, text string) (*Config, error) {
 func TestDefaults(t *testing.T) {
 	c, err := load(t, "")
 	require.NoError(t, err)
-	require.False(t, c.Found)
+	require.Empty(t, c.From)
 	require.Equal(t, filepath.Base(c.Root), c.Title)
 	for path, in := range map[string]bool{"README.md": true, "docs/a/b.md": true, "src/a.md": false} {
 		require.Equal(t, in, c.Collections[0].Has(path), path)

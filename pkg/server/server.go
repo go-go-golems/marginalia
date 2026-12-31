@@ -32,6 +32,7 @@ import (
 	"github.com/go-go-golems/marginalia/pkg/presence"
 	"github.com/go-go-golems/marginalia/pkg/project"
 	"github.com/go-go-golems/marginalia/pkg/repo"
+	"github.com/go-go-golems/marginalia/pkg/script"
 	"github.com/go-go-golems/marginalia/pkg/studio"
 	"github.com/pkg/errors"
 	"golang.org/x/sync/errgroup"
@@ -45,13 +46,14 @@ type Server struct {
 	project  *project.Project
 	presence *presence.Presence
 	studio   *studio.Studio // or nil
+	script   *script.Script // or nil
 	page     fs.FS          // the built page: index.html and assets/
 	network  []string       // names under which other computers may ask
 	glossary Glossary
 	hub      *hub
 }
 
-func New(ctx context.Context, c *config.Config, r *repo.Repo, s *comments.Store, page fs.FS, network []string) (*Server, error) {
+func New(ctx context.Context, c *config.Config, r *repo.Repo, s *comments.Store, own *script.Script, page fs.FS, network []string) (*Server, error) {
 	changes, err := s.Changes(ctx)
 	if err != nil {
 		return nil, err
@@ -61,7 +63,10 @@ func New(ctx context.Context, c *config.Config, r *repo.Repo, s *comments.Store,
 		return nil, err
 	}
 	v := &Server{config: c, repo: r, store: s, names: names.New(c, r), project: project.New(c, r),
-		presence: presence.New(), page: page, glossary: g}
+		presence: presence.New(), page: page, glossary: g, script: own}
+	if own != nil {
+		own.Attach(r, v.project)
+	}
 	if c.Studio != "" {
 		v.studio = studio.Open(c.Path(c.Studio))
 	}

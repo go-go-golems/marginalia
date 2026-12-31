@@ -14,6 +14,7 @@ import (
 	"github.com/go-go-golems/marginalia/pkg/picture"
 	"github.com/go-go-golems/marginalia/pkg/project"
 	"github.com/go-go-golems/marginalia/pkg/repo"
+	"github.com/go-go-golems/marginalia/pkg/script"
 	"github.com/pkg/errors"
 	"gopkg.in/yaml.v3"
 )
@@ -278,15 +279,21 @@ func (s *Server) getCommit(r *http.Request, _ asker) (any, error) {
 	return nil, Wrong{http.StatusNotFound, "There is no such commit."}
 }
 
-func (s *Server) getWork(_ *http.Request, _ asker) (any, error) {
+func (s *Server) getWork(r *http.Request, _ asker) (any, error) {
+	folders := map[string]script.Folders{}
+	if s.script != nil {
+		folders = s.script.Folders(r.Context())
+	}
 	dirty := strings.Count(s.repo.Git("status", "--porcelain"), "\n")
 	return struct {
 		project.Work
 		Log   []repo.LogEntry `json:"log"`
 		Ahead []string        `json:"ahead"`
 		Dirty int             `json:"dirty"`
+		// of the lists that a script divides, by the address of their page
+		Folders map[string]script.Folders `json:"folders"`
 	}{s.project.Work(), s.repo.Log(40),
-		append([]string{}, strings.Fields(s.repo.Git("log", "--format=%h", "@{u}.."))...), dirty}, nil
+		append([]string{}, strings.Fields(s.repo.Git("log", "--format=%h", "@{u}.."))...), dirty, folders}, nil
 }
 
 // ---- the state of everything

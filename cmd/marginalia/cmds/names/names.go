@@ -25,8 +25,8 @@ func NewGroup() (*cobra.Command, error) {
 	return g, common.Add(g, newFind(), newShow(), newCheck(), newAllow())
 }
 
-func index(v *values.Values) (*names.Names, error) {
-	c, err := common.Config(v)
+func index(ctx context.Context, v *values.Values) (*names.Names, error) {
+	c, err := common.Config(ctx, v)
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +60,7 @@ func (c *find) RunIntoGlazeProcessor(ctx context.Context, v *values.Values, gp m
 	if err := common.Decode(v, s); err != nil {
 		return err
 	}
-	n, err := index(v)
+	n, err := index(ctx, v)
 	if err != nil {
 		return err
 	}
@@ -97,7 +97,7 @@ func (c *show) RunIntoWriter(ctx context.Context, v *values.Values, w io.Writer)
 	if err := common.Decode(v, s); err != nil {
 		return err
 	}
-	n, err := index(v)
+	n, err := index(ctx, v)
 	if err != nil {
 		return err
 	}
