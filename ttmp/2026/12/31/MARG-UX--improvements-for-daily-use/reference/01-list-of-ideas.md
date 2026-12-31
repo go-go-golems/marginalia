@@ -17,7 +17,7 @@ RelatedFiles:
     - Path: repo://web/src/text/highlight.ts
       Note: rules for colours, entry 7
 ExternalSources: []
-Summary: Six wishes and two mistakes from daily use, with what happens today and a first thought for each
+Summary: Seven wishes and two mistakes from daily use, with what happens today and a first thought for each
 LastUpdated: 2026-12-31T11:12:39.466546206-05:00
 WhatFor: ""
 WhenToUse: ""
@@ -40,6 +40,7 @@ The wishes about cards and kinds of documents that need a script are in the tick
 | 6 | See which words a comment is about | small to medium |
 | 7 | Mistake: a regular expression with a backquote breaks the colours | small |
 | 8 | Mistake: `.cc` files are no links | small |
+| 9 | Change the width of the two side columns | small to medium |
 
 ## 1. Show a file in the file manager
 
@@ -180,3 +181,24 @@ The middle column counts every word with a known ending, also those that lead no
 
 **Repair:** remove the list from the first and the third place. `marginalia check` still needs one, because it reports files that do *not* exist, and "e.g" is not one: there `cc`, `cpp`, `hpp` and some others are added. The colours for C fit C++ with a few more
 words. Symbols of C++ are a task of their own. Cases for the first two places belong into `web/src/text/references.json`, which both sides read.
+
+## 9. Change the width of the two side columns
+
+> make the outline sidebar resizable (as well as the browser side bar on the left, which can also be collapsed
+
+**Today:** Both widths are fixed in `web/src/style/style.css`.
+
+| Column | Width | Hide it |
+|---|---|---|
+| list of files at the left (`#files`) | 244 px | the button "Files" in the bar; `/` shows it again |
+| outline at the right of a view (`.side`) | 208 px | the button "Outline" of the view; hidden by itself if the view is narrower than 860 px |
+
+**First thought:** A line at the edge that one can drag. The divider between two views does this already (`GutterView` in `web/src/dock/Dock.tsx`), with the pointer, with the arrow keys, and with a double click for the usual width. It can become a
+component for all three.
+
+- The widths belong into `Prefs` (`web/src/state/prefs.ts`), which the browser keeps. One width for the outlines of all views is enough.
+- Smallest width about 160 px. Who drags the list further to the edge closes it. "Files" opens it with the width from before.
+- The largest width leaves room for the text. For the outline, the limit of 860 px becomes a computation: the width of the view without the outline has to be at least 650 px.
+- On a phone the list covers the page. There the width stays as it is.
+
+Names in the list that are shorter or say more, such as titles, are part of the ticket MARG-JS ("Names in the list of files").

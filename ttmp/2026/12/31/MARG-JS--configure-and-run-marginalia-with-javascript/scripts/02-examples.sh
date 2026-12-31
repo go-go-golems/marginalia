@@ -21,6 +21,7 @@ show 14-cards.js "$repo" card text "$(cd "$repo" && ls ttmp/*/*/*/GOJA-068*/desi
 show 15-diary.js "$(git rev-parse --show-toplevel)" view "$(cd "$(git rev-parse --show-toplevel)" && ls ttmp/2026/12/30/MARG-STUDIO*/reference/*diary*.md)"
 show 16-folder/.marginalia.d "$repo" folders
 show 16-folder/.marginalia.d "$repo" page "Open security"
+show 17-sidebar.js "$(git rev-parse --show-toplevel)" labels
 for f in mistakes/0[12568]*.js; do show "$f"; done
 for f in mistakes/0[347]*.js; do show "$f" "$repo" folders; done
 show mistakes/09-*.js "$repo" links "$text"

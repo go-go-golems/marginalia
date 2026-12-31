@@ -82,6 +82,7 @@ The same file can also
 - say what appears when the pointer rests on a link to a ticket, a text, a file or a symbol: replace it, or
   add to it;
 - say how a kind of document is shown, for example diaries with the newest step first and the others closed;
+- say how a file is named in the list at the left, for example with its title instead of its file name;
 - contain everything that `.marginalia.yaml` can say today.
 
 If one file becomes too long, a folder `.marginalia.d` takes its place. It holds several files, and they can
@@ -387,7 +388,7 @@ highlights / autocomplete / etc...
 
 | Guideline | Where in this design |
 |---|---|
-| fluent builders, a grammar of components | `site`, `collection`, `tickets`, `folder`, `page`, `link`, `card`, `view`, `source`, `names`, `param` |
+| fluent builders, a grammar of components | `site`, `collection`, `tickets`, `folder`, `page`, `link`, `card`, `view`, `sidebar`, `source`, `names`, `param` |
 | lambdas at build time and at run time | [When a function runs](#when-a-function-runs) |
 | IR / DAG | [The data between script and program](#the-data-between-script-and-program), queries |
 | direct, with mutations | the module `marginalia/live` |
@@ -863,7 +864,39 @@ One file gives the site. Each of the others gives a function that gets this site
 imports the same `security` and continues it with `.where(t => t.open > 0)`. In the data, both pages begin
 with the same query, as if everything stood in one file.
 
-### Example 17: a server with its own reaction (not run)
+### Example 17: names in the list of files
+
+The list at the left shows `01-a-javascript-api-for-marginalia-guide-to-design-and-implementation.md` in three
+lines. This script shows the title of the document, and its status from the block between the `---` lines:
+
+```js
+const { site } = require("marginalia");
+
+module.exports = site("Marginalia")
+  .sidebar(b => b
+    .file("ttmp/**/{README,index,tasks,changelog}.md", f => f
+      .label(d => d.name.replace(".md", "")))
+    .file("ttmp/**/*diary*.md", f => f
+      .label("Diary")
+      .side(d => d.front.LastUpdated?.slice(0, 10)))
+    .file("ttmp/**/*.md", f => f
+      .label(d => d.title)
+      .side(d => d.front.Status)));
+```
+
+```text
+MARG-INDEX-SCOPE
+  design-doc
+    Which code is indexed, and what a change costs        active
+  reference
+    Diary                                             2026-12-29
+  README
+  changelog
+  index
+  tasks
+```
+
+### Example 18: a server with its own reaction (not run)
 
 Both halves together. The script opens the repository with a site of its own, reacts to new comments, and
 serves the page. This is a sketch for the last step of the implementation.
@@ -951,7 +984,7 @@ rules for the folder are:
 The order matters where the order in one file matters: pages in the bar, collections, and the first link or
 card that fits. It must not matter by accident. Two calls of `.tickets(…)` *add* levels of folders. In one
 file, one sees both. In two files, renaming a file would turn "year, month" into "month, year". Therefore
-`tickets`, `source`, `lead` and `guide` may stand in one part only:
+`tickets`, `source`, `sidebar`, `lead` and `guide` may stand in one part only:
 
 ```text
 Misuse: .tickets(…) stands in two files. The other place is
@@ -1044,6 +1077,7 @@ because nobody uses them a second time.
 | `link.to`, `.hint` | when a text is asked for, once for each different spelling | match, `repo` | address, entry or `null` |
 | the functions of a card | when the pointer rests on a link | thing, context | text or value |
 | the functions of a view | when a document is asked for | document or section, context | text, value or boolean |
+| `label`, `side` of a file | once for each file that fits, after a change | file | text or nothing |
 | `source.choose` | when a text is asked for, once for each word | word, symbols, text | a symbol or `null` |
 | `doc(fn)` | when documentation is shown | context | text or object |
 
@@ -1065,6 +1099,7 @@ A ticket, a text and a symbol are objects with these fields:
 | symbol | `id`, `name`, `kind`, `path`, `line` |
 | file | `path`, `line`, `end`, `text` of these lines |
 | document | `path`, `title`, `front`, `ticket`, `sections` |
+| file in the list at the left | `path`, `name`, `title`, `front`, `ticket` |
 | section | `title`, `level`, `line`, `end`, `text`, `words` |
 | place elsewhere, in the card of a link | `written`, `to` |
 
@@ -1277,6 +1312,47 @@ missing ones. This reader moves to a place that both can use. The browser finds 
 A completely different presentation, such as a diary as a table of commits, is a page (`page`) and not a view.
 It lists and links the sections, but does not replace the document.
 
+### Names in the list of files
+
+`sidebar(how)` describes the list at the left (`web/src/shell/FileList.tsx`). Today the name of a file there
+comes from its path alone. The browser computes it, in a collection with `textName`: `01-initial-boot.md`
+becomes "1  initial boot".
+
+`file(pattern, how)` is a rule for files. The first rule that fits is used, as for views. So the special
+patterns stand before the general one. A rule has two words:
+
+- `label`: the text in place of the name. If a function gives nothing, the name stays as it is today. This
+  happens for a document without a title.
+- `side`: a short text in small letters at the right, beside the number of comments.
+
+Both take a text or a function. The function gets `path`, `name` (the last part of the path), `title`, `front`
+and `ticket`. `title` is the line `Title:` between the `---` lines, or else the first heading. For other files
+than Markdown and HTML, it is empty.
+
+The server computes the names once after a change, and sends them with `GET /api/work`:
+
+```json
+{ "labels": {
+    "ttmp/2026/…/01-which-code-is-indexed-….md": {
+      "label": "Which code is indexed, and what a change costs",
+      "side": "active" } } }
+```
+
+Rules for the page:
+
+- **The path stays reachable.** It appears when the pointer rests on the line, as today. The search field
+  finds a file by its path and by its label.
+- **Lists without folders keep the path.** "Changed" and the results of a search show
+  `MARG-JS/reference/01-diary.md`, and the label in small letters behind it. A line with only "Diary" would
+  not say which one.
+- **Two equal labels in one folder** get the file name in small letters. This is not rare: in the largest
+  repository that I tried, it happens in 14 folders.
+- **The order stays that of the paths.** Numbers such as `01-` in front of file names are there for the order.
+- **A label is plain text.** It is shown letter by letter, without Markdown.
+- **A mistake is shown once for each rule**, above the list, and not for each file. The names of files stay.
+
+The names of tickets and folders in this list, and the names on tabs, stay as they are in version 1.
+
 ### Choosing a symbol
 
 `Index.Meaning` gets a second argument:
@@ -1427,7 +1503,7 @@ is missing, in the log of `serve`, and in `marginalia config`, which runs every 
 | `pkg/project` | tickets, texts | `Ticket` gets `Date` and `Topics`; `readFront` keeps plain list items |
 | `pkg/names` | `Meaning(text)` | `Meaning(text, choose)` |
 | `pkg/check` | kinds `file`, `line`, `heading`, `name` | a new kind `link` |
-| `pkg/server` | answers | folders, pages, links, cards and views in the answers |
+| `pkg/server` | answers | folders, pages, links, cards, views and names of files in the answers |
 | `cmd/marginalia/cmds` | commands | `types`, `run`; more rows in `config` |
 
 `pkg/script` is the only package that imports goja and go-go-goja, and later `pkg/live`. For everybody else, a
@@ -1474,6 +1550,7 @@ func (s *Script) Links(ctx context.Context, path,
 func (s *Script) Card(ctx context.Context, to Thing,
 	from string) ([]Block, error)
 func (s *Script) View(ctx context.Context, d Document) (*View, error)
+func (s *Script) Labels(ctx context.Context) (map[string]Label, error)
 func (s *Script) Chooser(ctx context.Context, path, text string) names.Chooser
 
 func (s *Script) Pages() []PageHead // for the bar and the addresses
@@ -1604,7 +1681,7 @@ the condition above as soon as a query uses symbols.
 | Request | New in the answer |
 |---|---|
 | `GET /api/config` | `pages: [{ title, address, about, params }]`, `problems: [text]` |
-| `GET /api/work` | `folders: { "tickets": Folders, "Reports": Folders }` |
+| `GET /api/work` | `folders: { "tickets": Folders, "Reports": Folders }`, `labels: { path: { label, side } }` |
 | `GET /api/file` | `links: { spelling: Link }`, and `view` if one fits |
 | `GET /api/threads` and the threads of a file | `links`, as `meaning` today |
 | `GET /api/page?address=/recent&many=5` | **new request**: title, about, params with values, blocks |
@@ -1649,6 +1726,7 @@ in `web/src/api/client.ts`).
 | `state/card.ts`, `shell/pointer.ts`, `shell/Card.tsx` | a card for every link, and blocks in it |
 | `views/DocumentView.tsx` | the head, order, closed and hidden sections of a view |
 | `shell/Bar.tsx` | own pages in the bar, after the collections |
+| `shell/FileList.tsx` | `File` shows a label and a side text; the search looks at labels, too |
 | `api/types.ts`, `api/client.ts` | types and the new request |
 
 A link to another server opens in a new tab with `rel="noopener noreferrer"`, like the links to a manual today
@@ -1675,8 +1753,9 @@ string.
 `doc(text | object | fn)` and `use(fn | fragment, …)` exist everywhere.
 
 **site**: `lead(text)`, `guide(path)`, `data(folder)`, `collection(name, how)`, `tickets(how)`, `page(title,
-how)`, `link(name, how)`, `card(kind, how)`, `view(name, how)`, `source(how)`, `names(files, how)`, `facet(id,
-label)`, `earlier(name, path)`, `glossary(path)`, `compileCommands(path)`, `studio(folder)`, `check(how)`
+how)`, `link(name, how)`, `card(kind, how)`, `view(name, how)`, `sidebar(how)`, `source(how)`, `names(files,
+how)`, `facet(id, label)`, `earlier(name, path)`, `glossary(path)`, `compileCommands(path)`, `studio(folder)`,
+`check(how)`
 
 **collection**: `files(…patterns)`, `one(text)`, `about(text)`, `home()`, `milestone(text)`, `facet(id)`,
 `style(path)`, and `where`, `order`, `folders`
@@ -1694,6 +1773,10 @@ columns)`, `facts({ name: fn })`, `folders(query, by, how)`, `section(title, how
 **card**: `where(thing => boolean)`, `own()`, and the blocks
 
 **view**: `files(…patterns)`, `head(how)` with `own()` and the blocks, `section(pattern, how)`
+
+**sidebar**: `file(pattern, how)`
+
+**file of the sidebar**: `label(text | file => text)`, `side(text | file => text)`
 
 **section of a view**: `order("newest")`, `about((section, all) => text)`, `fold()`, `hide()`, or both with
 `(section, all) => boolean`
@@ -1864,7 +1947,8 @@ example 6 with the text given there.
 **7. Cards.** First the own contents for file, text, ticket and commit, without a script. Then `GET /api/card`
 and the blocks. *Try:* example 14; rest on a link to `pkg/server/read.go:179`.
 
-**8. Views.** *Try:* example 15 on a diary with a comment in an old step.
+**8. Views, and names in the list of files.** *Try:* example 15 on a diary with a comment in an old step.
+Example 17; find a file by its title.
 
 **9. Parameters, symbols, `choose`.** *Try:* move the slider of example 8, copy the address into another
 window. Example 13.
@@ -1903,6 +1987,8 @@ use the blocks of step 6. The first half of step 7 needs no script, and could co
 - **Links:** common cases for Go and the browser in `web/src/text/references.json`, as for the present ones.
   An address `javascript:alert(1)` and `<script>` in texts of a page.
 - **Cards:** with and without `own()`, two that fit, a thing that does not exist, a function that throws.
+- **Names of files:** no title, two equal labels in one folder, a label with `<b>`, a function that throws, a
+  search for a word that stands only in the label.
 - **Views:** a comment stays at its words when the order changes; a section with an open comment is open; a
   heading inside a code block is no section.
 - **Browser** (`web/e2e`): open a folder by its address, go back, move a slider, reload.
@@ -1925,6 +2011,11 @@ One desktop computer, 31 December 2026, go-go-goja at `9d7ede7`. Scripts: `scrip
 | the index of words (example 12) | 43 ms | | |
 | links of a short text | 0.4 ms | | |
 | the card of a ticket (example 14) | 0.5 ms | | |
+| names of 1,049 files (example 17), once for each change | 36 ms | | |
+| reading these files before | 64 ms | | |
+
+The names of files took 105 ms at first, because `ticket` was searched in the list of all tickets for each
+file. A table of tickets by name is enough. Reading the files is needed only for those that have changed.
 
 Three conclusions:
 

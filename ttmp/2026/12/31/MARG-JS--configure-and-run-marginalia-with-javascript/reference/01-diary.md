@@ -261,3 +261,38 @@ cd scripts
 ./01-build.sh /tmp/marg-js
 ./04-folder.sh /tmp/marg-js PATH-OF-GO-GO-GOJA
 ```
+
+## Step 5: Names in the list of files
+
+The list at the left shows file names, and long ones fill three lines. A script can now say what stands there: the title of a document, something
+from its metadata, or a fixed word. The first half of the request, the width of the two side columns, is entry 9 of MARG-UX.
+
+### Prompt Context
+
+**User prompt (verbatim):**
+
+```text
+UX: make the outline sidebar resizable (as well as the browser side bar on the
+left, which can also be collapsed
+Also make sure the JS API can configure how a file is represented in the
+sidebar, instead of just the file name (for example, Markdown title, or from
+the markdown metadata)
+```
+
+**Assistant interpretation:** "UX:" means the list of ideas, as for the earlier wishes. The names belong into the design of the API.
+
+**Inferred user intent:** Find a document in the list by what it is about.
+
+### What I did
+
+- `sidebar` with `file`, `label` and `side` in the grammar, `_labels` in `run.js`, `labelled` in `main.go`, and `examples/17-sidebar.js`.
+- Tried it on three repositories, with 63, 1,049 and 1,331 files. No function failed. 0, 19 and 128 files have no title and keep their names.
+
+### What didn't work
+
+- The first version took 105 ms for 1,049 files, because it searched the ticket of each file in the whole list. With a table it takes 36 ms.
+- A misspelled field gave the same message for each file. The page has to show it once for each rule.
+
+### What I learned
+
+Labels are not unique within a folder: in the largest repository it happens in 14 folders. The page then has to show the file name as well.

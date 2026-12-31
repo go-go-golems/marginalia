@@ -15,3 +15,7 @@ Cards and kinds of documents are part of the design; other wishes went to MARG-U
 ## 2026-12-31
 
 A folder .marginalia.d with several files that import each other; two findings of the review repaired in the spike; sizes measured again
+
+## 2026-12-31
+
+Names in the list of files: sidebar, file, label, side; example 17

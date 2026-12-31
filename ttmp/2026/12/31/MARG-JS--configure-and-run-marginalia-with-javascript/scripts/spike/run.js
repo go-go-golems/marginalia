@@ -120,6 +120,16 @@ exports._view = given => {
   return JSON.stringify({ head: draw(v.head?.blocks ?? [{ own: true }], `view "${name}"`, c, doc), order: order.filter(l => tops.has(l)), sections: out });
 };
 
+// ---- names in the list of files. Nothing, or an empty text, leaves the name of the file.
+exports._labels = given => {
+  const g = guard("a file"), rules = ir().sidebar.files, tickets = new Map(world.tickets.map(t => [t.id, t]));
+  return JSON.stringify(JSON.parse(given).map(({ rule, ...file }) => safely(`sidebar, "${rules[rule].pattern}"`, () => {
+    const x = new Proxy({ ...file, ticket: tickets.get(file.ticket) ?? null }, g), r = rules[rule];
+    const say = k => { const v = isFn(r[k]) ? f(r[k])(x) : r[k]; return v == null || v === "" ? undefined : String(v); };
+    return { path: file.path, label: say("label"), side: say("side") };
+  })));
+};
+
 // ---- links
 const look = Object.freeze({
   ticket: id => world.tickets.find(t => t.id === id),

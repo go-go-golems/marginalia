@@ -332,6 +332,15 @@ func main() {
 		out = must(ask(rt, lib, time.Second, "_card", string(must(json.Marshal(to)))))
 	case "view":
 		out = must(ask(rt, lib, time.Second, "_view", document(os.Args[2], words[0], ir.(string))))
+	case "labels":
+		r := must(repo.New(k))
+		w := project.New(k, r).Work()
+		start = time.Now()
+		given := labelled(r, w, ir.(string))
+		read := time.Since(start)
+		start = time.Now()
+		out = must(ask(rt, lib, time.Second, "_labels", given))
+		fmt.Fprintf(os.Stderr, "%d files, read in %v\n", strings.Count(given, `"rule":`), read.Round(10*time.Microsecond))
 	case "links":
 		out = must(ask(rt, lib, time.Second, "_links", matches(ir.(string), string(must(os.ReadFile(words[0]))))))
 	}
@@ -410,14 +419,8 @@ func document(root, path, ir string) string {
 		os.Exit(1)
 	}
 	lines := strings.Split(string(must(os.ReadFile(filepath.Join(root, path)))), "\n")
-	front, at, code, all := map[string]string{}, 0, false, []section{}
-	if lines[0] == "---" {
-		for at = 1; at < len(lines) && lines[at] != "---"; at++ {
-			if k, v, ok := strings.Cut(lines[at], ": "); ok && k == strings.TrimSpace(k) {
-				front[k] = strings.Trim(v, `"'`)
-			}
-		}
-	}
+	front, at := frontOf(lines)
+	code, all := false, []section{}
 	for i := at; i < len(lines); i++ {
 		if strings.HasPrefix(lines[i], "```") {
 			code = !code
@@ -440,6 +443,66 @@ func document(root, path, ir string) string {
 		s.Words = len(strings.Fields(s.Text))
 	}
 	return string(must(json.Marshal(map[string]any{"name": name, "path": path, "front": front, "sections": all})))
+}
+
+// frontOf reads what stands between the two --- lines, and says where it ends.
+func frontOf(lines []string) (map[string]string, int) {
+	front, at := map[string]string{}, 0
+	if lines[0] == "---" {
+		for at = 1; at < len(lines) && lines[at] != "---"; at++ {
+			if k, v, ok := strings.Cut(lines[at], ": "); ok && k == strings.TrimSpace(k) {
+				front[k] = strings.Trim(v, `"'`)
+			}
+		}
+	}
+	return front, at
+}
+
+type listed struct {
+	Rule   int               `json:"rule"`
+	Path   string            `json:"path"`
+	Name   string            `json:"name"`
+	Title  string            `json:"title"`
+	Front  map[string]string `json:"front"`
+	Ticket string            `json:"ticket"`
+}
+
+var h1 = regexp.MustCompile(`(?m)^# (.+)$`)
+
+// labelled gives the files for which the sidebar has a rule, each with what a label can need.
+func labelled(r *repo.Repo, w project.Work, ir string) string {
+	var d struct {
+		Sidebar struct{ Files []struct{ Pattern string } }
+	}
+	if err := json.Unmarshal([]byte(ir), &d); err != nil {
+		panic(err)
+	}
+	out := []listed{}
+	for _, p := range r.Files("") {
+		for i, f := range d.Sidebar.Files {
+			if ok, _ := doublestar.Match(f.Pattern, p); !ok {
+				continue
+			}
+			x := listed{Rule: i, Path: p, Name: path.Base(p), Front: map[string]string{}}
+			if path.Ext(p) == ".md" {
+				s := r.Read(p, "")
+				x.Front, _ = frontOf(strings.Split(s, "\n"))
+				if x.Title = x.Front["Title"]; x.Title == "" {
+					if m := h1.FindStringSubmatch(s); m != nil {
+						x.Title = m[1]
+					}
+				}
+			}
+			for _, t := range w.Tickets {
+				if strings.HasPrefix(p, t.Base) {
+					x.Ticket = t.ID
+				}
+			}
+			out = append(out, x)
+			break
+		}
+	}
+	return string(must(json.Marshal(out)))
 }
 
 type matched struct {

@@ -15,3 +15,7 @@ List of six wishes and one mistake in the colours of JavaScript, with a tried ru
 ## 2026-12-31
 
 Entry 8: .cc files are no links, with the cause and a tried rule
+
+## 2026-12-31
+
+Entry 9: change the width of the two side columns

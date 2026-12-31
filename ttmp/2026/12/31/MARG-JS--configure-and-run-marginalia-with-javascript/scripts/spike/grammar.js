@@ -96,6 +96,7 @@ const KINDS = {
     link: ["which words lead where", inside("link", "links")],
     card: ["what a link to a ticket, text, symbol, … shows", inside("card", "cards")],
     view: ["how a kind of document is shown", inside("view", "views")],
+    sidebar: ["how files are named in the list at the left", once("sidebar", (n, how) => configure("sidebar", (n.sidebar ??= placed({})), how, n))],
     source: ["which code has names", once("source", (n, how) => configure("source", (n.source ??= placed({})), how, n))],
     names: ["who tells what a name means", (n, files, how) => { const x = placed({ files }); push(n, "names", x); configure("names", x, how, n); }],
     facet: ["a kind of reader", (n, id, label = id) => push(n, "facets", { id, label })],
@@ -140,6 +141,17 @@ const KINDS = {
       push(n, "sections", s);
       configure("part", s, how, n);
     }],
+  },
+  sidebar: {
+    file: ["files that fit a pattern; the first one that fits counts", (n, p, how) => {
+      const r = placed({ pattern: p });
+      push(n, "files", r);
+      configure("file", r, how, n);
+    }],
+  },
+  file: {
+    label: ["what stands in the list instead of its name", (n, f) => (n.label = value(f, "label"))],
+    side: ["a word in small letters at the right", (n, f) => (n.side = value(f, "side"))],
   },
   head: { ...OWN, ...BLOCKS },
   blocks: BLOCKS,
