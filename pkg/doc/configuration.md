@@ -6,8 +6,10 @@ Topics:
 - marginalia
 - configuration
 Commands:
+- check
 - config
 - serve
+- texts
 IsTopLevel: true
 IsTemplate: false
 ShowPerDefault: true
@@ -57,7 +59,9 @@ names:                          # see: marginalia help name-sources
   - {files: "**/*.go", use: go}
 ```
 
-Every key is read once, when `marginalia serve` starts: start it again after a change.
+The server reads this file once, at its start: start it again after a change. Every other command reads it anew.
+
+`earlier` is shown only on the computer itself, together with the comments on it. Other computers that use the page by `--network` see neither.
 
 ## Collections
 

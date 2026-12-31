@@ -105,7 +105,7 @@ marginalia names allow --yes     # optional: exact links, see below
 marginalia serve                 # http://127.0.0.1:8767
 ```
 
-Without settings, it shows the Markdown files at the top and in `docs/`, and all of the source. Press a line number, or the
+Without settings, it shows the Markdown files at the top and in `docs/` or `doc/`, and all of the source. Press a line number, or the
 `+` beside a paragraph, and write a comment. Then, in another terminal:
 
 ```console
@@ -140,8 +140,8 @@ For the comments, put this into the repository's `AGENTS.md` or `CLAUDE.md`:
 
 ```markdown
 Readers comment on this repository with Marginalia. Run `marginalia help guidebook` once. Then keep
-`marginalia comments wait` running in the background. It ends when somebody asks: answer with
-`marginalia comments reply ID`, and start it again. After a change to code or texts, call `marginalia check`.
+`marginalia comments wait` running in the background. It ends when somebody asks: answer all that it
+prints with `marginalia comments reply ID`, and start it again. After a change to code or texts, call `marginalia check`.
 ```
 
 The agent only has to be able to run commands. The guidebook (`marginalia help guidebook`, [as a file](pkg/doc/guidebook.md)) is written for the agent. It has
@@ -152,7 +152,7 @@ the whole loop, what to do with requests that change something, and how to write
 | Command | What it does |
 |---|---|
 | `marginalia serve` | shows the repository on a local page |
-| `marginalia comments wait` | waits until somebody asks, prints it and ends |
+| `marginalia comments wait` | waits until somebody asks, prints all that wait for an answer, and ends |
 | `marginalia comments pending`, `show ID`, `list` | print what waits, one comment, or all as rows |
 | `marginalia comments reply ID`, `ask PATH LINES` | write an answer or a question, from standard input |
 | `marginalia comments resolve ID` | marks one as resolved |
@@ -164,7 +164,7 @@ the whole loop, what to do with requests that change something, and how to write
 | `marginalia check` | lists references in the texts to files, lines, headings and names that are gone |
 
 `list`, `find`, `texts`, `check` and `config` print rows; `--format json` changes their form. `wait`, `pending` and `show` print text, and with
-`--with-glaze-output --format json` rows.
+`--with-glaze-output --format json` rows. A row of `wait` and `pending` has only the last message of the comment.
 
 ## Settings
 
@@ -225,6 +225,8 @@ pkg/comments          the database, and finding a comment's lines again
 pkg/htmltext          an HTML file as blocks, with only what may stay
 pkg/links             where a reference leads; web/src/text has the same rule
 pkg/check             references that lead nowhere
+pkg/picture           size, frame and cutout of a picture
+pkg/studio            reads the database of an art direction studio
 pkg/presence          who is here
 pkg/server            HTTP
 web/src/text          Markdown and source as HTML; knows neither React nor the server

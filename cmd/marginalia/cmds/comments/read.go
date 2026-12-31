@@ -237,6 +237,8 @@ type list struct{ *cmds.CommandDescription }
 func newList() *list {
 	return &list{cmds.NewCommandDescription("list",
 		cmds.WithShort("List the comments, with the last message of each"),
+		cmds.WithLong(`Without --state, those that are not resolved. The states in the list are waiting (for the LLM),
+answered, among people (the LLM is not asked) and resolved.`),
 		cmds.WithFlags(common.RepoFlag(),
 			fields.New("state", fields.TypeChoice, fields.WithChoices("open", "waiting", "resolved", "all"),
 				fields.WithDefault("open"), fields.WithHelp("Which ones")),
@@ -278,17 +280,37 @@ type pending struct {
 	wait bool
 }
 
+const asRows = `For rows, with the last message of each comment but without the lines that it is on:
+
+    --with-glaze-output --format json
+    --with-glaze-output --max-output-rows 2
+
+The second prints two and does not say if more wait. Without --with-glaze-output, both options do
+nothing. All options:
+
+    --help --long-help`
+
 func newPending() *pending {
 	return &pending{cmds.NewCommandDescription("pending",
-		cmds.WithShort("Print the comments that wait for an answer"),
+		cmds.WithShort("Print all comments that wait for an answer"),
+		cmds.WithLong(`The oldest comes first. It ends at once, also if none waits. An agent that wants to be
+told of the next one uses: marginalia comments wait
+
+`+asRows),
 		cmds.WithFlags(common.RepoFlag())), false}
 }
 
 func newWait() *pending {
 	return &pending{cmds.NewCommandDescription("wait",
-		cmds.WithShort("Wait until a comment needs an answer, then print it"),
-		cmds.WithLong(`It looks at the comments once a second, and the page shows that somebody does.
-It ends with the first comment that asks the LLM. Comments among people do not end it.`),
+		cmds.WithShort("Wait until a comment needs an answer, then print all that do"),
+		cmds.WithLong(`If comments wait already, it prints all of them and ends at once, the oldest first.
+Otherwise it looks once a second, and the page shows that somebody does, until one asks the LLM.
+Comments among people do not end it.
+
+Reading marks nothing: a comment waits until it has an answer or is resolved. So answer all that
+it prints before you call it again.
+
+`+asRows),
 		cmds.WithFlags(common.RepoFlag())), true}
 }
 
@@ -357,6 +379,7 @@ type idSettings struct {
 func newShow() *show {
 	return &show{cmds.NewCommandDescription("show",
 		cmds.WithShort("Print one comment with its lines and all its messages"),
+		cmds.WithLong("With --with-glaze-output, one row for each message."),
 		cmds.WithFlags(common.RepoFlag()), cmds.WithArguments(idArgument()))}
 }
 
