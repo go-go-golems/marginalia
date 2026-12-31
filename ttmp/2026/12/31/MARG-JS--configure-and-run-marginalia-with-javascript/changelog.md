@@ -97,3 +97,12 @@ marginalia run and the module marginalia/live: step 12, the last one, is complet
 
 - pkg/live/live.go — the module
 - pkg/script/program.go — runs a script that a person starts
+
+## 2026-12-31
+
+Second review: overlapping links, words in descriptions of folders, and comments that are open while the rules change
+
+### Related Files
+
+- pkg/script/blocks.go — words of folders
+- web/src/text/links.ts — overlaps

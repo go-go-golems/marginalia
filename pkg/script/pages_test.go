@@ -2,6 +2,7 @@ package script
 
 import (
 	"context"
+	"fmt"
 	"net/url"
 	"strings"
 	"testing"
@@ -124,6 +125,9 @@ page "P": c.params has no "many".
   at .marginalia.js:4
 after
 `},
+		"none is a number, too": {`.text(c => c.get(tickets().take(0)).length + " " + c.get(tickets().take(() => 0)).length));`, `
+0 0
+`},
 		"words of a fragment": {`.use(fragment("n", { page: { counted(p, q, words) { p.text(c => c.get(q).length + words); } } }))
   .counted(tickets(), " tickets"));`, `
 4 tickets
@@ -168,6 +172,18 @@ module.exports = site("x").page("P", p => p.at("/p").param(many).param(status).p
 	p, err := s.Page(context.Background(), "/other", nil)
 	require.NoError(t, err)
 	require.Nil(t, p)
+}
+
+// What the page shows as Markdown with links has to be among the words, at every depth.
+func TestWordsOfPages(t *testing.T) {
+	t.Parallel()
+	_, s, _ := attached(t, with(tickets, files{Name: pageScript + `.about("w0").text("w1")
+  .facts({ A: "w2" }).table(tickets(), { A: t => "w3" }).section("S", s => s.text("w4")
+  .folders(tickets(), t => t.id[0], f => f.about(() => "w5").folders(t => t.id, f => f.about(() => "w6")))));`}))
+	said := aPage(t, s, "").Words()
+	for i := range 7 {
+		require.Contains(t, said, fmt.Sprintf("w%d\n", i))
+	}
 }
 
 func TestMistakesInPages(t *testing.T) {

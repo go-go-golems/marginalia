@@ -73,9 +73,17 @@ func Words(blocks []Block) string {
 		for _, r := range b.Body {
 			out.WriteString(strings.Join(r, "\n") + "\n")
 		}
-		for _, r := range b.Rows {
-			out.WriteString(r.About + "\n")
-		}
+		b.words(&out)
 	}
 	return out.String()
+}
+
+func (s Shelf) words(out *strings.Builder) {
+	for _, r := range s.Rows {
+		out.WriteString(r.About + "\n")
+	}
+	for _, f := range s.Folders {
+		out.WriteString(f.About + "\n")
+		f.words(out)
+	}
 }

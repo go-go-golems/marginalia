@@ -76,6 +76,31 @@ test('words lead where the script says', async () => {
   expect(await p.locator(SHOWN + ' td a').allInnerTexts()).toContain('T-12');
 });
 
+test('a new rule reaches comments that are open', async () => {
+  // written before the page opens: news about a comment would fetch all of them again
+  const p = await w.open('/notes'),
+    link = p.locator(SHOWN + ' a', { hasText: 'T-12' });
+  await p.evaluate(() =>
+    fetch('/api/threads', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'comment', text: 'See T-12.' }),
+    }),
+  );
+  await p.goto(w.url('/comments'));
+  await link.waitFor();
+  expect(await link.getAttribute('href')).toBe('/ticket/T-12');
+  const file = join(w.repo, '.marginalia.js');
+  writeFileSync(
+    file,
+    script().replace('repo.ticket(m[0])', '"/tickets?of=" + m[0]'),
+  );
+  await p
+    .locator(SHOWN + ' a[href="/tickets?of=T-12"]')
+    .waitFor({ timeout: 8000 });
+  writeFileSync(file, script());
+});
+
 test('marginalia check reports what leads nowhere', () => {
   let said = '';
   try {

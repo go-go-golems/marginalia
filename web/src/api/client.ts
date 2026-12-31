@@ -49,9 +49,10 @@ export interface OnThread {
 export const api = createApi({
   reducerPath: 'api',
   baseQuery: fetchBaseQuery({ baseUrl: '/api/' }),
-  // Tree: changes with the files. Talk: changes with the comments. Names: changes
-  // when a source has told the server more about the names, also in the past.
-  // Studio: changes with what its artists do
+  // Tree: changes with the files and with the rules of the script. These say where words
+  // lead, so everything that has texts with links needs it. Talk: changes with the
+  // comments. Names: changes when a source has told the server more about the names, also
+  // in the past. Studio: changes with what its artists do
   tagTypes: ['State', 'Tree', 'Talk', 'Names', 'Studio'],
   endpoints: b => ({
     // the script can change, and with it what it says of the repository
@@ -78,9 +79,8 @@ export const api = createApi({
     }),
     file: b.query<FileAnswer, FileQuestion>({
       query: params => ({ url: 'file', params }),
-      // the past does not change, but there can be new comments on it
-      providesTags: (_, _error, q) =>
-        q.at ? ['Talk', 'Names'] : ['Talk', 'Names', 'Tree'],
+      // the past does not change, but its comments do, and the rules for its links
+      providesTags: ['Talk', 'Names', 'Tree'],
     }),
     name: b.query<Detail, { id: string; at: string }>({
       query: params => ({ url: 'name', params }),
@@ -95,7 +95,7 @@ export const api = createApi({
     }),
     threads: b.query<Thread[], void>({
       query: () => 'threads',
-      providesTags: ['Talk', 'Names'],
+      providesTags: ['Talk', 'Names', 'Tree'],
     }),
     studio: b.query<Studio, void>({
       query: () => 'studio',
@@ -103,11 +103,11 @@ export const api = createApi({
     }),
     studioWork: b.query<StudioWork, string>({
       query: id => ({ url: 'studio/work', params: { id } }),
-      providesTags: ['Studio', 'Talk', 'Names'],
+      providesTags: ['Studio', 'Talk', 'Names', 'Tree'],
     }),
     studioPaper: b.query<Paper, { id: string; paper: string }>({
       query: params => ({ url: 'studio/paper', params }),
-      providesTags: ['Studio', 'Talk', 'Names'],
+      providesTags: ['Studio', 'Talk', 'Names', 'Tree'],
     }),
 
     start: b.mutation<{ id: string }, NewThread>({

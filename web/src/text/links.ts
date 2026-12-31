@@ -137,7 +137,9 @@ export function refs(
   });
   out.unshift(...own);
   out.sort((x, y) => x.from - y.from);
-  return out.filter((x, i) => !i || x.from >= out[i - 1]!.to);
+  // each begins behind the last one that stays: a long one can cover several
+  let end = 0;
+  return out.filter(x => x.from >= end && ((end = x.to), true));
 }
 
 // a register or an instruction: to the manual, in a window of its own

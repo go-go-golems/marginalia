@@ -182,6 +182,12 @@ describe('HTML that the server has written', () => {
 });
 
 describe('Markdown', () => {
+  it('has one link where a rule of the script covers several others', () => {
+    const own = { 'see boot/image.c or boot/image.h': { to: '/x', rule: 'x' } };
+    expect(
+      to('Now see boot/image.c or boot/image.h and README.md', { own }),
+    ).toBe('see boot/image.c or boot/image.h /x | README.md /doc/README.md');
+  });
   it('has callouts and quotes', () => {
     expect(one('> [!summary]\n> a')).toBe(
       '<details class="callout" open><summary>Summary</summary><p>a</p></details>',

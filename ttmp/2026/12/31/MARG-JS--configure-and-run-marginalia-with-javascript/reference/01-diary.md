@@ -1196,3 +1196,67 @@ GOWORK=off go test -race ./pkg/live ./pkg/script
 marginalia help live
 marginalia run - <<< 'console.log(require("marginalia/live").open().title)'
 ```
+
+## Step 18: What the second review found
+
+Codex read the pull request again after step 12 and found three mistakes. All three are in places where a link of the script meets something that was there
+before it: other links in the same words, folders, and comments that are open while the script changes.
+
+### Prompt Context
+
+**User prompt (verbatim):** "address code review issues and answer them after pushing"
+
+**Assistant interpretation:** Check each comment on pull request 9, repair what is right, push, and answer each comment.
+
+**Inferred user intent:** The pull request should be ready to merge, and a reader of it should see what became of each comment.
+
+**Commit (code):** "Links of a script: overlaps, descriptions of folders, and open comments"
+
+### What I did
+
+- `refs` in `web/src/text/links.ts` compares each link with the last one that *stays*. Before, it compared with the one before it in the list, also if that
+  one had just been dropped. A rule for `see boot/image.c or boot/image.h` gave the whole phrase, and then `boot/image.h` a second time.
+- `Words` in `pkg/script/blocks.go` goes through folders at every depth. The page shows their descriptions with links, but Go did not look there for words.
+- The list of comments is fetched again when the rules change.
+
+### Why
+
+- **Why four queries, if the comment names one?** A paper and a work of the studio, and a document at an old tag, have links by the script, too, and were not
+  fetched again either. The text of an old tag does not change, but the rule does.
+
+### What worked
+
+- Each repair has a test that failed before it.
+
+### What didn't work
+
+- **My first test for the comments passed without the repair.** It wrote a comment while the page was open. The news about that comment came late, and made the page
+  fetch everything again just when the rule changed. The stream `/api/events` showed that a new rule changes only `tree`. Now the comment is there before
+  the page opens.
+- **One browser test failed once, and I do not know why.** In a run of all tests, beside the Go tests and linters, `studio.test.ts` waited 8 seconds in vain for a
+  new round of the artist. The repairs change when the studio's pages are fetched, so I repeated this test: 4 times alone, and 7 times under load with
+  the program from before the repairs and with the new one. It passed each time. A guess of mine, that a slow first `/api/state` hides the news, was
+  wrong: the page shows nothing until it is there.
+
+### What I learned
+
+- A test for "the page notices this" has to make sure that nothing else happens at the same time.
+
+### What was tricky to build
+
+- Nothing in the repairs. The third one needed the right test.
+
+### What warrants a second pair of eyes
+
+- Every change of a file now fetches the list of comments again, if it is open. The server computes it from its database in one request.
+
+### What should be done in the future
+
+- N/A
+
+### Code review instructions
+
+```text
+GOWORK=off go test ./pkg/script -run Pages
+cd web && npx vitest run src/text/text.test.ts
+```
