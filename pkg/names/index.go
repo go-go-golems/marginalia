@@ -1,6 +1,7 @@
 package names
 
 import (
+	"cmp"
 	"fmt"
 	"path"
 	"regexp"
@@ -496,30 +497,88 @@ func (x *Index) File(p string) File {
 
 var identifier = regexp.MustCompile(`[A-Za-z_][A-Za-z0-9_]+`)
 
-// Meaning gives the names that a document can mean by its words.
-func (x *Index) Meaning(text string) map[string]Brief {
-	out, hidden := map[string]Brief{}, []string{}
+// Chooser says for words which of the names they mean. A word that it leaves out has no
+// link. If it gives nil, the first of each is right.
+type Chooser func(words map[string][]Brief) map[string]Brief
+
+// Meaning gives the names that a document can mean by its words. choose can be nil.
+func (x *Index) Meaning(text string, choose Chooser) map[string]Brief {
+	hidden := []string{}
 	for _, a := range x.apart {
 		if a = strings.TrimSuffix(a, "/") + "/"; !strings.Contains(text, a) {
 			hidden = append(hidden, a)
 		}
 	}
+	all := map[string][]Brief{}
 	for _, w := range identifier.FindAllString(text, -1) {
-		if _, ok := out[w]; ok || x.by[w] == nil {
+		if _, ok := all[w]; ok || x.by[w] == nil {
 			continue
 		}
-		var best *name
-		for _, n := range x.by[w] {
-			if slices.ContainsFunc(hidden, func(a string) bool { return strings.HasPrefix(n.id, a) }) {
-				continue
-			}
-			if best == nil || slices.Index(source.Global, n.kind) < slices.Index(source.Global, best.kind) {
-				best = n
-			}
+		if some := x.named(w, hidden); len(some) > 0 {
+			all[w] = some
 		}
-		if best != nil {
-			out[w] = best.brief()
+	}
+	if choose != nil && len(all) > 0 {
+		if out := choose(all); out != nil {
+			return out
 		}
+	}
+	out := map[string]Brief{}
+	for w, some := range all {
+		out[w] = some[0]
+	}
+	return out
+}
+
+// named gives all with this name, a function before a type and so on. Those below hidden
+// folders are left out.
+func (x *Index) named(w string, hidden []string) []Brief {
+	some := slices.DeleteFunc(slices.Clone(x.by[w]), func(n *name) bool {
+		return slices.ContainsFunc(hidden, func(a string) bool { return strings.HasPrefix(n.id, a) })
+	})
+	slices.SortStableFunc(some, func(a, b *name) int {
+		return slices.Index(source.Global, a.kind) - slices.Index(source.Global, b.kind)
+	})
+	out := []Brief{}
+	for _, n := range some {
+		out = append(out, n.brief())
+	}
+	return out
+}
+
+// Told is a name with the comment above it.
+type Told struct {
+	Brief
+	About string `json:"about"`
+}
+
+// Named gives all with this name, the one first that a document would mean.
+func (x *Index) Named(w string) []Told { return x.told(x.named(w, nil)) }
+
+// In gives the names that files define, in the order of their paths and lines.
+func (x *Index) In(fits func(path string) bool) []Told {
+	files, out := map[string]bool{}, []Brief{}
+	for _, n := range x.order {
+		yes, ok := files[n.path]
+		if !ok {
+			yes = fits(n.path)
+			files[n.path] = yes
+		}
+		if yes && Global(n.kind) {
+			out = append(out, n.brief())
+		}
+	}
+	slices.SortStableFunc(out, func(a, b Brief) int {
+		return cmp.Or(strings.Compare(a.Path, b.Path), a.Line-b.Line)
+	})
+	return x.told(out)
+}
+
+func (x *Index) told(some []Brief) []Told {
+	out := make([]Told, len(some))
+	for i, b := range some {
+		n := x.names[b.ID]
+		out[i] = Told{b, comment(x.lines[n.path], n.first, n.last)}
 	}
 	return out
 }

@@ -6,6 +6,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/go-go-golems/marginalia/pkg/names"
 )
 
 // Finding tells about one thing that the script describes, for marginalia config.
@@ -45,6 +47,9 @@ func (s *Script) Report(ctx context.Context) []Finding {
 	}
 	out = append(out, s.viewed(ctx)...)
 	out = append(out, s.linked(ctx)...)
+	if s.described().Chooses {
+		out = append(out, s.chosen(ctx))
+	}
 	if rules := s.described().Sidebar; len(rules) > 0 {
 		patterns := []string{}
 		for _, r := range rules {
@@ -95,6 +100,41 @@ func (s *Script) viewed(ctx context.Context) []Finding {
 		out = append(out, Finding{"view " + v.Name, v.Files.String(), n, note})
 	}
 	return out
+}
+
+// chosen compares what words mean by the rule of the script and without it. Only the
+// names that patterns find are known here: no compiler has read the source.
+func (s *Script) chosen(ctx context.Context) Finding {
+	texts, other, none, problem := 0, 0, 0, ""
+	x := s.rules.names.Of("")
+	for _, f := range s.repo.Files("") {
+		if _, ok := s.project.Document(f); !ok || problem != "" {
+			continue
+		}
+		all, differs := s.repo.Read(f, ""), false
+		own := x.Meaning(all, func(words map[string][]names.Brief) map[string]names.Brief {
+			out, err := s.Choose(ctx, all, words)
+			if err != nil {
+				problem = f + ": " + err.Error()
+			}
+			return out
+		})
+		for w, b := range x.Meaning(all, nil) {
+			switch is, ok := own[w]; {
+			case !ok:
+				none, differs = none+1, true
+			case is.ID != b.ID:
+				other, differs = other+1, true
+			}
+		}
+		if differs {
+			texts++
+		}
+	}
+	if problem == "" {
+		problem = fmt.Sprintf("%d words lead to another symbol than without it, %d nowhere", other, none)
+	}
+	return Finding{"choose", "", texts, problem}
 }
 
 // linked counts in how many texts each link stands.

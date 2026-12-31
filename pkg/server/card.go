@@ -57,7 +57,8 @@ func (s *Server) getCard(r *http.Request, _ asker) (any, error) {
 		}
 	}
 	words := script.Words(blocks)
-	return cardAnswer{base, blocks, s.names.Of("").Meaning(words), s.own(r.Context(), base, words).To}, nil
+	meaning, _ := s.meaning(r.Context(), s.names.Of(""), words)
+	return cardAnswer{base, blocks, meaning, s.own(r.Context(), base, words).To}, nil
 }
 
 // ownCard says what Marginalia itself shows, and completes l for the script.
@@ -71,7 +72,7 @@ func (s *Server) ownCard(l *script.Rest, id, place, at string) ([]script.Block, 
 		if d == nil {
 			return nil, "", none
 		}
-		x := script.Symbol{Name: d.Name, Kind: d.Kind, Path: d.Path, Line: d.Line}
+		x := script.Symbol{ID: d.ID, Name: d.Name, Kind: d.Kind, Path: d.Path, Line: d.Line}
 		if len(d.Comments) > 0 {
 			x.About, _ = d.Comments[0][0].(string)
 		}

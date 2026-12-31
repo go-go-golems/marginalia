@@ -27,6 +27,7 @@ func leads(s *Script, file, text string) string {
 }
 
 func TestLinks(t *testing.T) {
+	t.Parallel()
 	all := with(tickets, files{"docs/plan.md": "# The plan", "ttmp/2026/03/01/XG-10--again/index.md": aTicket("XG-10", "complete", "js")})
 	for name, x := range map[string]struct{ script, text, is string }{
 		"example 6 of the guide": {`.link("ticket", l => l.match(/\bX?G-\d+\b/).to((m, repo) => repo.ticket(m[0])).hint((m, t) => t.title + " (" + t.status + ")").must())
@@ -58,7 +59,7 @@ RegExp.prototype.test = () => true;`, "x1 x2", "\n"},
 		"a mistake in one rule": {`.link("a", l => l.match(/x\d/).to((m, repo) => repo.tickt(m[0]))).link("b", l => l.match("y").to("/b"));`, "x1 x2 y", `
 y > /b
 link "a": repo has no "tickt". Did you mean "ticket"?
-  It has: ticket, text
+  It has: ticket, text, symbol
   at .marginalia.js:3`},
 		"letters by their number": {`.link("a", l => l.match(/\u00a7 \d+/).to("/a"));`, "§ 5", "\n§ 5 > /a"},
 	} {

@@ -72,3 +72,11 @@ Views: how documents of one kind are shown (step 8, first half)
 ### Related Files
 
 - pkg/script/views.go — finds the view and its sections
+
+## 2026-12-31
+
+Symbols as a query, repo.symbol and choose: step 9 is complete
+
+### Related Files
+
+- pkg/script/symbols.go — looks up symbols, asks choose

@@ -10,11 +10,13 @@ package script
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"time"
 
 	"github.com/dlclark/regexp2/v2"
 	"github.com/go-go-golems/marginalia/pkg/config"
+	"github.com/go-go-golems/marginalia/pkg/names"
 	"github.com/go-go-golems/marginalia/pkg/project"
 	"github.com/go-go-golems/marginalia/pkg/repo"
 	"github.com/pkg/errors"
@@ -81,7 +83,9 @@ func Load(ctx context.Context, root string) (*config.Config, *Script, error) {
 
 // Attach gives the script what its rules are about. It is a step of its own, because
 // these need the settings first.
-func (s *Script) Attach(r *repo.Repo, p *project.Project) { s.repo, s.project = r, p }
+func (s *Script) Attach(r *repo.Repo, p *project.Project, n *names.Names) {
+	s.repo, s.project, s.rules.names = r, p, n
+}
 
 func (s *Script) Close() {
 	s.mu.Lock()
@@ -93,6 +97,9 @@ func (s *Script) Close() {
 func (s *Script) fresh(ctx context.Context) error {
 	s.renew(ctx)
 	stamp := s.repo.StampAll()
+	if s.rules.asked { // some names are only known when a compiler has read the source
+		stamp += fmt.Sprint(" ", s.rules.names.Version())
+	}
 	if stamp == s.stamp && (s.forget.IsZero() || time.Now().Before(s.forget)) {
 		return s.failed
 	}

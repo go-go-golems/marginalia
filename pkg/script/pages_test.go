@@ -64,6 +64,7 @@ module.exports = site("x").collection("Notes", { files: "notes/*.md" }).collecti
   .page("P", p => p.at("/p")`
 
 func TestPages(t *testing.T) {
+	t.Parallel()
 	all := with(tickets, files{"notes/a b.md": "---\ncreated: 2026-01-01\n---\n# A\n\nAbout A.", "docs/z.md": "# Z"})
 	for name, x := range map[string]struct{ script, is string }{
 		"one query, used three times": {`.text(c => c.get(js).length + " of " + c.get(tickets()).length + ", " + c.today.length)
@@ -139,6 +140,7 @@ after
 }
 
 func TestParams(t *testing.T) {
+	t.Parallel()
 	_, s, _ := attached(t, with(tickets, files{Name: `const { site, tickets, param } = require("marginalia");
 const many = param("many", p => p.range(1, 5, 0.5).start(3).label("How many")),
   status = param("status", p => p.choice("any", "active", "complete")),
@@ -169,6 +171,7 @@ module.exports = site("x").page("P", p => p.at("/p").param(many).param(status).p
 }
 
 func TestMistakesInPages(t *testing.T) {
+	t.Parallel()
 	const top = `const { site, tickets, texts, param } = require("marginalia");` + "\nmodule.exports = site('x').collection('Notes', { files: 'n' })"
 	for script, says := range map[string]string{
 		`.page("A", p => p.at("/a"))` + "\n" + `.page("B", p => p.at("/a"));`:                  "the pages \"A\" and \"B\" have one address, /a\n  at .marginalia.js:2\n  at .marginalia.js:3",

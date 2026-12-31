@@ -391,6 +391,55 @@ below the title, with the sections inside of it. A document has the same fields 
 - The name of a view works in `card("Diary", …)`: that card is for links to these documents, and counts before `card("text", …)`.
 - In HTML texts, `head` works, and `sections` is empty.
 
+## Names of the source
+
+`symbols("pkg/server/*.go")` is a query like `tickets()`. It has the functions, types, constants and so on that these files define:
+
+```js
+const { site, symbols } = require("marginalia");
+
+const handlers = symbols("pkg/server/*.go")
+  .where(s => s.kind === "function" && /^(get|post)[A-Z]/.test(s.name))
+  .order((a, b) => (a.name < b.name ? -1 : 1));
+
+module.exports = site("Marginalia")
+  .page("Handlers", p => p
+    .at("/handlers")
+    .text(c => `The server has ${c.get(handlers).length} handlers.`)
+    .table(handlers, {
+      Handler: s => s.name,
+      Place: s => `${s.path}:${s.line}`,
+      Comment: s => s.about.split("\n")[0],
+    }));
+```
+
+A symbol has `id`, `name`, `kind`, `path`, `line` and `about`, the comment above it. The kinds are `function`, `type`, `macro`, `constant`, `variable`
+and `label`. In the `to` of a link, `repo.symbol("Meaning")` gives the symbol with this name, or `null`.
+
+Some names are only known when a compiler has read the source, some seconds after the start. Then the pages are drawn again.
+
+If several symbols have the name of a word in a text, Marginalia prefers functions to types and so on, and then takes the first. `choose` can decide
+otherwise:
+
+```js
+const { site } = require("marginalia");
+
+const ordinary = new Set(["run", "main", "init", "test"]);
+
+module.exports = site("Glimmung OS")
+  .source(s => s
+    .only("boot", "nucleus")
+    .choose((word, all, text) => {
+      if (ordinary.has(word)) return null;
+      const near = all.find(n => text.includes(n.path.split("/")[0]));
+      return near ?? all[0];
+    }));
+```
+
+It gets a word, all symbols with this name, and the whole text. `all[0]` is what Marginalia would take. The function gives one of them, or `null` for no
+link. It counts for texts, comments and own pages, and not for links inside of the source, which a compiler decides. Here a symbol has no comment:
+`about` is empty.
+
 ## Names in the list of files
 
 The list at the left shows names of files, and some of them are long: `01-which-code-is-indexed-and-what-a-change-costs.md`. A rule

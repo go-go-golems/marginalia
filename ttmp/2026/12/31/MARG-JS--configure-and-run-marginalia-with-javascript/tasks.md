@@ -21,7 +21,7 @@ The steps of the guide. Steps 1 to 4 were built first. The others follow in the 
 - [x] Step 8, second half: names in the list of files
 - [x] Step 8, first half: views for kinds of documents
 - [x] Step 9, first part: parameters
-- [ ] Step 9, the rest: symbols, `choose`
+- [x] Step 9, the rest: symbols, `choose`
 - [ ] Step 10: `marginalia help javascript`, `marginalia types` (the help page exists for steps 1 to 4)
 - [x] Step 11: New rules without a restart
 - [ ] Step 12: The direct API: `marginalia run`

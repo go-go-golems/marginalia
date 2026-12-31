@@ -5,9 +5,11 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/go-go-golems/marginalia/pkg/names"
 	"github.com/stretchr/testify/require"
 )
 
@@ -36,7 +38,7 @@ export default s => s.tickets(t => t.folders(by.year, f => f.title(name)));`
 
 func aChanging(t *testing.T) changing {
 	t.Helper()
-	_, s, d := attached(t, files{
+	_, s, d := attached(t, files{"a.go": "package a\n\nfunc Run() {}\n",
 		"ttmp/2026/02/03/XG-10--b/index.md": aTicket("XG-10", "active", "js"),
 		".marginalia.d/10-t.js":             byYear,
 		".marginalia.d/lib/name.js":         `export const name = y => "In " + y;`,
@@ -61,6 +63,25 @@ func TestNewRules(t *testing.T) {
 	require.NoError(t, os.Remove(filepath.Join(c.root, ".marginalia.d/20-more.js")))
 	time.Sleep(often + 20*time.Millisecond)
 	require.Empty(t, c.s.Labels(ctx).Names, "and it is gone")
+}
+
+// The rules about the source can come and go, too, and they know its names.
+func TestNewRulesAboutTheSource(t *testing.T) {
+	t.Parallel()
+	c, ctx := aChanging(t), context.Background()
+	chosen := func() (map[string]names.Brief, error) {
+		return c.s.Choose(ctx, "Run", map[string][]names.Brief{"Run": {{ID: "a.go/Run", Name: "Run"}}})
+	}
+	m, err := chosen()
+	require.NoError(t, err)
+	require.Nil(t, m, "no rule yet")
+	c.write(".marginalia.d/20-more.js", `import { symbols } from "marginalia";
+export default s => s.source(x => x.choose(() => null)).page("P", p => p.at("/p").list(symbols("*.go")));`)
+	m, err = chosen()
+	require.NoError(t, err)
+	require.Equal(t, map[string]names.Brief{}, m)
+	require.Empty(t, c.s.Problems(), "no restart is needed")
+	require.Equal(t, "- Run | function |  | /src/a.go#L3\n", written(aPage(t, c.s, "").Blocks, ""))
 }
 
 func TestMistakesInNewRules(t *testing.T) {
@@ -107,24 +128,27 @@ func TestMistakesInNewRules(t *testing.T) {
 func TestNewRulesWhileOthersAsk(t *testing.T) {
 	t.Parallel()
 	c := aChanging(t)
+	ctx := context.Background()
 	var all sync.WaitGroup
-	end := time.Now().Add(1200 * time.Millisecond)
+	var done atomic.Bool
+	defer all.Wait()
+	defer done.Store(true)
 	for range 20 {
 		all.Go(func() {
-			for time.Now().Before(end) {
-				f := c.s.Folders(context.Background())["/tickets"]
+			for !done.Load() {
+				f := c.s.Folders(ctx)["/tickets"]
 				if f.Error != "" || len(f.Folders) != 1 {
 					t.Errorf("%+v", f)
 				}
-				c.s.Labels(context.Background())
+				c.s.Labels(ctx)
 				c.s.Problems()
 				time.Sleep(time.Millisecond)
 			}
 		})
 	}
-	for i := 0; time.Now().Before(end); i++ {
+	for i := range 5 {
+		was := c.s.Version(ctx)
 		c.write(".marginalia.d/lib/name.js", `export const name = y => y + "/`+string(rune('a'+i))+`";`)
+		require.Eventually(t, func() bool { return c.s.Version(ctx) != was }, 20*time.Second, 20*time.Millisecond)
 	}
-	all.Wait()
-	require.Greater(t, c.s.Version(context.Background()), uint64(3))
 }

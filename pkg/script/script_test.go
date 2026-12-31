@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/go-go-golems/marginalia/pkg/config"
+	"github.com/go-go-golems/marginalia/pkg/names"
 	"github.com/go-go-golems/marginalia/pkg/project"
 	"github.com/go-go-golems/marginalia/pkg/repo"
 	"github.com/stretchr/testify/require"
@@ -83,6 +84,7 @@ module.exports = site("Glimmung OS")
 
 // A script can say all that YAML can, and the result is the same.
 func TestSettings(t *testing.T) {
+	t.Parallel()
 	inYAML, none, err := load(t, files{config.Name: everythingYAML})
 	require.NoError(t, err)
 	require.Nil(t, none)
@@ -120,6 +122,7 @@ func TestSettings(t *testing.T) {
 }
 
 func TestSeveralFiles(t *testing.T) {
+	t.Parallel()
 	c, s, err := load(t, files{
 		".marginalia.d/10-texts.js": `import { about } from "./lib/words.js";
 export default s => s.collection("Labs", { files: "labs/*.md", about });`,
@@ -145,6 +148,7 @@ module.exports = s => s.lead(about).collection("Notes", { files: "notes/*.md" })
 }
 
 func TestMistakes(t *testing.T) {
+	t.Parallel()
 	one := func(s string) files { return files{Name: s} }
 	part := func(s string) files { return files{".marginalia.d/10-a.js": s} }
 	const site = `const { site, by } = require("marginalia");` + "\n"
@@ -213,6 +217,7 @@ func TestMistakes(t *testing.T) {
 
 // A link in the repository that leads out of it is no way out.
 func TestLinkToTheOutside(t *testing.T) {
+	t.Parallel()
 	d := top(t, files{".marginalia.d/10-a.js": `import x from "./link.json"; export default s => s.lead(x.a);`})
 	require.NoError(t, os.WriteFile(filepath.Join(d, "../outside.json"), []byte(`{"a": "seen"}`), 0o600))
 	require.NoError(t, os.Symlink("../../outside.json", filepath.Join(d, FolderName, "link.json")))
@@ -223,6 +228,7 @@ func TestLinkToTheOutside(t *testing.T) {
 
 // There is nothing with which a script could reach anything else.
 func TestNothingElseIsThere(t *testing.T) {
+	t.Parallel()
 	c, _, err := load(t, files{Name: `const { site } = require("marginalia");
 module.exports = site("x").lead(["process", "console", "setTimeout", "fetch", "global", "Buffer"]
   .filter(n => typeof globalThis[n] !== "undefined").join(" "));`})
@@ -231,6 +237,7 @@ module.exports = site("x").lead(["process", "console", "setTimeout", "fetch", "g
 }
 
 func TestLimits(t *testing.T) {
+	t.Parallel()
 	for name, x := range map[string][2]string{
 		"a loop":             {"\nfor (;;);", "it took longer than 2s\n  at .marginalia.js:2"},
 		"a search":           {"\n/(a|aa)+$/.test('a'.repeat(90) + 'b') || /^(?=(a+)+$)\\1/.test('a'.repeat(90) + 'b');", "at .marginalia.js:2"},
@@ -257,7 +264,9 @@ func attached(t *testing.T, all files) (*config.Config, *Script, string) {
 	t.Cleanup(s.Close)
 	r, err := repo.New(c)
 	require.NoError(t, err)
-	s.Attach(r, project.New(c, r))
+	n := names.New(c, r)
+	t.Cleanup(n.Close)
+	s.Attach(r, project.New(c, r), n)
 	return c, s, d
 }
 
@@ -295,6 +304,7 @@ func with(all files, more files) files {
 }
 
 func TestFolders(t *testing.T) {
+	t.Parallel()
 	for name, x := range map[string]struct{ script, is string }{
 		"year and month": {`t.folders(by.year, f => f.order("newest"))
   .folders(by.month, f => f.title(m => ["Jan", "Feb"][m - 1]))`, `
@@ -366,6 +376,7 @@ module.exports = site("x").tickets(t => ` + x.script + `);`}))
 }
 
 func TestFoldersOfCollections(t *testing.T) {
+	t.Parallel()
 	c, s, d := attached(t, with(tickets, files{
 		"notes/2026-01-01-a.md": "---\ncreated: 2026-01-01\n---\n# A", "notes/2026-02-01-b.md": "---\ncreated: 2026-02-01\n---\n# B",
 		"ttmp/2025/11/02/XG-9--a/report.md": "# R", "README.md": "# Start",
@@ -390,6 +401,7 @@ module.exports = site("x")
 }
 
 func TestMistakesInRules(t *testing.T) {
+	t.Parallel()
 	for script, says := range map[string]string{
 		`t.folders(x => x.topic)`:                              "a ticket has no \"topic\". Did you mean \"topics\"?\n  It has: path, id, title, status, date, topics, about, open, done\n  at .marginalia.js:2",
 		`t.folders(x => { x.title = "mine"; })`:                "a ticket is only for reading: \"title\" cannot be set\n  at .marginalia.js:2",
@@ -411,6 +423,7 @@ module.exports = site("x").tickets(t => ` + script + `).collection("A", c => c.f
 }
 
 func TestFragments(t *testing.T) {
+	t.Parallel()
 	const dated = `const { site, by, fragment } = require("marginalia");
 const dated = fragment("dated", { tickets: { byDate(t, order) { t.folders(by.year, f => f.order(order)); } } });
 const quiet = s => s.lead("Both");

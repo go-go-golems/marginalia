@@ -63,6 +63,8 @@ func (c *ConfigCommand) RunIntoGlazeProcessor(ctx context.Context, v *values.Val
 	if err := row("data", k.Path(k.Data), 0, "comments.db is here, without another copy"); err != nil {
 		return err
 	}
+	n := names.New(k, r)
+	defer n.Close()
 	p := project.New(k, r)
 	work := p.Work()
 	for _, c := range work.Collections {
@@ -74,7 +76,7 @@ func (c *ConfigCommand) RunIntoGlazeProcessor(ctx context.Context, v *values.Val
 		return err
 	}
 	if own != nil {
-		own.Attach(r, p)
+		own.Attach(r, p, n)
 		for _, x := range own.Report(ctx) {
 			if err := row(x.Name, x.Value, x.Files, x.Note); err != nil {
 				return err
@@ -91,8 +93,6 @@ func (c *ConfigCommand) RunIntoGlazeProcessor(ctx context.Context, v *values.Val
 			return err
 		}
 	}
-	n := names.New(k, r)
-	defer n.Close()
 	for _, s := range []struct {
 		name     string
 		patterns []string

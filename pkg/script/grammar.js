@@ -307,6 +307,10 @@ const KINDS = {
     apart: many('apart', 'folders that the texts are not about, such as tools'),
     only: many('only', 'our own code: only its names are known'),
     without: many('without', "other people's code; without words: none"),
+    choose: [
+      'which symbol a word in a text means: a function that gives one of them',
+      (n, how) => (n.choose = keep(how, 'choose')),
+    ],
   },
   names: {
     use: one('use', 'clang, go, scip or lines'),
@@ -570,6 +574,8 @@ exports.site = title => builder('site', { title: text(title, 'site') });
 exports.tickets = () => made({ of: 'tickets' });
 exports.texts = name =>
   made({ of: 'texts', name: name === undefined ? '' : text(name, 'texts') });
+exports.symbols = files =>
+  made({ of: 'symbols', files: text(files, 'symbols') });
 exports.param = param;
 exports.fragment = (name, kinds) => ({ fragment: name, kinds });
 const by = {
@@ -647,6 +653,7 @@ const host = {
 // say. Each part has the line where it stands, for the messages.
 function described(site) {
   const { tickets, pages, links, cards, views, sidebar, ...settings } = site,
+    { choose, ...source } = settings.source ?? {},
     lists = [{ of: 'tickets', ...tickets?.list }],
     wrong = [];
   for (const c of settings.collections ?? []) {
@@ -693,6 +700,7 @@ function described(site) {
       if (!l[word])
         wrong.push(`link "${l.name}" has no ${word}(…)\n  at ${l.at}`);
   if (wrong.length) fail(wrong.join('\n'), '');
+  settings.source = Object.keys(source).length ? source : undefined;
   settings.collections = settings.collections?.map(({ list, ...c }) => c);
   const withLines = (all = []) => all.map(x => ({ ...x, at: x.at }));
   host.site = {
@@ -703,7 +711,13 @@ function described(site) {
     cards: withLines(cards),
     views: withLines(views),
     sidebar: withLines(sidebar?.rules),
+    choose,
   };
-  return JSON.stringify({ settings, ...host.site });
+  return JSON.stringify({
+    settings,
+    ...host.site,
+    chooses: !!choose,
+    symbols: withLines(queries.filter(q => q.files)),
+  });
 }
 return host;

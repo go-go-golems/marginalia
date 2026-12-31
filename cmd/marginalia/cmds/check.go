@@ -13,6 +13,7 @@ import (
 	"github.com/go-go-golems/glazed/pkg/types"
 	"github.com/go-go-golems/marginalia/cmd/marginalia/cmds/common"
 	"github.com/go-go-golems/marginalia/pkg/check"
+	"github.com/go-go-golems/marginalia/pkg/names"
 	"github.com/go-go-golems/marginalia/pkg/project"
 	"github.com/go-go-golems/marginalia/pkg/repo"
 	"github.com/pkg/errors"
@@ -68,7 +69,10 @@ func (c *CheckCommand) RunIntoGlazeProcessor(ctx context.Context, v *values.Valu
 	wrong := []string{}
 	if script != nil {
 		defer script.Close()
-		script.Attach(r, p)
+		n := names.New(k, r)
+		n.Quiet()
+		defer n.Close()
+		script.Attach(r, p, n)
 		o.Own = func(file, text string) map[string]string {
 			own := script.Links(ctx, file, text)
 			for _, x := range own.Problems {

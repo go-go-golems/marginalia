@@ -13,6 +13,7 @@ import (
 // what an author writes.
 
 type Symbol struct {
+	ID    string `json:"id"`
 	Name  string `json:"name"`
 	Kind  string `json:"kind"`
 	Path  string `json:"path"`

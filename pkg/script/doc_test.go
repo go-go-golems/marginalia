@@ -12,6 +12,7 @@ import (
 
 // The help page names each word of the grammar, and its examples run.
 func TestHelpPage(t *testing.T) {
+	t.Parallel()
 	b, err := os.ReadFile("../doc/javascript.md")
 	require.NoError(t, err)
 	page := string(b)
@@ -44,7 +45,7 @@ module.exports = site(JSON.stringify(words()));`})
 		_, _, err := load(t, files{Name: m[1]})
 		require.NoError(t, err, m[1])
 	}
-	require.Equal(t, 10, single)
+	require.Equal(t, 12, single)
 	require.Len(t, folder, 3)
 	_, _, err = load(t, folder)
 	require.NoError(t, err)

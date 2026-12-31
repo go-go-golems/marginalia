@@ -2010,6 +2010,12 @@ use the blocks of step 6. The first half of step 7 needs no script, and could co
   the address `/`.
 - **`Config.Found` became `Config.From`,** the name of the file or folder with the settings. Messages begin with
   it.
+- **Go looks up symbols when a rule asks for them,** and not before. The design wanted to hand them over with the
+  tickets and texts, for the patterns that stand in the queries. A repository can have many thousands, and
+  `repo.symbol(name)` in a link needs all of them. What a rule has asked for is kept until a file or the names
+  change. The time that Go needs for it does not count for the limit of the script.
+- **`choose` is called once for each word of a text, but Go asks only once for each text.** Its mistake stands
+  above the text, and then the usual rule counts.
 - **There is no function `Finish`.** `config.Read(root, from, bytes)` takes settings from anywhere. The script
   gives them as JSON with the names of the YAML file, and JSON is YAML. So one decoder with one set of checks
   reads both.

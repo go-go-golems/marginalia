@@ -35,6 +35,20 @@ const TICKET = guard('a ticket'),
   PARAMS = guard('c.params');
 
 let world = { tickets: [], texts: {} };
+const SYMBOL = guard('a symbol'),
+  symbols = new Map(); // what was asked for -> its answer, until something changes
+// Go looks them up when a rule needs them: there can be many thousands
+const lookUp = (what, x) => {
+  const key = what + ' ' + x;
+  if (!symbols.has(key))
+    symbols.set(
+      key,
+      Object.freeze(
+        JSON.parse(host.symbols(what, x)).map(s => new Proxy(s, SYMBOL)),
+      ),
+    );
+  return symbols.get(key);
+};
 // for rules that look for one entry, by its name or with a function
 const which = (x, field) => (typeof x === 'function' ? x : y => y[field] === x);
 const REPO = new Proxy(
@@ -44,6 +58,7 @@ const REPO = new Proxy(
       sorted(world.tickets.filter(which(id, 'id')), 'newest')[0] ?? null,
     text: path =>
       Object.values(world.texts).flat().find(which(path, 'path')) ?? null,
+    symbol: name => lookUp('named', String(name))[0] ?? null,
   },
   guard('repo'),
 );
@@ -59,10 +74,11 @@ const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 // 9 comes before 10
 const natural = s => s.toLowerCase().replace(/\d+/g, d => d.padStart(15, '0'));
 const byName = (a, b) => compare(natural(a), natural(b)) || compare(a, b);
+const called = x => ('line' in x ? x.name : x.title); // a symbol has a line
 const ENTRIES = {
   newest: (a, b) => compare(b.date, a.date),
   oldest: (a, b) => compare(a.date, b.date),
-  name: (a, b) => byName(a.title, b.title),
+  name: (a, b) => byName(called(a), called(b)),
 };
 const sorted = (some, order) =>
   [...some].sort(isName(order) ? f(order) : ENTRIES[order]);
@@ -152,17 +168,19 @@ const url = x => {
   if (x == null || typeof x === 'string') return x || undefined;
   if (typeof x !== 'object')
     throw new host.Misuse(`${x} is neither an address nor an entry`, '');
+  if ('line' in x) return `/src/${path(x.path)}#L${x.line}`;
   return 'topics' in x
     ? '/ticket/' + encodeURIComponent(x.id)
     : '/doc/' + path(x.path);
 };
 // a line to press; more: what a rule says about it
 const row = (x, more) => {
-  const { to = x, title = x.title, side, about } = more ?? {};
+  const symbol = 'line' in x,
+    { to = x, title = called(x), side, about } = more ?? {};
   return {
     to: url(to),
     title: plain(title),
-    side: plain(side ?? ('topics' in x ? x.id : x.date)),
+    side: plain(side ?? (symbol ? x.kind : 'topics' in x ? x.id : x.date)),
     about: plain(about),
   };
 };
@@ -178,9 +196,11 @@ function context(more) {
         ? ask(q.from)
         : q.of === 'tickets'
           ? world.tickets
-          : q.name
-            ? (world.texts[q.name] ?? [])
-            : host.site.collections.flatMap(k => world.texts[k] ?? []);
+          : q.of === 'symbols'
+            ? lookUp('in', q.files)
+            : q.name
+              ? (world.texts[q.name] ?? [])
+              : host.site.collections.flatMap(k => world.texts[k] ?? []);
       if (q.where) some = some.filter(x => f(q.where)(x, c));
       if (q.order) some = sorted(some, q.order);
       if (q.take !== undefined)
@@ -251,6 +271,7 @@ function valueOf(p, set) {
 const answers = {
   give({ tickets, texts }) {
     ticketAt.clear();
+    symbols.clear();
     world = {
       tickets: Object.freeze(tickets.map(x => new Proxy(x, TICKET))),
       texts: {},
@@ -346,6 +367,26 @@ const answers = {
         context({ params: values, today }),
       ),
     };
+  },
+
+  // Which of the symbols a word means: words gives all of them for each word, and the
+  // answer has the place of one.
+  choose({ words, text }) {
+    const out = {},
+      choose = f(host.site.choose);
+    for (const [word, all] of Object.entries(words)) {
+      const some = Object.freeze(all.map(s => new Proxy(s, SYMBOL))),
+        x = choose(word, some, text);
+      if (x == null) continue;
+      const n = some.indexOf(x);
+      if (n < 0)
+        throw new host.Misuse(
+          `choose has to give one of the symbols for "${word}", or null`,
+          '',
+        );
+      out[word] = n;
+    }
+    return out;
   },
 
   // How a document is shown. Its sections are named by their first line.

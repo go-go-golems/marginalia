@@ -136,6 +136,22 @@ func (s *Server) own(ctx context.Context, file, text string) script.Links {
 	return s.script.Links(ctx, file, text)
 }
 
+// meaning says what the words of a text mean. A rule of the script can choose among
+// several symbols with one name; its mistake is the second answer.
+func (s *Server) meaning(ctx context.Context, x *names.Index, text string) (map[string]names.Brief, []string) {
+	if s.script == nil {
+		return x.Meaning(text, nil), []string{}
+	}
+	wrong := []string{}
+	return x.Meaning(text, func(words map[string][]names.Brief) map[string]names.Brief {
+		out, err := s.script.Choose(ctx, text, words)
+		if err != nil {
+			wrong = append(wrong, "choose: "+err.Error())
+		}
+		return out
+	}), wrong
+}
+
 func (s *Server) meant(ctx context.Context, t *thread, x *names.Index) {
 	text := []string{}
 	for _, m := range t.Messages {
@@ -145,7 +161,8 @@ func (s *Server) meant(ctx context.Context, t *thread, x *names.Index) {
 	if t.Path != nil {
 		file = *t.Path
 	}
-	t.Meaning, t.Own = x.Meaning(all), s.own(ctx, file, all).To
+	t.Meaning, _ = s.meaning(ctx, x, all)
+	t.Own = s.own(ctx, file, all).To
 }
 
 func (s *Server) getThreads(r *http.Request, who asker) (any, error) {
@@ -255,11 +272,11 @@ func (s *Server) getFile(r *http.Request, who asker) (any, error) {
 		if d.View != nil {
 			words += "\n" + d.View.Words()
 		}
-		d.Meaning = s.names.Of(d.Tag).Meaning(words)
+		d.Meaning, d.Mistakes = s.meaning(ctx, s.names.Of(d.Tag), words)
 		own := s.own(ctx, p, words)
-		d.Own, d.Mistakes = own.To, own.Problems
+		d.Own, d.Mistakes = own.To, append(d.Mistakes, own.Problems...)
 		if d.View != nil {
-			d.Mistakes = append(d.View.Problems, own.Problems...)
+			d.Mistakes = append(d.Mistakes, d.View.Problems...)
 		}
 		d.Old = map[string]names.Brief{}
 		if who.local {
@@ -359,11 +376,12 @@ func (s *Server) getPage(r *http.Request, _ asker) (any, error) {
 		return nil, Wrong{http.StatusNotFound, "There is no such page."}
 	}
 	words := p.Words()
+	meaning, _ := s.meaning(r.Context(), s.names.Of(""), words)
 	return struct {
 		*script.Page
 		Meaning map[string]names.Brief `json:"meaning"`
 		Own     map[string]script.Link `json:"own"`
-	}{p, s.names.Of("").Meaning(words), s.own(r.Context(), "", words).To}, nil
+	}{p, meaning, s.own(r.Context(), "", words).To}, nil
 }
 
 // ---- the state of everything

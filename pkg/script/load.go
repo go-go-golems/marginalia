@@ -17,6 +17,7 @@ import (
 	"github.com/dop251/goja_nodejs/require"
 	"github.com/go-go-golems/go-go-goja/pkg/engine"
 	"github.com/go-go-golems/marginalia/pkg/config"
+	"github.com/go-go-golems/marginalia/pkg/names"
 	"github.com/pkg/errors"
 )
 
@@ -33,6 +34,9 @@ type rules struct {
 	runtime *engine.Runtime
 	answers *goja.Object // what run.js gives
 	from    *origin
+	timer   *timer       // of the call that runs now
+	names   *names.Names // of the source; nil until Attach
+	asked   bool         // whether a rule wants to know them: then its answers depend on them
 	description
 }
 
@@ -43,6 +47,12 @@ type description struct {
 		Of   string `json:"of"` // tickets or collection
 		Name string `json:"name"`
 	} `json:"lists"`
+	Chooses bool `json:"chooses"` // whether a rule says what words mean
+	// the patterns for which symbols(…) is asked
+	Symbols []struct {
+		Files string `json:"files"`
+		At    string `json:"at"`
+	} `json:"symbols"`
 	Pages []pageRule  `json:"pages"`
 	Links []*linkRule `json:"links"`
 	Views []viewRule  `json:"views"`
@@ -74,6 +84,11 @@ func (d *description) check(c *config.Config) error {
 		}
 		if err := l.prepare(); err != nil {
 			return errors.Errorf("link %q: %s\n  at %s", l.Name, err, l.At)
+		}
+	}
+	for _, q := range d.Symbols {
+		if !doublestar.ValidatePattern(q.Files) {
+			return errors.Errorf("symbols: %q is not a pattern for files\n  at %s", q.Files, q.At)
 		}
 	}
 	for _, v := range d.Views {
@@ -139,7 +154,8 @@ func (r *rules) close() {
 // gone: others get the result, too.
 func (r *rules) call(ctx context.Context, d time.Duration, f func(vm *goja.Runtime) (goja.Value, error)) (string, error) {
 	v, err := r.runtime.Owner.Call(context.WithoutCancel(ctx), "script", func(_ context.Context, vm *goja.Runtime) (any, error) {
-		defer limited(vm, d)()
+		r.timer = limited(vm, d)
+		defer r.timer.end()
 		v, err := f(vm)
 		if err != nil {
 			return "", err
@@ -176,25 +192,46 @@ func (r *rules) ask(ctx context.Context, d time.Duration, name string, in, out a
 	return errors.Wrap(json.Unmarshal([]byte(said), out), name)
 }
 
-// limited stops the script after a time, unless the function that it gives is called
-// before.
-func limited(vm *goja.Runtime, d time.Duration) func() {
-	var mu sync.Mutex
-	over := false
-	t := time.AfterFunc(d, func() {
-		mu.Lock()
-		defer mu.Unlock()
-		if !over { // it may fire just when the script has ended, and must not stop the next one
+// a timer stops the script after a time.
+type timer struct {
+	vm   *goja.Runtime
+	mu   sync.Mutex
+	over bool
+	left time.Duration
+	at   time.Time // since then it runs
+	t    *time.Timer
+}
+
+func limited(vm *goja.Runtime, d time.Duration) *timer {
+	t := &timer{vm: vm, left: d, at: time.Now()}
+	t.t = time.AfterFunc(d, func() {
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		if !t.over { // it may fire just when the script has ended, and must not stop the next one
 			vm.Interrupt("it took longer than " + d.String())
 		}
 	})
-	return func() {
-		t.Stop()
-		mu.Lock()
-		over = true
-		mu.Unlock()
-		vm.ClearInterrupt()
+	return t
+}
+
+// without does something that is not the fault of the script: its time does not count.
+func (t *timer) without(f func()) {
+	if t.t.Stop() {
+		t.left -= time.Since(t.at)
+		defer func() {
+			t.at = time.Now()
+			t.t.Reset(t.left)
+		}()
 	}
+	f()
+}
+
+func (t *timer) end() {
+	t.t.Stop()
+	t.mu.Lock()
+	t.over = true
+	t.mu.Unlock()
+	t.vm.ClearInterrupt()
 }
 
 // ours runs one of our two files: the body of a function that gives an object.
@@ -228,6 +265,9 @@ func (r *rules) run(vm *goja.Runtime, files []string, folder bool, title string)
 	exports := vm.NewObject()
 	host, err := ours(vm, "grammar.js", grammar, "exports", exports)
 	if err != nil {
+		return nil, err
+	}
+	if err := host.Set("symbols", r.symbols); err != nil {
 		return nil, err
 	}
 	if r.answers, err = ours(vm, "run.js", answers, "host", host); err != nil {

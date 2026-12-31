@@ -224,7 +224,8 @@ func (s *Server) getStudioPaper(r *http.Request, who asker) (any, error) {
 		return nil, err
 	}
 	address, lines, x := studio.Address("paper", w.ID, p.ID), repo.Split(p.Body), s.names.Of("")
-	d := documentAnswer{Meaning: x.Meaning(p.Body), Own: s.own(ctx, "", p.Body).To, Old: map[string]names.Brief{}, fileAnswer: fileAnswer{
+	meaning, _ := s.meaning(ctx, x, p.Body)
+	d := documentAnswer{Meaning: meaning, Own: s.own(ctx, "", p.Body).To, Old: map[string]names.Brief{}, fileAnswer: fileAnswer{
 		Text: strings.Join(lines, "\n"), Threads: []located{}, Hunks: []repo.Hunk{}, Mentions: []project.Mention{}}}
 	for _, t := range ts {
 		if t.URL != nil && *t.URL == address {

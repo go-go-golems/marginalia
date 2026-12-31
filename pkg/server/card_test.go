@@ -128,3 +128,26 @@ module.exports = site("Sample")
 	f.ok(request{path: "/api/config"}, &c)
 	require.Equal(t, []string{"A", "ticket", "text", "file", "symbol", "word", "commit"}, c.Cards)
 }
+
+// labs/01-start.md has the words start and old_thing.
+func TestMeaningOfAScript(t *testing.T) {
+	for name, x := range map[string]struct {
+		choose, mistake string
+		start           bool
+	}{
+		"what it leaves out has no link": {`(word, all) => word === "start" ? null : all[0]`, "", false},
+		"with a mistake, the usual rule": {`(word, all) => all[0].nme`,
+			"choose: a symbol has no \"nme\". Did you mean \"name\"?\n  It has: id, name, kind, path, line, about\n  at .marginalia.js:3", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := startFrom(t, script.Name, `const { site } = require("marginalia");
+module.exports = site("Sample").collection("Labs", c => c.files("labs/*.md").home())
+  .source(s => s.choose(`+x.choose+`));`)
+			var a documentAnswer
+			f.ok(request{path: "/api/file?path=labs/01-start.md"}, &a)
+			_, ok := a.Meaning["start"]
+			require.Equal(t, x.start, ok)
+			require.Equal(t, x.mistake, strings.Join(a.Mistakes, ""))
+		})
+	}
+}

@@ -133,7 +133,8 @@ sleep 2; tmux capture-pane -p -t sample-page
 ```
 
 - If the port is in use, it says so and ends. It is probably the page of another repository: leave that one alone and take another port.
-- After a change in `.marginalia.yaml` or in a script, start it again. Changed texts and source appear by themselves.
+- After a change in `.marginalia.yaml`, start it again. Changed texts and source appear by themselves, and so do new rules in a script. If a
+  change in a script needs a new start, the page says so.
 - After a restart of the computer it has to be started again.
 - Do not add `--network` on your own. It has no password, and everybody in that network can then read the repository and write
   comments. The person decides that.

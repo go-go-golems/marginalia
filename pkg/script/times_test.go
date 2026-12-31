@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-go-golems/marginalia/pkg/names"
 	"github.com/go-go-golems/marginalia/pkg/project"
 	"github.com/go-go-golems/marginalia/pkg/repo"
 	"github.com/stretchr/testify/require"
@@ -31,7 +32,7 @@ func TestTimes(t *testing.T) {
 		s = own
 		r, err := repo.New(c)
 		require.NoError(t, err)
-		s.Attach(r, project.New(c, r))
+		s.Attach(r, project.New(c, r), names.New(c, r))
 	})
 	defer s.Close()
 	took("read all files", func() { s.project.Work() })

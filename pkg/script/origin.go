@@ -169,6 +169,7 @@ func (s *Script) renew(ctx context.Context) {
 		r.close()
 		s.problem = &Problem{"The script has other settings now. They count, and so do its other changes, when Marginalia is started again.", ""}
 	default:
+		r.names = s.rules.names
 		s.rules.close()
 		s.rules, s.problem, s.stamp = r, nil, ""
 		log.Info().Strs("files", slices.Sorted(maps.Keys(from.read))).Msg("new rules from the script")

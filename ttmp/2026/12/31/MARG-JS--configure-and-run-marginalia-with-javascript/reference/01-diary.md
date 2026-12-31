@@ -946,3 +946,89 @@ The diaries in the copy of go-go-goja, 143 of them, with example 15:
 GOWORK=off go test ./pkg/script -run View
 cd web && npx vitest run src/views
 ```
+
+## Step 15: Symbols as a query, and which of them a word means
+
+Rules can now ask for the names in the source. `symbols("pkg/server/*.go")` is a query like `tickets()`, `repo.symbol("Meaning")` finds one for a link,
+and `choose` decides which of several symbols with one name a word in a text means. With this, step 9 of the guide is complete.
+
+### Prompt Context
+
+**User prompt (verbatim):** the second one in Step 8.
+
+**Assistant interpretation:** The rest of step 9 of the guide: examples 13 and 7.
+
+**Inferred user intent:** Pages about the source that stay right without anybody writing them, and fewer wrong links.
+
+**Commit (code):** "Symbols: rules about the names in the source"
+
+### What I did
+
+- `pkg/names`: `Index.In` gives the names that some files define, `Index.Named` all with one name, and `Index.Meaning` takes a `Chooser`.
+- `pkg/script/symbols.go`: `rules.symbols`, which `run.js` calls when a rule needs symbols, and `Script.Choose`.
+- `pkg/server/read.go`: `meaning` asks the script, for texts, comments, own pages and cards.
+- `marginalia config` says what `choose` changes: how many words lead to another symbol, and how many nowhere.
+
+### Why
+
+- **Why does Go look symbols up only when a rule asks?** The design wanted to hand them over with the tickets, for the patterns in the queries. But
+  `repo.symbol(name)` needs all of them, and a repository can have many thousands.
+- **Why does that time not count for the limit?** It is not the fault of the script. The timer now stops while Go works (`timer.without`).
+- **Why does Go ask once for each text and not for each word?** Each question to the script costs a change between Go and JavaScript, and a text has
+  hundreds of words.
+
+### What worked
+
+On a copy of Marginalia itself, with 2,031 names, measured with `curl` on this computer:
+
+| Request | First time | Later |
+|---|---|---|
+| the page of example 13, 19 handlers | 26 to 53 ms | 5 to 11 ms |
+| a page that counts all names | 32 to 43 ms | 2 to 4 ms |
+| the guide of this ticket, 99,378 bytes, 435 words with a meaning, with example 7 | 166 to 170 ms | 45 to 50 ms |
+
+In the 29 texts where example 7 changes something, 157 words lead to another symbol than before, and 33 nowhere.
+
+### What didn't work
+
+- **A first `choose` asked for a restart.** It left an empty `source: {}` in the settings, and new rules with other settings need a new start. I noticed
+  it when I corrected a sentence in the guidebook about restarts, and wrote a test that failed:
+
+  ```text
+  expected: map[string]names.Brief{}
+  actual  : map[string]names.Brief(nil)
+  ```
+
+- **New rules would have lost the names.** I had put them beside the list of the script's files, and new rules get a new list. The first
+  `symbols(…)` after a change would have used a nil pointer. They now belong to the rules, and go over to the next ones. The same test covers it.
+- `TestNewRulesWhileOthersAsk` failed once under the race detector: `"3" is not greater than "3"`. It counted how many new rules arrive in 1.2 seconds,
+  and the computer was busy. It now waits for five changes, however long they take.
+- One browser test failed once, at `chromium.launch()`, before any page was open. It has passed each time since, and I do not know the reason.
+- `order("name")` said that a symbol has no `title`. For a symbol it now takes the name.
+
+### What I learned
+
+- The usual order ignores small and large letters: `getA` comes before `Run`. My test expected the other order.
+- The tests of `pkg/script` took 11 to 14 seconds, because those that wait for a time limit ran one after the other. In parallel they take 4.5.
+
+### What was tricky to build
+
+- **Some names come later.** At the start, patterns find names, and some seconds later a compiler knows them better. Pages with symbols have to change
+  then, and all others must not be computed again. So the answers depend on the version of the names only after a rule has asked for a symbol.
+
+### What warrants a second pair of eyes
+
+- `timer.without` in `pkg/script/load.go`: the timer may fire just when it is stopped. Then `Stop` says so, and the script ends as it would have.
+- `choose` sees a symbol without its comment, because looking up all comments for each text would take longer. `about` is empty there, and the help
+  says so.
+
+### What should be done in the future
+
+- N/A
+
+### Code review instructions
+
+```text
+GOWORK=off go test ./pkg/script -run "Symbol|Choose|NewRules"
+GOWORK=off go test ./pkg/server -run Meaning
+```

@@ -65,7 +65,7 @@ func New(ctx context.Context, c *config.Config, r *repo.Repo, s *comments.Store,
 	v := &Server{config: c, repo: r, store: s, names: names.New(c, r), project: project.New(c, r),
 		presence: presence.New(), page: page, glossary: g, script: own}
 	if own != nil {
-		own.Attach(r, v.project)
+		own.Attach(r, v.project, v.names)
 	}
 	if c.Studio != "" {
 		v.studio = studio.Open(c.Path(c.Studio))
