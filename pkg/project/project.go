@@ -405,6 +405,8 @@ type Ticket struct {
 	ID      string            `json:"id"`
 	Title   string            `json:"title"`
 	Status  string            `json:"status"`
+	Date    string            `json:"date"` // from its folder: 2026-12-31
+	Topics  []string          `json:"topics"`
 	About   string            `json:"about"`
 	Base    string            `json:"base"`
 	Index   string            `json:"index"`
@@ -421,6 +423,7 @@ const TicketFiles = "ttmp/<date>/<folder>/index.md with `Ticket:`"
 
 var (
 	ticketIndex = regexp.MustCompile(`^ttmp/\d.*/index\.md$`)
+	ticketDate  = regexp.MustCompile(`^ttmp/(\d{4})[/-](\d\d)[/-](\d\d)/`)
 	scriptLine  = regexp.MustCompile(`[\w.-]+ — (.+?[.?:])(?:\s|$)`)
 	taskLine    = regexp.MustCompile(`^\s*- \[([ xX])\] (.*?)\s*(?:<!--.*)?$`)
 	stepLine    = regexp.MustCompile(`^## Step (\d+)[:.] *(.*)`)
@@ -459,8 +462,11 @@ func (p *Project) ticket(index string, files []string) *Ticket {
 		return nil
 	}
 	t := &Ticket{ID: f["Ticket"], Title: first(f["Title"], f["Ticket"]), Status: f["Status"], About: f["Summary"],
-		Base: base, Index: index, Docs: []Doc{}, Scripts: []Script{}, Sources: []Doc{},
+		Topics: append([]string{}, all[index].front.lists["Topics"]...), Base: base, Index: index, Docs: []Doc{}, Scripts: []Script{}, Sources: []Doc{},
 		Related: map[string]string{}, Steps: []Step{}, Tasks: []Task{}}
+	if m := ticketDate.FindStringSubmatch(base); m != nil {
+		t.Date = strings.Join(m[1:], "-")
+	}
 	t.Tasks = append(t.Tasks, all[base+"tasks.md"].tasks...)
 	for _, q := range files {
 		if !strings.HasPrefix(q, base) || q == index || strings.Contains(q[len(base)-1:], "/.") {
