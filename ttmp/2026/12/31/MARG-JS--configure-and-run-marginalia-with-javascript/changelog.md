@@ -19,3 +19,7 @@ A folder .marginalia.d with several files that import each other; two findings o
 ## 2026-12-31
 
 Names in the list of files: sidebar, file, label, side; example 17
+
+## 2026-12-31
+
+Built steps 1 to 4: date and topics of a ticket, .marginalia.js and .marginalia.d, folders in the data and on the page; help page javascript

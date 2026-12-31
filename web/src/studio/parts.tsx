@@ -91,6 +91,6 @@ export const None = ({ there }: { there: boolean }) => (
   <p className="dim">
     {there
       ? 'There are no works yet.'
-      : 'There is no studio.db in the folder that .marginalia.yaml names. The first artist makes it.'}
+      : 'There is no studio.db in the folder that the settings name. The first artist makes it.'}
   </p>
 );

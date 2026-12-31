@@ -12,8 +12,12 @@ Owners: []
 RelatedFiles:
     - Path: repo://pkg/config/config.go
       Note: settings that a script produces, too
+    - Path: repo://pkg/doc/javascript.md
+      Note: help page for scripts
     - Path: repo://pkg/project/project.go
       Note: tickets and texts that become entries
+    - Path: repo://pkg/script/grammar.js
+      Note: words that exist today
     - Path: repo://pkg/server/read.go
       Note: answers that get folders, links and views
     - Path: repo://ttmp/2026/12/31/MARG-JS--configure-and-run-marginalia-with-javascript/scripts/spike/grammar.js
@@ -107,8 +111,11 @@ $ marginalia run triage.js
 
 This document explains the parts of Marginalia that the work touches, then the design, then the steps of the
 implementation. It is written for somebody who knows Go and JavaScript, but has seen neither Marginalia nor
-go-go-goja. **Nothing of it is implemented in Marginalia yet.** What exists is the spike in `scripts/` of this
-ticket: about 1,100 lines that run the examples of this guide.
+go-go-goja. **Steps 1 to 4 of the [Implementation steps](#implementation-steps) are in Marginalia since 31
+December 2026:** a script in place of the YAML file, and folders. `marginalia help javascript` explains what
+exists. Everything else is a design. For it there is the spike in `scripts/` of this ticket: about 1,100 lines
+that run the examples of this guide. [What was built differently](#what-was-built-differently) lists where the
+code and this design part.
 
 Each statement about the present code was read in Marginalia at commit `c83e154`. Numbers were measured on 31
 December 2026 on one desktop computer. Where something is a proposal or a guess, the text says so.
@@ -984,7 +991,8 @@ rules for the folder are:
 The order matters where the order in one file matters: pages in the bar, collections, and the first link or
 card that fits. It must not matter by accident. Two calls of `.tickets(…)` *add* levels of folders. In one
 file, one sees both. In two files, renaming a file would turn "year, month" into "month, year". Therefore
-`tickets`, `source`, `sidebar`, `lead` and `guide` may stand in one part only:
+`tickets`, `source`, `sidebar`, `lead`, `guide` and all other words that say one thing may stand in one part
+only:
 
 ```text
 Misuse: .tickets(…) stands in two files. The other place is
@@ -1444,22 +1452,22 @@ It can name programs with `site.names(files, n => n.command(…))`, as the YAML 
 `marginalia names allow`. The permission is a hash of the resulting settings, so it does not matter which file
 they come from.
 
-`import` and `require` read files of the repository through `repo.Open`, which cannot leave it
-(`os.OpenInRoot`). This was tried with `../../secret.json`, with a symbolic link and with a full path.
+`import` and `require` read files of the repository with `os.OpenInRoot`, which cannot leave it. This was
+tried with `../../secret.json`, with a symbolic link and with a full path.
 
 ### Limits
 
 | What | Limit | Then |
 |---|---|---|
 | loading the script | 2 s | Marginalia does not start, and says where it was |
-| folders after a change | 2 s | the plain list, with a line about the mistake |
+| folders after a change | 2 s for each list | the plain list, with the message above it |
 | a page, a card, a view, the links of a text | 0.5 s | a message at this place, and what Marginalia shows without a script |
 | one search with a pattern in the script | 0.2 s | `RangeError` in the script |
 | depth of calls | 1,000 | an error in the script |
 | memory | **none** | the computer's limit |
 
-The numbers are proposals. The two mechanisms for time were tried in the spike. The limit for the depth is
-goja's `SetMaxCallStackSize`, which I have only read about.
+The limits for loading, folders, searches and depth are in `pkg/script/script.go`, and each has a test. The
+others are proposals.
 
 The last line of the table is a real gap. `"x".repeat(1e9)` in a foreign repository's script would use a
 gigabyte. A time limit makes this harder, not impossible. The alternatives are a process of its own with a
@@ -1681,7 +1689,7 @@ the condition above as soon as a query uses symbols.
 | Request | New in the answer |
 |---|---|
 | `GET /api/config` | `pages: [{ title, address, about, params }]`, `problems: [text]` |
-| `GET /api/work` | `folders: { "tickets": Folders, "Reports": Folders }`, `labels: { path: { label, side } }` |
+| `GET /api/work` | `folders: { "/tickets": Folders, "/reports": Folders }` (exists), `labels: { path: { label, side } }` |
 | `GET /api/file` | `links: { spelling: Link }`, and `view` if one fits |
 | `GET /api/threads` and the threads of a file | `links`, as `meaning` today |
 | `GET /api/page?address=/recent&many=5` | **new request**: title, about, params with values, blocks |
@@ -1717,7 +1725,7 @@ in `web/src/api/client.ts`).
 |---|---|
 | `navigation/address.ts` | two new kinds: `folder` with the list and the keys, `page` with the address and the values. Pages come after the collections, folders after the texts that have an own address |
 | `pages/work.tsx` | `Tickets` and `Texts` draw folders if there are some |
-| `pages/folders.tsx` | new: folders, their way back, and a list in a folder |
+| `pages/lists.tsx` | new (exists): the lists of tickets and texts, folders in them, and the page of a folder |
 | `pages/blocks.tsx` | new: draws blocks, for pages, cards and heads |
 | `pages/own.tsx` | new: a page with its controls for parameters |
 | `views/PageViews.tsx`, `views/View.tsx` | the two new kinds |
@@ -1734,8 +1742,9 @@ A link to another server opens in a new tab with `rel="noopener noreferrer"`, li
 
 ## API reference
 
-This is version 1, in full. Every word gives the builder back, unless something else is said. `text` is a
-string.
+This is version 1, in full. The words that exist today are those of `marginalia help javascript`: no queries,
+parameters, pages, links, cards, views, `sidebar`, `choose` and `doc`. Every word gives the builder back,
+unless something else is said. `text` is a string.
 
 ### Module marginalia
 
@@ -1924,19 +1933,20 @@ columns)`, `facts({ name: fn })`, `folders(query, by, how)`, `section(title, how
 ## Implementation steps
 
 Each step ends with something that one can try. Steps 1 to 4 already answer the first wish of the request.
+**They are done**, on 31 December 2026.
 
-**1. Date and topics of a ticket.** `readFront` keeps plain list items. `Ticket` gets `Date` from its path and
+**1. Date and topics of a ticket (done).** `readFront` keeps plain list items. `Ticket` gets `Date` from its path and
 `Topics`. *Try:* `GET /api/work` shows both.
 
-**2. A script instead of YAML.** `pkg/script` with runtime, grammar, both limits and `Load`, for one file and
+**2. A script instead of YAML (done).** `pkg/script` with runtime, grammar, both limits and `Load`, for one file and
 for a folder; `config.Finish`. The words are those that YAML has. *Try:* rewrite Marginalia's own
 `.marginalia.yaml` as a script. `marginalia config` prints the same rows. Divide the script into two files in
 `.marginalia.d`, and compare again. Make a spelling mistake.
 
-**3. Folders in the data.** `fresh`, `Folders`, the algorithm in `run.js`, and rows in `marginalia config`.
+**3. Folders in the data (done).** `fresh`, `Folders`, the algorithm in `run.js`, and rows in `marginalia config`.
 *Try:* the first example on go-go-goja; compare with the list at the beginning of this guide.
 
-**4. Folders on the page.** The kind `folder` in `address.ts`, `folders.tsx`, tickets and collections. *Try:*
+**4. Folders on the page (done).** The kind `folder` in `address.ts`, `folders.tsx`, tickets and collections. *Try:*
 open `/tickets/2026/06/XGOJA`, go back over the way at the top, reload.
 
 **5. Links.** Search in Go, `links` in the answers, `refs()`, the kind `link` in `marginalia check`. *Try:*
@@ -1953,7 +1963,8 @@ Example 17; find a file by its title.
 **9. Parameters, symbols, `choose`.** *Try:* move the slider of example 8, copy the address into another
 window. Example 13.
 
-**10. Help and types.** `marginalia help javascript`, `marginalia types`, the documentation of components on
+**10. Help and types.** `marginalia help javascript` exists for the words of steps 1 to 4, and grows with each
+step. `marginalia types`, the documentation of components on
 the page. *Try:* write a script in an editor that uses the declarations.
 
 **11. New rules without a restart.** When the script or a file that it has loaded changes, or when a file
@@ -1966,6 +1977,26 @@ a repository.
 
 Folders, links and pages do not depend on each other. After step 3, their order can change. Cards and views
 use the blocks of step 6. The first half of step 7 needs no script, and could come before everything else.
+
+### What was built differently
+
+- **No common snapshot yet.** The design has a function `fresh`, which gives all entries to the runtime after a
+  change. Today each question about a list brings its entries along. Folders are the only use of them, and their
+  result is kept until a file changes, so nothing is handed over twice. Links and pages (steps 5 and 6) ask much
+  more often. The snapshot belongs there.
+- **Folders are named by the address of their list,** `"/tickets"`, and not by its name. A collection can be
+  called "tickets", too. `Collection` has a second address for its folders, `below`, because the first page has
+  the address `/`.
+- **`Config.Found` became `Config.From`,** the name of the file or folder with the settings. Messages begin with
+  it.
+- **There is no function `Finish`.** `config.Read(root, from, bytes)` takes settings from anywhere. The script
+  gives them as JSON with the names of the YAML file, and JSON is YAML. So one decoder with one set of checks
+  reads both.
+- **`console.log` does not exist.** Its text would need a place where the author sees it. An error with a text is
+  the way to look at a value today: `throw new Error(JSON.stringify(x))`.
+- **A text has no field `collection`.** The rule stands in the collection, so its author knows it.
+- **The first page** shows folders as well, because it has the same lists. The sample repository of the browser
+  tests has a home collection with folders.
 
 ## Tests
 
@@ -2014,6 +2045,9 @@ One desktop computer, 31 December 2026, go-go-goja at `9d7ede7`. Scripts: `scrip
 | names of 1,049 files (example 17), once for each change | 36 ms | | |
 | reading these files before | 64 ms | | |
 
+The same in Marginalia itself, on a copy of go-go-goja's texts and Go files: the first `/api/work` after the
+start takes 0.23 s, of which most is reading the files. Each further one takes 0.02 s and has 1.3 MB.
+
 The names of files took 105 ms at first, because `ticket` was searched in the list of all tickets for each
 file. A table of tickets by name is enough. Reading the files is needed only for those that have changed.
 
@@ -2027,6 +2061,9 @@ Three conclusions:
 The program without a page has 37.5 MB, with goja 44.2 MB, with the engine 45.0 MB, and with the translator
 for `import` 49.0 MB. It is still built without cgo. My first measurement only imported the libraries and
 called nothing. The linker then leaves out what nobody calls, and the translator seemed to cost 16 KB.
+
+With steps 1 to 4 built, a release of Marginalia (with its page, without the tables for debuggers) grows from
+40.7 to 52.3 MB.
 
 ## Risks
 
@@ -2043,10 +2080,11 @@ called nothing. The linker then leaves out what nobody calls, and the translator
 
 ## Open questions
 
-1. **Folders on the page or on the disk?** This guide assumes the page. See [Scope](#scope).
-2. **May a script run without a permission,** although it could use up memory? I propose yes. The alternative
-   is that `.marginalia.js` needs `marginalia allow` once for each content. Then a cloned repository shows the
-   defaults first.
+1. **Folders on the page or on the disk?** This guide assumes the page, and so it is built. See
+   [Scope](#scope).
+2. **May a script run without a permission,** although it could use up memory? I propose yes, and so it is
+   built. The alternative is that `.marginalia.js` needs `marginalia allow` once for each content. Then a
+   cloned repository shows the defaults first.
 3. **Comments on generated pages?** They could belong to the page's address and its title, without lines. I
    would wait until somebody misses them.
 4. **Should folders also divide the list at the left** (`web/src/shell/FileList.tsx`)? It shows the files on
@@ -2056,8 +2094,8 @@ called nothing. The linker then leaves out what nobody calls, and the translator
 6. **Should a script decide which file names become links, and how a file is read?** This design does not
    offer it. `.link(…)` adds rules, but the built-in ones for files, symbols and glossary words stay as they
    are, and `to` cannot name a source file. I propose three things. First, no setting for endings: a name
-   becomes a link if the repository has such a file, whatever its ending is. Today a fixed list decides, in
-   which `.cc` is missing (entry 8 in MARG-UX). Second, the built-in rules get names, so that a script can
+   becomes a link if the repository has such a file, whatever its ending is. This is built (entry 8 in
+   MARG-UX). Second, the built-in rules get names, so that a script can
    restrict them or switch them off: `.link("file", l => l.without("vendor/**"))` and `.link("word", l =>
    l.off())`; and `repo.file(path, line)` lets an own rule lead to a source file, for spellings such as
    "main.cc, line 714". Third, `source.language({ idl: "c" })` says which rules for colours and symbols an

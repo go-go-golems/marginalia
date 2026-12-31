@@ -25,7 +25,7 @@ const JS =
 const PATTERN =
   /(?=\/)(?<=(?:^|[=(,:;!&|?{[*%~^]|(?<!\+)\+|(?<!-)-|=>|\b(?:return|typeof|case|in|of|delete|void|throw|else|do|await|yield))\s*)\/(?![*/])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+\/[a-z]*/y;
 // The text of a template, to its end or to the next ${, where code begins
-const TEMPLATE = /(?:\\[\s\S]?|\$(?!\{)|[^`\\$])*(`|\$\{|$)/y;
+const TEMPLATE = /(?:\\(?:[\s\S]|$)|\$(?!\{)|[^`\\$])*(`|\$\{|$)/y;
 const js: Language = {
   rules: [
     ['c', COMMENT],

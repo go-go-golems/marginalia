@@ -10,6 +10,10 @@ DocType: reference
 Intent: long-term
 Owners: []
 RelatedFiles:
+    - Path: repo://pkg/script/run.js
+      Note: divides lists into folders
+    - Path: repo://pkg/script/script.go
+      Note: loads and limits a script
     - Path: repo://ttmp/2026/12/31/MARG-JS--configure-and-run-marginalia-with-javascript/scripts/02-examples.sh
       Note: runs every example
     - Path: repo://ttmp/2026/12/31/MARG-JS--configure-and-run-marginalia-with-javascript/scripts/04-folder.sh
@@ -18,6 +22,8 @@ RelatedFiles:
       Note: limits of goja
     - Path: repo://ttmp/2026/12/31/MARG-JS--configure-and-run-marginalia-with-javascript/scripts/live/main.go
       Note: the direct API
+    - Path: repo://web/src/pages/lists.tsx
+      Note: lists and folders on the page
 ExternalSources: []
 Summary: 'How the guide for the JavaScript API came about: the spike, the wrong turns, and the wishes that were added'
 LastUpdated: 2026-12-31T11:01:20.049025713-05:00
@@ -296,3 +302,132 @@ the markdown metadata)
 ### What I learned
 
 Labels are not unique within a folder: in the largest repository it happens in 14 folders. The page then has to show the file name as well.
+
+## Step 6: A script in place of YAML
+
+The guide was a design until here. Now its steps 1 to 4 are in Marginalia, beginning with what a script needs first: tickets with a date and topics,
+and a package that runs `.marginalia.js` or the files of `.marginalia.d`. A script can say all that the YAML file can, and gives equal settings.
+
+### Prompt Context
+
+**User prompts (verbatim), three in a row:**
+
+```text
+ok after all this work, how would you proceed?
+```
+
+```text
+is the first JS API slice delimited in the doc? How "thin" is it?
+```
+
+```text
+Ok, do the  UX, do the 1-4. you can continue pushing to #9
+```
+
+**Assistant interpretation:** Build the three repairs of MARG-UX (entries 7, 8 and 9), then steps 1 to 4 of the guide, in pull request 9. The guide
+does not call these steps a first slice, but says that they answer the first wish. No step from 5 on, and no names in the list at the left.
+
+**Inferred user intent:** Use the API for the wish that began it, long lists of tickets, before more of it is built.
+
+**Commits:** `b2f8ed3` "Tickets have a date and topics", `7ff5728` "A script in place of .marginalia.yaml, and folders in the data". The repairs of
+MARG-UX are `0c4b127`.
+
+### What I did
+
+- `readFront` keeps plain lists. `Ticket` has `Date`, from the name of its folder, and `Topics`.
+- `pkg/script`: `grammar.js` and `run.js` come from the spike, without the words that nothing uses yet. `load.go` has the runtime, `require` and the
+  messages, `script.go` the limits, `folders.go` the entries and answers.
+- `config.Read` takes settings from any file. The script gives JSON with the names of the YAML file.
+- `marginalia config` names the script and shows the folders of each list.
+- Tried as the guide says: Marginalia's own settings as one script, then as two files. `marginalia config` prints the same rows, except the name of
+  the file and the number of files. A misspelled `first` gives the message with file and line.
+
+### Why
+
+- The settings go through JSON and the old decoder, although a second way into `Config` would be shorter in Go. So a default or a check cannot exist
+  for one of the two only. `TestSettings` fails if a key of `Config` has no word.
+- No common snapshot of the entries yet: folders are its only user, and their result is kept.
+
+### What worked
+
+- Nearly all tests passed at the first run, because the spike had met these cases before: `XGOJA` beside `xgoja`, the keys `.`, `..` and `-`, an
+  interpreter that cannot be stopped inside of a search.
+
+### What didn't work
+
+- I expected the oldest ticket first in a test; the list begins with the newest. I also expected `RelatedFiles` from an `index.md` in the ticket. They
+  are only read from its other documents. Both times the test was wrong.
+- A test wrote a file and asked at once. The answer was the old one: the list of files is kept for one second (`pkg/repo/repo.go`). The other tests
+  wait for it, and now this one does.
+- `vet: Folder redeclared in this block`: the constant for `.marginalia.d` and the type had one name. The constant is `FolderName`.
+
+### What was tricky to build
+
+- **A timer that fires just when the script ends** would stop the next one. `limited` has a lock for this. `TestLimitThatEndsTogetherWithTheScript`
+  runs 3,000 scripts whose limit is about as long as they are, and after each of them the next one has to work.
+- **Who asks may go.** The folders are kept for all, so they are computed without the context of the request (`context.WithoutCancel`). Otherwise, one
+  closed tab could leave a mistake for the others.
+
+### What warrants a second pair of eyes
+
+- `source` in `load.go`: whether a script can really read nothing outside of the repository. There are tests with a path, a full path and a link.
+- A script runs without a question. The reason is in the guide under "No permission for the script", and it has no limit for memory.
+
+### Code review instructions
+
+```text
+GOWORK=off go test -race ./pkg/script ./pkg/config ./pkg/project
+marginalia config        # in a repository with a .marginalia.js
+```
+
+Begin with `pkg/script/script.go`, then `run.js`.
+
+## Step 7: Folders on the page
+
+The lists of tickets and texts now show the folders, and each folder has a page. The first wish of the request works from the script to the address.
+
+### Prompt Context
+
+**User prompt (verbatim):** the third one in Step 6.
+
+**Assistant interpretation:** Step 4 of the guide, with the help page that somebody needs to use steps 2 to 4.
+
+**Inferred user intent:** Find one of many tickets by its month and its name.
+
+**Commit (code):** see the changelog.
+
+### What I did
+
+- `web/src/pages/lists.tsx` has the rows of tickets and texts, the folders in a list, and the page of a folder. `work.tsx` became shorter.
+- `folderAt` in `web/src/text/world.ts` finds the list and the way down for an address. `address.ts` has the kind `folder`.
+- `pkg/doc/javascript.md`. `TestHelpPage` runs its examples and looks for each word and each field in it.
+- `web/e2e/folders.test.ts`, with a repository whose settings are a script.
+- Tried on a copy of go-go-goja's texts and Go files: `/tickets/2026/06/XGOJA` shows 33 tickets, the way at the top leads to `06` with 5 folders, and
+  it is there again after a reload. The numbers are those of the list at the beginning of the guide.
+
+### What didn't work
+
+- The first run of the browser tests failed in all five cases with "Timeout 8000ms exceeded". The page had not been built: a test had a type without
+  the new field, and `| tail` hid that the build ended with an error. The build now runs with `pipefail`.
+- The help page said "28 folders on all levels". That was a guess in a text that looks like output. It is 27.
+- A help text for the studio named `.marginalia.yaml`, although a script can name the studio, too.
+- CodeQL refused the pull request: in the pattern for templates (`highlight.ts`, entry 7 of MARG-UX), `\#` could be read in two ways, and the number of
+  ways doubles with each repetition. It could not become slow, because the end of the pattern always fits: 40,000 characters took 0.2 ms. The pattern
+  has only one way now. The comparison with TypeScript's parser still finds no wrong colour, in 412,422 tokens.
+- A script of mine that wraps long lines made one paragraph of the guide's list of open questions. The diff showed it before the commit.
+
+### What I learned
+
+The list on the first page and on `/tickets` had the ticket's name as key. Three tickets of go-go-goja are called `GOJA-053`. The path of `index.md`
+is the key now. The page of a ticket still goes by its name, `/ticket/GOJA-053`, and shows only one of the three. This was so before.
+
+### What should be done in the future
+
+- Step 8: names in the list at the left. Step 11: new rules without a restart.
+- An address for each of several tickets with one name.
+
+### Code review instructions
+
+```text
+make build test-web test-browser
+```
