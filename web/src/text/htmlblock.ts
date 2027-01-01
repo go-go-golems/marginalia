@@ -25,11 +25,12 @@ export function htmlBlock(b: Block, ctx: Context): string {
   let out = '',
     code = 0,
     pre = false,
+    formula = false, // in <math>: only what is code there can be a name
     link: string | null = null; // how the link ends that we are in
   parts.forEach((x, i) => {
     if (!x.startsWith('<')) {
       const s = plain(x);
-      if (link !== null) out += esc(s);
+      if (link !== null || (formula && !code)) out += esc(s);
       // code without elements in it gets our colours
       else if (
         pre &&
@@ -65,6 +66,7 @@ export function htmlBlock(b: Block, ctx: Context): string {
     }
     if (name === 'code') code += end ? -1 : 1;
     if (name === 'pre') pre = !end;
+    if (name === 'math') formula = !end;
     if (name === 'table')
       out += end ? '</table></div>' : '<div class="tw"><table>';
     else out += x;

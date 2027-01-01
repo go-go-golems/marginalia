@@ -63,7 +63,14 @@ ${Array.from({ length: 30 }, (_, i) => `<p>Paragraph ${i}.</p>`).join('\n')}
 // a chapter of a book for two processors
 const chapter3 = `<article id="ch3">
 <h1>Registers</h1>
-<p>A program has to keep its values somewhere.</p>
+<p>A program has to keep its values somewhere. A register holds one of
+<math><msup><mn>2</mn><mn>64</mn></msup></math> values.</p>
+<math display="block"><mtable>
+<mtr><mtd style="text-align: left"><mi mathcolor="gray">e</mi></mtd><mtd><mo>=</mo></mtd>
+<mtd style="text-align: left"><mtext><code>map_image()</code></mtext><mspace width="1em"></mspace><mtext>in kernel_main()</mtext></mtd></mtr>
+<mtr><mtd style="text-align: left"><mi>program</mi></mtd><mtd><mo>=</mo></mtd><mtd style="text-align: left"><mi>e</mi></mtd></mtr>
+</mtable></math>
+<p><math><mpadded voffset="150px" height="0px"><mi>far away</mi></mpadded></math></p>
 <h2 id="s3-1">Where the result is</h2>
 <!-- x86 -->
 <p>On x86 it is in <code>rax</code>.</p>

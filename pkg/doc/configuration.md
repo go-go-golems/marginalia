@@ -90,6 +90,9 @@ comments, an outline and links to the source:
   script would fill shows only its caption. The button "Source" shows the file itself.
 - A drawing (`<svg>`) is shown as an image. Its colours often come from a style sheet: name that file with `style`. It is used for the
   drawings and for nothing else. They follow light and dark of the system, not the switch of the page.
+- A formula is [MathML](https://developer.mozilla.org/docs/Web/MathML), which the browser draws itself. Programs such as Temml and pandoc make it
+  from LaTeX. Sizes, columns (`text-align` in the `style` of an `<mtd>`) and the colour gray stay, and other colours go. A name in
+  `<mtext><code>` can become a link.
 - A link `#ch6` to a place that is not in the file, but in exactly one other text of the collection, leads there. Other addresses are
   relative to the file. If a book is built into another folder, links that are meant from there lead nowhere.
 - A comment belongs to lines of the file, as in Markdown. A file of one single long line shows all its comments at the end.

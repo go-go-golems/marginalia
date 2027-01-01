@@ -121,7 +121,7 @@ func (t *Text) scan(source string) string {
 			code = max(0, code+by)
 		case name == "pre":
 			pre = max(0, pre+by)
-		case (removed[name] && !void[name]) || name == "svg":
+		case (removed[name] && !void[name]) || again[name] || name == "svg":
 			away = max(0, away+by)
 		}
 	}

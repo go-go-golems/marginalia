@@ -167,6 +167,16 @@ describe('HTML that the server has written', () => {
     );
     expect(html('<p><a href="javascript:x()">y</a></p>')).toBe('<p>y</p>');
   });
+  it('looks for names in the code of a formula only', () => {
+    const math = (s: string) => html(`<p><math><mtext>${s}</mtext></math></p>`);
+    expect(math('boot/image.c')).toBe(
+      '<p><math><mtext>boot/image.c</mtext></math></p>',
+    );
+    expect(math('<code>boot/image.c</code>')).toContain('<code><a ');
+    expect(html('<p><math><mi>x</mi></math> boot/image.c</p>')).toContain(
+      '<a ',
+    );
+  });
   it('shows pictures of the repository and drawings only', () => {
     expect(
       html('<p><img src="https://a.example/x.png" alt="a &#34;b&#34;"></p>'),

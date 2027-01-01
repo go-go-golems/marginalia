@@ -341,7 +341,7 @@ details[open] > summary::before {
 #dock {
   flex: 1;
   position: relative;
-  overflow: clip;
+  overflow: visible;
 }
 .dstrip {
   position: absolute;
@@ -861,6 +861,32 @@ mermaid-picture svg {
 .prose figcaption {
   color: var(--quiet);
   font-size: 13.5px;
+}
+.prose math {
+  font-family: 'Latin Modern Math', 'STIX Two Math', 'Cambria Math', math;
+  font-size: 1.08em;
+  /* whatever the file says about sizes, a formula stays in its place */
+  overflow: clip;
+  overflow-clip-margin: 0.5em;
+}
+.prose math code {
+  padding: 0;
+  background: none;
+  font-size: 0.82em;
+}
+.prose mtd[data-align='left'] {
+  text-align: left;
+}
+.prose mtd[data-align='right'] {
+  text-align: right;
+}
+.prose [data-quiet] {
+  color: var(--quiet);
+}
+.prose :is(p, figure):has(> math[display='block']) {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
 }
 .tw {
   overflow-x: auto;

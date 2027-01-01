@@ -24,7 +24,7 @@ var (
 		details summary img`)
 	// These go with everything in them.
 	removed = set(`script style template noscript iframe object embed head nav button input select textarea canvas
-		video audio noembed noframes frameset frame applet map math link meta base`)
+		video audio noembed noframes frameset frame applet map link meta base`)
 	// Without an end tag.
 	void = set("br hr img input embed link meta base frame")
 	// One block each. Another element with a block inside is none itself.
@@ -71,7 +71,12 @@ func words(n *html.Node) string {
 	switch {
 	case n.Type == html.TextNode:
 		return n.Data
-	case element(n, removed) || svg(n):
+	case element(n, removed) || svg(n) || math(n) && again[n.Data]:
+		return ""
+	case math(n) && n.Data == "semantics":
+		if c := firstElement(n); c != nil && math(c) {
+			return words(c)
+		}
 		return ""
 	}
 	out := strings.Builder{}
@@ -141,9 +146,13 @@ func (w *walker) walk(n *html.Node) {
 		if l := w.lineOf(n); l > w.line {
 			w.line = l
 		}
-		if element(n, single) {
+		if element(n, single) || display(n) {
 			w.loose()
 			w.block(n)
+			return
+		}
+		if math(n) {
+			w.inline(n)
 			return
 		}
 		if !element(n, box) && !has(n, single) {
@@ -215,6 +224,10 @@ func (w *walker) block(n *html.Node) {
 		b.Kind = "code"
 	case "blockquote":
 		b.Kind = "quote"
+	case "math":
+		p.node(n)
+		w.add(b, "<p>", p, "</p>")
+		return
 	}
 	if b.Kind[0] == 'h' && b.Kind != "hr" {
 		p.heading = true
@@ -278,6 +291,9 @@ func (p *writer) node(n *html.Node) {
 	case svg(n):
 		p.picture = true
 		p.out.WriteString(drawing(n, p.o.Style))
+		return
+	case math(n):
+		p.formula(n)
 		return
 	case n.Namespace != "": // of a kind that we do not know
 		return
