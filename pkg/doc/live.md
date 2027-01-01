@@ -87,6 +87,7 @@ There is no limit for its time. Ctrl-C ends it at any place.
 | `m.doing("Now", "Next")` | says on the page what is being worked on; `m.doing()` ends it |
 | `m.get(query)` | tickets, texts or names: the same queries as in a page |
 | `m.symbols.find(text)` | names of the source that fit, the best first |
+| `m.search(text, { kind })` | what Ctrl-K finds, the best first. Each has `kind`, `title`, `to`, `side`, `about`, `copy` and `beside`, or `null` for what it does not have |
 | `m.check({ paths, tickets })` | references that lead nowhere, as `marginalia check` |
 | `m.read(path, tag)` | the text of a file, now or at a tag |
 

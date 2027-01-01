@@ -1,5 +1,5 @@
-// The menu and the short messages. Both hold functions, which do not belong into
-// Redux, so they have a small store of their own.
+// The menu, the short messages and the window for searching. The first two hold
+// functions, which do not belong into Redux, so they have a small store of their own.
 import { useSyncExternalStore } from 'react';
 
 export interface Item {
@@ -9,22 +9,23 @@ export interface Item {
 }
 export interface MenuState {
   by: HTMLElement | { x: number; y: number }; // below this button, or at a point
-  items?: Item[];
-  // or: what is found for the typed words, and what the field says when empty
-  find?: (words: string) => Promise<Item[]>;
-  hint?: string;
+  items: Item[];
 }
 export interface Toast {
   id: number;
   text: string;
   act?: { name: string; run: () => void };
 }
+export interface SearchState {
+  into?: string; // the tile in which the result opens
+}
 interface Overlay {
   menu: MenuState | null;
+  search: SearchState | null;
   toasts: Toast[];
 }
 
-let now: Overlay = { menu: null, toasts: [] },
+let now: Overlay = { menu: null, search: null, toasts: [] },
   count = 0;
 const listeners = new Set<() => void>();
 const set = (more: Partial<Overlay>) => {
@@ -42,6 +43,8 @@ export const useOverlay = () =>
 
 export const showMenu = (menu: MenuState) => set({ menu });
 export const hideMenu = () => set({ menu: null });
+export const showSearch = (search: SearchState) => set({ search });
+export const hideSearch = () => set({ search: null });
 export const toast = (text: string, act?: Toast['act']) =>
   set({ toasts: [...now.toasts, { id: ++count, text, act }].slice(-3) });
 export const dismiss = (id: number) =>

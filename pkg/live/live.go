@@ -15,6 +15,7 @@ import (
 	"io"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -26,6 +27,7 @@ import (
 	"github.com/go-go-golems/marginalia/pkg/project"
 	"github.com/go-go-golems/marginalia/pkg/repo"
 	"github.com/go-go-golems/marginalia/pkg/script"
+	"github.com/go-go-golems/marginalia/pkg/search"
 	"github.com/go-go-golems/marginalia/pkg/server"
 	"github.com/pkg/errors"
 	"golang.org/x/sync/errgroup"
@@ -53,6 +55,7 @@ type program struct {
 	store   *comments.Store
 	script  *script.Script // of the repository, or what open() was given; or nil
 	names   *names.Names   // nil until something asks for one
+	search  *search.Search // the same
 
 	serve *serving
 	on    []goja.Callable
@@ -236,7 +239,8 @@ func (p *program) functions() map[string]any {
 			}
 			return out, nil
 		}),
-		"check": told(p.check),
+		"search": told(p.find),
+		"check":  told(p.check),
 		"read": told(func(q struct{ Path, At string }) (any, error) {
 			if q.At != "" && !p.repo.IsTag(q.At) {
 				return nil, errors.Errorf("there is no tag %q", q.At)
@@ -326,6 +330,48 @@ func (p *program) known() (*names.Names, *names.Index, error) {
 	}
 	x, err := p.names.Complete(p.run.Context(), "")
 	return p.names, x, err
+}
+
+// find gives what the window for searching shows. What is wrong in a rule is a mistake here.
+func (p *program) find(q struct{ Text, Kind string }) (any, error) {
+	if p.search == nil {
+		n, _, err := p.known()
+		if err != nil {
+			return nil, err
+		}
+		if p.script != nil {
+			p.script.Attach(p.repo, p.project, n)
+		}
+		p.search = search.New(p.config, p.repo, p.project, n, p.script)
+	}
+	ctx := p.run.Context()
+	if all := p.search.Kinds(ctx); q.Kind != "" && !slices.Contains(all, q.Kind) {
+		return nil, errors.Errorf("there is no kind %q to search for. There are: %s", q.Kind, strings.Join(all, ", "))
+	}
+	found := p.search.Find(ctx, search.Question{Typed: q.Text, Kind: q.Kind, Old: true})
+	if len(found.Problems) > 0 {
+		return nil, errors.New(found.Problems[0])
+	}
+	type hit struct {
+		Kind   string  `json:"kind"`
+		Title  string  `json:"title"`
+		To     *string `json:"to"`
+		Side   *string `json:"side"`
+		About  *string `json:"about"`
+		Copy   *string `json:"copy"`
+		Beside *string `json:"beside"`
+	}
+	filled := func(s string) *string {
+		if s == "" {
+			return nil
+		}
+		return &s
+	}
+	out := []hit{}
+	for _, h := range found.Hits {
+		out = append(out, hit{h.Kind, h.Title, filled(h.To), filled(h.Side), filled(h.About), filled(h.Copy), filled(h.Beside)})
+	}
+	return out, nil
 }
 
 func (p *program) check(q struct {

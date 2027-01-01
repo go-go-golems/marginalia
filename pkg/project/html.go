@@ -16,9 +16,19 @@ import (
 func outlineOfHTML(text string) outline {
 	t := htmltext.Read(text, htmltext.Options{})
 	o := outline{front: readFront(""), heading: t.Title, about: t.About, words: t.Words}
+	plain, line := strings.Builder{}, 1
 	for _, b := range t.Blocks {
 		o.ids = append(o.ids, b.IDs...)
+		for ; line < b.A; line++ {
+			plain.WriteByte('\n')
+		}
+		if h := strings.TrimPrefix(b.Kind, "h"); len(h) == 1 && h >= "1" && h <= "6" {
+			plain.WriteString(strings.Repeat("#", int(h[0]-'0')) + " ")
+		}
+		plain.WriteString(strings.Join(strings.Fields(b.Text), " ") + " ")
 	}
+	o.plain = plain.String()
+	o.low = strings.ToLower(o.plain)
 	return o
 }
 

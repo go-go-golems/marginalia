@@ -33,6 +33,7 @@ import (
 	"github.com/go-go-golems/marginalia/pkg/project"
 	"github.com/go-go-golems/marginalia/pkg/repo"
 	"github.com/go-go-golems/marginalia/pkg/script"
+	"github.com/go-go-golems/marginalia/pkg/search"
 	"github.com/go-go-golems/marginalia/pkg/studio"
 	"github.com/pkg/errors"
 	"golang.org/x/sync/errgroup"
@@ -47,8 +48,9 @@ type Server struct {
 	presence *presence.Presence
 	studio   *studio.Studio // or nil
 	script   *script.Script // or nil
-	page     fs.FS          // the built page: index.html and assets/
-	network  []string       // names under which other computers may ask
+	search   *search.Search
+	page     fs.FS    // the built page: index.html and assets/
+	network  []string // names under which other computers may ask
 	glossary Glossary
 	hub      *hub
 }
@@ -67,6 +69,7 @@ func New(ctx context.Context, c *config.Config, r *repo.Repo, s *comments.Store,
 	if own != nil {
 		own.Attach(r, v.project, v.names)
 	}
+	v.search = search.New(c, r, v.project, v.names, own)
 	if c.Studio != "" {
 		v.studio = studio.Open(c.Path(c.Studio))
 	}
@@ -114,6 +117,7 @@ func (s *Server) Run(ctx context.Context, port int, ready func()) error {
 			s.names.Of(t[len(t)-1])
 		}
 		s.names.Find("warm up")
+		s.search.Find(ctx, search.Question{Typed: "warm up"})
 		return nil
 	})
 	defer s.names.Close()
@@ -147,6 +151,7 @@ func (s *Server) Handler() http.Handler {
 		"GET /api/file":                s.getFile,
 		"GET /api/name":                s.getName,
 		"GET /api/find":                s.getFind,
+		"GET /api/search":              s.getSearch,
 		"GET /api/work":                s.getWork,
 		"GET /api/page":                s.getPage,
 		"GET /api/card":                s.getCard,

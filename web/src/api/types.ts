@@ -203,6 +203,22 @@ export interface Commit {
   diff: string;
 }
 
+// one thing that the search has found: it has an address, or a text to copy
+export interface Hit {
+  kind: string;
+  to?: string;
+  title: string;
+  side?: string;
+  about?: string;
+  copy?: string;
+  beside?: string; // a second address
+}
+export interface Found {
+  kinds: { name: string; title: string; n: number }[]; // n: of all, also those not in hits
+  hits: Hit[]; // the best first
+  problems: string[];
+}
+
 export interface Brief {
   id: string;
   name: string;

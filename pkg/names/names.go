@@ -156,26 +156,56 @@ func (n *Names) now(at string) (*Index, bool) {
 
 // Find gives names that begin with q, then names that contain it; ours first.
 func (n *Names) Find(q string) []Brief {
-	q = strings.ToLower(q)
-	if len([]rune(q)) < 2 {
+	if q = strings.ToLower(q); len([]rune(q)) < 2 {
 		return []Brief{}
 	}
+	out, _ := n.With([]string{q}, 40, true)
+	return out
+}
+
+// With gives names that contain one of the words, and the others at least in their path: at
+// most so many, and how many there are. Those that begin with a word come first, and ours
+// before those of the earlier project. The words are in small letters.
+func (n *Names) With(words []string, most int, old bool) ([]Brief, int) {
 	type hit struct {
-		old bool
+		old, begins bool
 		Brief
 	}
 	hits := []hit{}
+	fits := func(name string) (bool, []string) {
+		name, rest := strings.ToLower(name), []string{}
+		begins := false
+		for _, w := range words {
+			switch i := strings.Index(name, w); {
+			case i < 0:
+				rest = append(rest, w)
+			case i == 0:
+				begins = true
+			}
+		}
+		return begins, rest
+	}
+	add := func(old, begins bool, rest []string, b Brief) {
+		for _, w := range rest {
+			if !strings.Contains(strings.ToLower(b.Path), w) {
+				return
+			}
+		}
+		hits = append(hits, hit{old, begins, b})
+	}
 	for w, ns := range n.Of("").by {
-		if strings.Contains(strings.ToLower(w), q) {
+		if begins, rest := fits(w); len(rest) < len(words) {
 			for _, x := range ns {
-				hits = append(hits, hit{false, x.brief()})
+				add(false, begins, rest, x.brief())
 			}
 		}
 	}
-	for w, ds := range n.old.all() {
-		if strings.Contains(strings.ToLower(w), q) {
-			for _, d := range ds[:min(3, len(ds))] {
-				hits = append(hits, hit{true, d.brief(w)})
+	if old {
+		for w, ds := range n.old.all() {
+			if begins, rest := fits(w); len(rest) < len(words) {
+				for _, d := range ds[:min(3, len(ds))] {
+					add(true, begins, rest, d.brief(w))
+				}
 			}
 		}
 	}
@@ -186,12 +216,12 @@ func (n *Names) Find(q string) []Brief {
 		return 0
 	}
 	slices.SortStableFunc(hits, func(a, b hit) int {
-		ab, bb := strings.HasPrefix(strings.ToLower(a.Name), q), strings.HasPrefix(strings.ToLower(b.Name), q)
-		return cmpOr(bit(a.old)-bit(b.old), bit(bb)-bit(ab), len(a.Name)-len(b.Name), strings.Compare(a.Name, b.Name))
+		return cmpOr(bit(a.old)-bit(b.old), bit(b.begins)-bit(a.begins), len(a.Name)-len(b.Name), strings.Compare(a.Name, b.Name),
+			strings.Compare(a.Path, b.Path), a.Line-b.Line)
 	})
 	out := []Brief{}
-	for _, h := range hits[:min(40, len(hits))] {
+	for _, h := range hits[:min(most, len(hits))] {
 		out = append(out, h.Brief)
 	}
-	return out
+	return out, len(hits)
 }

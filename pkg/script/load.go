@@ -68,7 +68,8 @@ type description struct {
 	Cards []struct {
 		Name string `json:"name"`
 	} `json:"cards"`
-	Sidebar []struct {
+	Searches []Search `json:"searches"`
+	Sidebar  []struct {
 		Files string `json:"files"`
 		At    string `json:"at"` // the line where it stands
 	} `json:"sidebar"`

@@ -99,6 +99,7 @@ export function followFocus(store: Store) {
     }
     if (url === was) return;
     was = url;
+    if (key) store.dispatch(prefs.used(key));
     if (location.pathname + location.search !== url)
       history.replaceState(null, '', url);
     document.title =

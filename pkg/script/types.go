@@ -24,6 +24,7 @@ var generics = map[string]string{
 	"section":    "<Given extends unknown[]>",
 	"card":       "<T, Given extends unknown[] = [thing: T, c: Context]>",
 	"head":       "<Given extends unknown[] = [document: Document, c: Context]>",
+	"search":     "<T>",
 	"query":      "<T>",
 }
 

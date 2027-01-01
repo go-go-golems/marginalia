@@ -35,7 +35,7 @@ export interface DockProps {
   label: (key: string) => Label;
   view: (key: string, active: boolean) => ReactNode;
   className: (key: string) => string;
-  onAdd: (tile: string, by: HTMLElement) => void; // the + of a tile
+  onAdd: (tile: string) => void; // the + of a tile
   children: ReactNode; // for a dock without views
 }
 
@@ -221,7 +221,7 @@ function Strip({
         type="button"
         className="tabact"
         title="Open something in this tile"
-        onClick={e => onAdd(tile.id, e.currentTarget)}
+        onClick={() => onAdd(tile.id)}
       >
         +
       </button>

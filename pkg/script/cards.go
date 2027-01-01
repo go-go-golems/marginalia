@@ -97,6 +97,11 @@ func textOf(p *project.Project, f string, owner func(string) string) text {
 			}
 		}
 	}
+	return loose(p, f, owner)
+}
+
+// loose is a text that no collection has.
+func loose(p *project.Project, f string, owner func(string) string) text {
 	d, _ := p.Document(f)
 	return text{Path: f, Title: d.Title, About: d.About, Date: d.Date, Words: d.Words, Ticket: owner(f)}
 }

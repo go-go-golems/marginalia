@@ -496,6 +496,94 @@ text or a function. If a function gives nothing, the file keeps its name.
 - If two files in one folder have the same label, their names stand behind it in small letters.
 - The order stays that of the paths, and where files from everywhere stand together, such as below "Changed", the path stays, too.
 
+## What Ctrl-K finds
+
+Ctrl-K, or ⌘K on a Mac, opens a window that finds pages, tickets, texts, names of the source, files, commits and places inside of texts, the
+best first. `.search(…)` adds entries of your own. This one is found by its title:
+
+```js
+const { site } = require("marginalia");
+
+module.exports = site("Glimmung OS")
+  .search("Shortcuts", f => f
+    .entry("How to build the kernel", "/doc/docs/build.md"));
+```
+
+An entry can do something else than open a page. `copy` puts a text on the clipboard, and `beside` opens a second view to the right of the first:
+
+```js
+const { site } = require("marginalia");
+
+module.exports = site("Glimmung OS")
+  .search("Shortcuts", f => f
+    .entry("Run all tests", { copy: "make test", words: "check verify" })
+    .entry("Read the scheduler", {
+      to: "/doc/docs/scheduler.md",
+      beside: "/src/kernel/sched.c",
+    })
+    .start());
+```
+
+The name of a kind that Marginalia has already, such as `"ticket"`, says what of it is found and what comes first:
+
+```js
+const { site } = require("marginalia");
+
+module.exports = site("Glimmung OS")
+  .search("ticket", f => f.rank(t => (t.open ? 1.5 : 1)))
+  .search("file", f => f.where(x => !x.path.startsWith("vendor/")));
+```
+
+Entries can come from a query, and can answer what is typed. With this script, `315` and Enter opens the journal entry with this number:
+
+```js
+const { site, texts, tickets } = require("marginalia");
+
+module.exports = site("Glimmung OS")
+  .collection("Journal", c => c.files("journal/*.md"))
+  .search("Open tasks", f => f
+    .entries(tickets().where(t => t.open).newest(), t => ({
+      title: `${t.open} tasks: ${t.title}`,
+      side: t.id,
+    })))
+  .search("Journal", f => f
+    .answer((typed, c) => /^\d+$/.test(typed) &&
+      c.get(texts("Journal")).find(x => x.path.includes(`-${typed}-`))));
+```
+
+| In a search | What it does |
+|---|---|
+| `entry("…", to)` | a line with this title. `to` is an address, or an object with more about the line |
+| `entries(query, (x, c) => …)` | a line for each entry of a query. The function can give what is to be different in it |
+| `answer((typed, c) => …)` | asked for each typed letter. It gives a line, an entry, a list of them, or nothing. They come first |
+| `start()` | the lines are there before anything is typed |
+| `where((x, c) => …)` | only these are found |
+| `rank((x, c) => …)` | a number: 1 is usual, and with 2 an entry counts twice as much |
+
+The first four are for kinds of your own. In `where` and `rank`, `x` is this:
+
+| Kind | What the rule gets |
+|---|---|
+| `ticket`, `text`, `file`, `symbol` | the same as in `tickets()`, `texts()`, `sidebar` and `symbols(…)` |
+| `passage`, a place inside of a text | the text |
+| `page` | `to`, `title` and `side`, the folders above it |
+| `commit` | `id`, `subject` and `date` |
+| a kind of your own | the entry of the query; for `entry(…)`, the line |
+
+| In a line | |
+|---|---|
+| `title`, `side`, `about` | as in a list on a page |
+| `to`, or `copy` | where it leads, or the text that it copies. A line has one of them |
+| `beside` | what opens to the right of it |
+| `words` | other words by which it is found: a text or several |
+
+What has the typed words at its beginning is worth 0.8, and 0.6 if they stand at the beginning of a word further behind. A rank multiplies this. So
+with 1.5 for open tickets, one of them with the word later in its title comes before a closed one that begins with it.
+
+- There is one `.search(…)` for each kind. A second one is a mistake, so that the order of files does not matter.
+- For files, names and commits, `where` and `rank` are asked about the best 200 that were found. There are too many to ask about all.
+- To see what comes out, ask in a script: `open().search("idle", { kind: "ticket" })`. See `marginalia help live`.
+
 ## Several files
 
 A folder `.marginalia.d` can take the place of the one file. All `.js` files directly in it describe the repository, in the order of
@@ -617,7 +705,7 @@ A mistake in the description stops the command, and its message names the line:
 
 A mistake in a rule shows only when it runs. Then the list is there without folders, the page shows the message above it, and
 `marginalia config` has it, too. The other lists keep their folders. A mistake in a rule for names stands above the list of files, and one
-in a block of a page stands in its place there.
+in a block of a page stands in its place there. One in `.search(…)` is a line in the window of Ctrl-K, and this kind is found as without the rule.
 
 ## Limits
 
@@ -625,7 +713,8 @@ A script runs whenever you start Marginalia in its repository, and nobody asks y
 
 - It has no files, network, programs, timers or environment. `require` reads files of the repository, also through a link only if that stays
   inside.
-- Loading it may take 2 seconds, and so may each list, and the names of all files together. A page may take half a second. A search with a regular expression may take
+- Loading it may take 2 seconds, and so may each list, and the names of all files together. A page may take half a second, and so may
+  the answer of a `.search(…)` to a typed letter. A search with a regular expression may take
   0.2 seconds. What took too long is tried again after half a minute, or when a file changes.
 - Memory has no limit of its own. A script that fills it can stop Marginalia.
 

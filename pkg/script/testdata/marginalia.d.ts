@@ -61,6 +61,16 @@ declare module 'marginalia' {
     side?: unknown;
     about?: unknown;
   }
+  /** A line in the window for searching: it leads somewhere, or copies a text */
+  export interface SearchLine extends Line {
+    /** what goes to the clipboard, in place of an address */
+    copy?: string;
+    /** what opens beside it */
+    beside?: string | Entry;
+    /** other words by which it is found: a text, or several */
+    words?: unknown;
+  }
+  type Found = Ticket | Text | SourceSymbol | SearchLine;
   export interface Context {
     /** what the reader has set */
     params: Record<string, any>;
@@ -157,6 +167,18 @@ declare module 'marginalia' {
     commit: Commit;
   }
 
+  /** What a search can be for */
+  export interface Finds {
+    page: { to: string; title: string; side: string };
+    ticket: Ticket;
+    text: Text;
+    symbol: SourceSymbol;
+    file: File;
+    commit: Pick<Commit, 'id' | 'subject' | 'date'>;
+    /** the text in which a place is found */
+    passage: Text;
+  }
+
   // ---- the words
   export interface SiteBuilder {
     /** a sentence for the first page */
@@ -193,6 +215,8 @@ declare module 'marginalia' {
     card<K extends keyof Things | (string & {})>(kind: K, how: How<CardBuilder<K extends keyof Things ? Things[K] : any>>): this;
     /** how documents of one kind are shown */
     view(name: string, how?: How<ViewBuilder>): this;
+    /** what Ctrl-K finds and what comes first: for page, ticket, text, symbol, file, commit, passage, or a kind of your own */
+    search<K extends keyof Finds | (string & {})>(kind: K, how: How<SearchBuilder<K extends keyof Finds ? Finds[K] : any>>): this;
     /** how files are named in the list at the left */
     sidebar(how: How<SidebarBuilder>): this;
     /** a function that gets this builder, or a fragment */
@@ -380,6 +404,22 @@ declare module 'marginalia' {
     /** a function that gets this builder, or a fragment */
     use(...parts: (((b: this) => unknown) | Fragment)[]): this;
   }
+  export interface SearchBuilder<T> {
+    /** a line of your own: its title, and an address or what else there is to say */
+    entry(title: string, line: string | SearchLine): this;
+    /** the entries of a query; a function can say what is in the line */
+    entries<E>(query: Query<E>, line?: (entry: E, c: Context) => SearchLine | null | undefined): this;
+    /** asked for each typed letter: it gives a line, an entry, several or nothing; they come first */
+    answer(answer: (typed: string, c: Context) => Found | Found[] | false | null | undefined): this;
+    /** its lines are also there before anything is typed */
+    start(): this;
+    /** only these are found */
+    where(fits: (entry: T, c: Context) => unknown): this;
+    /** how much it counts: 1 is usual, and more comes first */
+    rank(rank: (entry: T, c: Context) => number): this;
+    /** a function that gets this builder, or a fragment */
+    use(...parts: (((b: this) => unknown) | Fragment)[]): this;
+  }
   export interface LinkBuilder {
     /** which words: a pattern such as /RFC \d+/, or exactly this text */
     match(words: RegExp | string): this;
@@ -450,6 +490,7 @@ declare module 'marginalia' {
     view?: Record<string, (b: ViewBuilder, ...args: any[]) => unknown>;
     head?: Record<string, (b: HeadBuilder, ...args: any[]) => unknown>;
     part?: Record<string, (b: PartBuilder, ...args: any[]) => unknown>;
+    search?: Record<string, (b: SearchBuilder<any>, ...args: any[]) => unknown>;
     link?: Record<string, (b: LinkBuilder, ...args: any[]) => unknown>;
     param?: Record<string, (b: ParamBuilder, ...args: any[]) => unknown>;
     sidebar?: Record<string, (b: SidebarBuilder, ...args: any[]) => unknown>;
@@ -480,6 +521,8 @@ declare module 'marginalia/live' {
       /** The names of the source that fit a text, the best first */
       find(text: string): SourceSymbol[];
     };
+    /** What Ctrl-K finds, the best first; kind: only such, for example "ticket" */
+    search(typed: string, options?: { kind?: string }): Hit[];
     /** What leads nowhere, as marginalia check */
     check(options?: { paths?: string[]; tickets?: boolean }): Finding[];
     /** A file of the repository, now or at a tag */
@@ -488,6 +531,16 @@ declare module 'marginalia/live' {
     on(what: 'comment', f: (c: Comment) => unknown): this;
     /** Serves the page after the last line, on port 8767 if there is no other */
     serve(options?: { port?: number; network?: string[] }): this;
+  }
+  /** It has an address, or a text to copy */
+  export interface Hit {
+    readonly kind: string;
+    readonly title: string;
+    readonly to: string | null;
+    readonly side: string | null;
+    readonly about: string | null;
+    readonly copy: string | null;
+    readonly beside: string | null;
   }
   export interface Comments {
     /** Those that wait for an answer, the oldest first */

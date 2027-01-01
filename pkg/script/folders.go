@@ -31,8 +31,7 @@ func (f Folders) Count() int {
 // Folders gives the lists that the script describes, by the address of their page:
 // /tickets, or that of the collection. They are computed once after a change.
 func (s *Script) Folders(ctx context.Context) map[string]Folders {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer s.lock(ctx)()
 	err := s.fresh(ctx)
 	if err == nil && s.made.folders != nil {
 		return s.made.folders

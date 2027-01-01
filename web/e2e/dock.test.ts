@@ -168,7 +168,7 @@ test('the + of a tile and the menu of a link open beside', async () => {
   const p = await w.open('/lab/01-initial-boot');
   await p.locator('.tabact').click();
   await p.keyboard.type('main.c');
-  await p.locator('.menu button', { hasText: 'main.c' }).first().click();
+  await p.getByRole('option', { name: 'main.c' }).first().click();
   await p.locator(SOURCE + ' h1', { hasText: 'main.c' }).waitFor();
   expect(await p.locator('.dstrip').count()).toBe(1);
   await tab(p, 'Lab 1').locator('.lbl').click();

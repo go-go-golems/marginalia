@@ -1,0 +1,470 @@
+package search
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"maps"
+	"net/url"
+	"path"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/go-go-golems/marginalia/pkg/config"
+	"github.com/go-go-golems/marginalia/pkg/names"
+	"github.com/go-go-golems/marginalia/pkg/project"
+	"github.com/go-go-golems/marginalia/pkg/repo"
+	"github.com/go-go-golems/marginalia/pkg/script"
+)
+
+// The kinds that Marginalia finds by itself, in the order in which the window names them.
+const (
+	page    = "page"
+	ticket  = "ticket"
+	text    = "text"
+	symbol  = "symbol"
+	file    = "file"
+	commit  = "commit"
+	place   = "passage"
+	commits = 20000 // the newest ones
+)
+
+var kinds = []Kind{{Name: page, Title: "Pages"}, {Name: ticket, Title: "Tickets"}, {Name: text, Title: "Texts"},
+	{Name: symbol, Title: "Names"}, {Name: file, Title: "Files"}, {Name: commit, Title: "Commits"}, {Name: place, Title: "In the texts"}}
+
+// usual is the rank of a kind. A word such as "power" is the name of many variables, and who
+// types it seldom means one of these.
+var usual = map[string]float64{page: 1, ticket: 1, text: 0.9, symbol: 0.55, file: 0.55, commit: 0.5, place: 1}
+
+// a ticket's path without its date and title
+var slug = regexp.MustCompile(`^ttmp/[\d/]+/([^/]+?)--[^/]*/`)
+
+// The signs of Markdown in a title.
+var clean = strings.NewReplacer("`", "", "**", "")
+
+const (
+	few  = 6   // of each kind, when all are asked for
+	many = 60  // of one
+	most = 200 // are looked at closely, of kinds with very many
+	tiny = 3   // bytes: a shorter word is in every text
+)
+
+// Question is what a reader has typed.
+type Question struct {
+	Typed string
+	Kind  string // only this one, or "" for all
+	Old   bool   // whether the reader may see the earlier project
+}
+
+type Answer struct {
+	Kinds    []Kind   `json:"kinds"` // of which something was found
+	Hits     []Hit    `json:"hits"`  // the best first
+	Problems []string `json:"problems"`
+}
+
+type Kind struct {
+	Name  string `json:"name"`
+	Title string `json:"title"`
+	N     int    `json:"n"` // how many were found, also those that are not in the answer
+}
+
+// Hit is something that was found. It has an address, or a text to copy.
+type Hit struct {
+	Kind   string `json:"kind"`
+	To     string `json:"to,omitempty"`
+	Title  string `json:"title"`
+	Side   string `json:"side,omitempty"`
+	About  string `json:"about,omitempty"`
+	Copy   string `json:"copy,omitempty"`
+	Beside string `json:"beside,omitempty"` // a second address
+}
+
+// entry is something that can be found.
+type entry struct {
+	Hit
+	date   string
+	fields []field
+	key    string // a path, an address or an ID
+	thing  any    // what a rule of the script gets; nil: the key
+	start  bool   // it is shown before anything is typed
+	old    bool   // of the earlier project
+	rank   float64
+	value  float64 // for what was typed: what its fields are worth, multiplied by its rank
+	line   int     // of a place in a text
+}
+
+// Search finds things in one repository.
+type Search struct {
+	config  *config.Config
+	repo    *repo.Repo
+	project *project.Project
+	names   *names.Names
+	script  *script.Script // or nil
+
+	mu   sync.Mutex
+	key  string
+	made *made
+	head string // the commit up to which log has all of them
+	log  []entry
+}
+
+// made is computed once after a change. Nobody changes it afterwards.
+type made struct {
+	entries map[string][]entry // of the kinds that are not too many
+	files   []entry
+	texts   []entry // those in which places are looked for
+
+	// of the script:
+	own      []script.Search // kinds of its own
+	late     map[string]bool // kinds whose rules are asked for what was found
+	problems []string
+}
+
+func New(c *config.Config, r *repo.Repo, p *project.Project, n *names.Names, own *script.Script) *Search {
+	return &Search{config: c, repo: r, project: p, names: n, script: own}
+}
+
+// Find answers a question.
+func (s *Search) Find(ctx context.Context, q Question) Answer {
+	m, words := s.now(ctx), wordsOf(q.Typed)
+	out := Answer{Kinds: []Kind{}, Hits: []Hit{}, Problems: append([]string{}, m.problems...)}
+	all, found := slices.Clone(kinds), []entry{}
+	for i, x := range m.own {
+		k := Kind{Name: x.Name, Title: x.Name}
+		if len(words) == 0 { // the pages would hide them
+			all = slices.Insert(all, i, k)
+		} else {
+			all = append(all, k)
+		}
+	}
+	for _, k := range all {
+		some, n := []entry{}, 0
+		switch {
+		case len(words) == 0:
+			for _, e := range m.entries[k.Name] {
+				if e.start {
+					some = append(some, e)
+				}
+			}
+			n = len(some)
+		case k.Name == symbol:
+			some, n = s.symbols(words, q.Old)
+		case k.Name == file:
+			some, n = fitting(m.files, words, q.Old)
+		case k.Name == commit:
+			some, n = fitting(s.commits(), words, q.Old)
+		case k.Name == place:
+			some = s.places(m.texts, words)
+			n = len(some)
+		default:
+			some, n = fitting(m.entries[k.Name], words, q.Old)
+		}
+		if len(words) > 0 {
+			var err error
+			if some, n, err = s.said(ctx, m, k.Name, q.Typed, some, n); err != nil {
+				out.Problems = append(out.Problems, err.Error())
+			}
+		}
+		if n == 0 {
+			continue
+		}
+		k.N = n
+		out.Kinds = append(out.Kinds, k)
+		if q.Kind != "" && q.Kind != k.Name {
+			continue
+		}
+		if len(words) > 0 {
+			slices.SortStableFunc(some, better)
+		}
+		limit := many
+		if q.Kind == "" && len(words) > 0 {
+			limit = few
+		}
+		found = append(found, some[:min(limit, len(some))]...)
+	}
+	if len(words) > 0 {
+		slices.SortStableFunc(found, better)
+	}
+	for _, e := range found {
+		if e.Kind == place {
+			s.quote(&e, words)
+		}
+		out.Hits = append(out.Hits, e.Hit)
+	}
+	return out
+}
+
+// better: a higher value, then a shorter title, then what is newer. The title of a text says
+// nothing about a place in it.
+func better(a, b entry) int {
+	size := func(e entry) int {
+		if e.Kind == place {
+			return 1000
+		}
+		return len(e.Title)
+	}
+	return cmp.Or(cmp.Compare(b.value, a.value), cmp.Compare(size(a), size(b)), cmp.Compare(b.date, a.date))
+}
+
+// fitting gives the best of those that have all words, and how many there are.
+func fitting(all []entry, words []string, old bool) ([]entry, int) {
+	out := []entry{}
+	for _, e := range all {
+		if e.old && !old {
+			continue
+		}
+		if e.value = worth(e.fields, words) * e.rank; e.value > 0 {
+			out = append(out, e)
+		}
+	}
+	n := len(out)
+	if n > most {
+		slices.SortStableFunc(out, better)
+		out = out[:most]
+	}
+	return out, n
+}
+
+// now gives what is right as long as no file changes, nor a rule of the script, nor the day.
+func (s *Search) now(ctx context.Context) *made {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := s.repo.StampAll() + time.Now().Format(time.DateOnly)
+	if s.script != nil {
+		_, round := s.script.Searches(ctx)
+		key += fmt.Sprint(s.script.Version(ctx), " ", round)
+	}
+	if s.made == nil || s.key != key {
+		s.key, s.made = key, s.make(ctx)
+	}
+	return s.made
+}
+
+func (s *Search) make(ctx context.Context) *made {
+	w, labels := s.project.Work(), map[string]script.Label{}
+	if s.script != nil {
+		labels = s.script.Labels(ctx).Names
+	}
+	m := &made{entries: map[string][]entry{page: s.pages(ctx, w)}}
+	index, of, folder := map[string]bool{}, map[string]string{}, map[string]string{} // the index.md of tickets; the collection of a text; the ID for a folder
+	ids := map[string]bool{}
+	for _, t := range w.Tickets {
+		to := "/ticket/" + escaped(t.ID)
+		if ids[t.ID] { // the newest of several with one name has the page
+			to = "/doc/" + escaped(t.Index)
+		}
+		ids[t.ID] = true
+		index[t.Index], folder[strings.TrimSuffix(t.Base, "/")] = true, t.ID
+		m.entries[ticket] = append(m.entries[ticket], entry{
+			Hit:  Hit{Kind: ticket, To: to, Title: clean.Replace(t.Title), Side: t.ID},
+			date: t.Date, key: t.Index, rank: usual[ticket],
+			fields: slices.Concat(fields(asName, t.Title, t.ID), fields(asMore, strings.Join(t.Topics, " "), t.Status), fields(asAbout, t.About)),
+		})
+	}
+	for _, c := range w.Collections {
+		for _, t := range c.Texts {
+			of[t.Path] = c.Name
+		}
+	}
+	owner := func(f string) string {
+		for d := path.Dir(f); d != "."; d = path.Dir(d) {
+			if id, ok := folder[d]; ok {
+				return id
+			}
+		}
+		return ""
+	}
+	for _, f := range s.repo.Files("") {
+		label, name, short := labels[f].Label, path.Base(f), slug.ReplaceAllString(f, "$1/")
+		d, ok := s.project.Document(f)
+		if !ok {
+			m.files = append(m.files, entry{Hit: Hit{Kind: file, To: "/src/" + escaped(f), Title: name, Side: short}, key: f, rank: usual[file],
+				fields: append(fields(asName, name), fields(asMore, short, label)...)})
+			continue
+		}
+		title := clean.Replace(cmp.Or(d.Title, label, name))
+		e := entry{Hit: Hit{Kind: text, To: "/doc/" + escaped(f), Title: title, Side: cmp.Or(owner(f), of[f], short)}, date: d.Date, key: f, rank: usual[text],
+			// its first paragraph is a place in it, and is found as that
+			fields: append(fields(asName, title, strings.TrimSuffix(name, path.Ext(name))), fields(asMore, short, of[f], label)...)}
+		if !index[f] { // it is found as a ticket
+			m.entries[text] = append(m.entries[text], e)
+		}
+		e.Kind, e.rank = place, usual[place]
+		m.texts = append(m.texts, e)
+	}
+	tell(m.entries[text])
+	tell(m.texts)
+	for _, f := range s.repo.OldFiles() {
+		name := path.Base(f)
+		m.files = append(m.files, entry{Hit: Hit{Kind: file, To: "/src/" + escaped(f), Title: name, Side: f}, key: f, old: true, rank: usual[file],
+			fields: append(fields(asName, name), fields(asMore, f)...)})
+	}
+	if s.script != nil {
+		s.ask(ctx, m)
+	}
+	return m
+}
+
+// tell adds the name of the file where two texts look the same.
+func tell(texts []entry) {
+	n := map[[2]string]int{}
+	for _, e := range texts {
+		n[[2]string{e.Title, e.Side}]++
+	}
+	for i := range texts {
+		if e := &texts[i]; n[[2]string{e.Title, e.Side}] > 1 {
+			e.Side += "/" + path.Base(e.key)
+		}
+	}
+}
+
+// pages are those in the bar, which are shown at once, and the folders of a script.
+func (s *Search) pages(ctx context.Context, w project.Work) []entry {
+	out := []entry{}
+	add := func(to, title, side string, start bool) {
+		out = append(out, entry{Hit: Hit{Kind: page, To: to, Title: title, Side: side}, key: to, start: start, rank: usual[page],
+			thing:  script.Place{To: to, Title: title, Side: side},
+			fields: append(fields(asName, title), fields(asMore, side)...)})
+	}
+	home := "Start"
+	for _, c := range s.config.Collections {
+		if c.Home {
+			home = c.Name
+		}
+	}
+	add("/", home, "", true)
+	for _, c := range s.config.Collections {
+		if c.About != "" && !c.Home {
+			add(c.Address, c.Name, "", true)
+		}
+	}
+	if s.script != nil {
+		for _, p := range s.script.Pages(ctx) {
+			add(p.Address, p.Title, "", true)
+		}
+	}
+	if s.config.Studio != "" {
+		add("/studio", "Studio", "", true)
+		add("/studio/works", "Works of the studio", "", true)
+		add("/studio/plan", "Plan of the studio", "", true)
+	}
+	if len(w.Tickets) > 0 {
+		add("/tickets", "Tickets", "", true)
+		add("/diary", "Diary", "", true)
+	}
+	add("/commits", "Commits", "", true)
+	add("/comments", "Comments", "", true)
+	add("/notes", "My notes", "", true)
+	if s.script == nil {
+		return out
+	}
+	lists, folders := map[string]string{"/tickets": "Tickets"}, s.script.Folders(ctx)
+	for _, c := range s.config.Collections {
+		lists[c.Address] = c.Name
+	}
+	var walk func(f script.Folders, above string)
+	walk = func(f script.Folders, above string) {
+		for _, x := range f.Folders {
+			add(x.To, x.Title, above, false)
+			walk(x.Folders, above+" › "+x.Title)
+		}
+	}
+	for _, at := range slices.Sorted(maps.Keys(folders)) {
+		walk(folders[at], lists[at])
+	}
+	return out
+}
+
+func (s *Search) symbols(words []string, old bool) ([]entry, int) {
+	if len([]rune(strings.Join(words, ""))) < 2 {
+		return nil, 0
+	}
+	all, n := s.names.With(words, most, old)
+	out, x := []entry{}, s.names.Of("")
+	for _, b := range all {
+		e := s.symbol(b, x.About(b.ID))
+		e.value = worth(e.fields, words) * e.rank
+		out = append(out, e)
+	}
+	return out, n
+}
+
+func (s *Search) symbol(b names.Brief, about string) entry {
+	to := "/src/" + escaped(b.Path) + fmt.Sprintf("#L%d", b.Line)
+	e := entry{Hit: Hit{Kind: symbol, To: to, Title: b.Name, Side: b.Kind + " in " + b.Path}, key: b.ID, rank: usual[symbol],
+		thing:  script.Symbol{ID: b.ID, Name: b.Name, Kind: b.Kind, Path: b.Path, Line: b.Line, About: about},
+		fields: append(fields(asName, b.Name), fields(asMore, b.Path)...)}
+	if s.repo.IsOld(b.Path) { // ours first
+		e.rank /= 2
+	}
+	return e
+}
+
+func (s *Search) commits() []entry {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if head := s.repo.Head(); head != s.head {
+		s.head, s.log = head, nil
+		for _, c := range s.repo.Log(commits) {
+			ts, _ := strconv.ParseInt(c.TS, 10, 64)
+			date := time.Unix(ts, 0).Format(time.DateOnly)
+			s.log = append(s.log, entry{Hit: Hit{Kind: commit, To: "/commit/" + c.ID, Title: c.Subject, Side: c.ID},
+				date: date, key: c.ID, rank: usual[commit], thing: script.Hash{ID: c.ID, Subject: c.Subject, Date: date},
+				fields: fields(asName, c.Subject, c.ID)})
+		}
+	}
+	return s.log
+}
+
+// places looks into all texts, some at the same time.
+func (s *Search) places(texts []entry, words []string) []entry {
+	longest := 0
+	for _, w := range words {
+		longest = max(longest, len(w))
+	}
+	if longest < tiny {
+		return nil
+	}
+	lines, values := make([]int, len(texts)), make([]float64, len(texts))
+	var g sync.WaitGroup
+	for from := range repo.AtOnce {
+		g.Go(func() {
+			for i := from; i < len(texts); i += repo.AtOnce {
+				_, low := s.project.Plain(texts[i].key)
+				lines[i], values[i] = passage(low, words, config.IsHTML(texts[i].key))
+			}
+		})
+	}
+	g.Wait()
+	out := []entry{}
+	for i, e := range texts {
+		if e.value = values[i] * e.rank; e.value > 0 {
+			e.line = lines[i]
+			e.To += fmt.Sprintf("#L%d", e.line)
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// quote adds the words that stand there.
+func (s *Search) quote(e *entry, words []string) {
+	all, _ := s.project.Plain(e.key)
+	e.About = excerpt(all, e.line, words, config.IsHTML(e.key))
+	if h := section(all, e.line); h != "" && h != e.About {
+		e.Side += " › " + h
+	}
+}
+
+// escaped is a path as a part of an address.
+func escaped(p string) string {
+	parts := strings.Split(p, "/")
+	for i, x := range parts {
+		parts[i] = url.PathEscape(x)
+	}
+	return strings.Join(parts, "/")
+}

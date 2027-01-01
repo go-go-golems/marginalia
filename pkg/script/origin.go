@@ -2,6 +2,8 @@ package script
 
 import (
 	"context"
+	"encoding/base64"
+	"fmt"
 	"io"
 	"io/fs"
 	"maps"
@@ -128,11 +130,18 @@ func (o *origin) source(p string) ([]byte, error) {
 
 func translated(p string, b []byte) ([]byte, error) {
 	out, err := tsscript.TransformSource(tsscript.Source{Path: path.Base(p), Contents: b},
-		tsscript.Options{Target: api.ESNext, Format: api.FormatCommonJS, Sourcemap: api.SourceMapInline})
+		tsscript.Options{Target: api.ESNext, Format: api.FormatCommonJS, Sourcemap: api.SourceMapExternal})
 	if err != nil { // it knows only the last part of the path
 		return nil, errors.New(strings.Replace(err.Error(), "typescript transform failed: "+path.Base(p), p, 1))
 	}
-	return out.Code, nil
+	// require writes the head of a function in front of the first line, and each place in this
+	// line would be wrong. So an empty one comes first. In the table, it has the place of the
+	// first statement ("AAAA": the next one has it, too)
+	before, places, _ := strings.Cut(string(out.SourceMap), `"mappings": "`)
+	end := strings.IndexAny(places, `,;"`)
+	table := before + `"mappings": "` + places[:end] + ";AAAA" + places[end:]
+	return fmt.Appendf([]byte("\n"), "%s\n//# sourceMappingURL=data:application/json;base64,%s", out.Code,
+		base64.StdEncoding.EncodeToString([]byte(table))), nil
 }
 
 // Problem is why changes of the script do not count, although the program runs.
@@ -188,8 +197,7 @@ func (s *Script) renew(ctx context.Context) {
 
 // Version changes with the rules, and Problems says why they are not those of the files.
 func (s *Script) Version(ctx context.Context) uint64 {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer s.lock(ctx)()
 	s.renew(ctx)
 	return s.version
 }

@@ -61,6 +61,16 @@ declare module 'marginalia' {
     side?: unknown;
     about?: unknown;
   }
+  /** A line in the window for searching: it leads somewhere, or copies a text */
+  export interface SearchLine extends Line {
+    /** what goes to the clipboard, in place of an address */
+    copy?: string;
+    /** what opens beside it */
+    beside?: string | Entry;
+    /** other words by which it is found: a text, or several */
+    words?: unknown;
+  }
+  type Found = Ticket | Text | SourceSymbol | SearchLine;
   export interface Context {
     /** what the reader has set */
     params: Record<string, any>;
@@ -87,6 +97,18 @@ declare module 'marginalia' {
     text: Document;
     ticket: Ticket;
     commit: Commit;
+  }
+
+  /** What a search can be for */
+  export interface Finds {
+    page: { to: string; title: string; side: string };
+    ticket: Ticket;
+    text: Text;
+    symbol: SourceSymbol;
+    file: File;
+    commit: Pick<Commit, 'id' | 'subject' | 'date'>;
+    /** the text in which a place is found */
+    passage: Text;
   }
 
   // ---- the words
@@ -116,6 +138,8 @@ declare module 'marginalia/live' {
       /** The names of the source that fit a text, the best first */
       find(text: string): SourceSymbol[];
     };
+    /** What Ctrl-K finds, the best first; kind: only such, for example "ticket" */
+    search(typed: string, options?: { kind?: string }): Hit[];
     /** What leads nowhere, as marginalia check */
     check(options?: { paths?: string[]; tickets?: boolean }): Finding[];
     /** A file of the repository, now or at a tag */
@@ -124,6 +148,16 @@ declare module 'marginalia/live' {
     on(what: 'comment', f: (c: Comment) => unknown): this;
     /** Serves the page after the last line, on port 8767 if there is no other */
     serve(options?: { port?: number; network?: string[] }): this;
+  }
+  /** It has an address, or a text to copy */
+  export interface Hit {
+    readonly kind: string;
+    readonly title: string;
+    readonly to: string | null;
+    readonly side: string | null;
+    readonly about: string | null;
+    readonly copy: string | null;
+    readonly beside: string | null;
   }
   export interface Comments {
     /** Those that wait for an answer, the oldest first */

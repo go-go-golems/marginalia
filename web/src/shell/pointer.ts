@@ -21,7 +21,7 @@ import { isOld, type World } from '../text/world.ts';
 import { LINK, linkItems } from './linkItems.ts';
 import { showMenu } from './overlay.ts';
 
-// in the list of files, tickets and texts have a card
+// in the list of files, tickets and texts have a card, and so has what the search finds
 const LISTED = '[data-ticket], [data-card]';
 // links with a card. The place above some code has none: the code is there already
 const RESTS =
@@ -29,6 +29,7 @@ const RESTS =
   LISTED;
 const REST = 550, // milliseconds until the card appears
   LEAVE = 350, // and until it goes away again
+  ROOM = 300, // pixels for a card beside a list
   WIDE = 1100; // px; there, source opens beside the first text
 
 const inCard = (e: Element) => e.closest<HTMLElement>('#card');
@@ -75,8 +76,8 @@ const showCard =
       about = w && aboutOf(link, w, from),
       { rule, hint = '' } = link.dataset,
       { top, bottom, left } = link.getBoundingClientRect(),
-      list = link.closest('#files')?.getBoundingClientRect();
-    if (!about) return;
+      list = link.closest('#files, .search')?.getBoundingClientRect();
+    if (!about || (list && innerWidth - list.right < ROOM)) return;
     send(
       card.shown({
         about,

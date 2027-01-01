@@ -37,8 +37,7 @@ type Param struct {
 
 // Pages gives the own pages, in the order of the script.
 func (s *Script) Pages(ctx context.Context) []PageHead {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer s.lock(ctx)()
 	s.renew(ctx)
 	out := []PageHead{}
 	for _, p := range s.rules.Pages {
@@ -50,8 +49,7 @@ func (s *Script) Pages(ctx context.Context) []PageHead {
 // Page computes a page anew for each request, with what the reader has set. It gives nil if
 // there is none with this address.
 func (s *Script) Page(ctx context.Context, address string, set url.Values) (*Page, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer s.lock(ctx)()
 	err := s.fresh(ctx)
 	n := slices.IndexFunc(s.rules.Pages, func(p pageRule) bool { return p.Address == address })
 	if n < 0 {

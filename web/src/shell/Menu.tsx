@@ -1,14 +1,12 @@
-// A list to choose from, under a button or at a point, with a field to search in it
-// if it has "find".
+// A list to choose from, under a button or at a point.
 import {
   type KeyboardEvent,
   type RefObject,
   useEffect,
   useLayoutEffect,
   useRef,
-  useState,
 } from 'react';
-import { hideMenu, type Item, type MenuState, useOverlay } from './overlay.ts';
+import { hideMenu, type MenuState, useOverlay } from './overlay.ts';
 
 // Closes something when the person presses elsewhere, or leaves the window.
 export function useOutside(
@@ -31,20 +29,9 @@ const PLACE = 8; // pixels that stay free at the window's edge
 const within = (x: number, size: number, room: number) =>
   Math.max(PLACE, Math.min(x, room - size - PLACE));
 
-function List({ by, items, find, hint }: MenuState) {
-  const box = useRef<HTMLDivElement>(null),
-    field = useRef<HTMLInputElement>(null),
-    [words, setWords] = useState(''),
-    [some, setSome] = useState<Item[] | null>(items ?? null);
+function List({ by, items }: MenuState) {
+  const box = useRef<HTMLDivElement>(null);
   useOutside(box, hideMenu);
-  useEffect(() => {
-    if (!find) return;
-    let current = true;
-    void find(words.trim().toLowerCase()).then(x => current && setSome(x));
-    return () => {
-      current = false;
-    };
-  }, [find, words]);
   useLayoutEffect(() => {
     const b = box.current!,
       r =
@@ -55,7 +42,7 @@ function List({ by, items, find, hint }: MenuState) {
     b.style.top = within(r.bottom + 3, b.offsetHeight, innerHeight) + 'px';
   });
   useEffect(() => {
-    (field.current ?? box.current?.querySelector('button'))?.focus();
+    box.current?.querySelector('button')?.focus();
   }, []);
   const keys = (e: KeyboardEvent) => {
     const all = [...box.current!.querySelectorAll('button')],
@@ -67,23 +54,13 @@ function List({ by, items, find, hint }: MenuState) {
     } else if (by_) {
       e.preventDefault();
       const n = i + by_;
-      (n < 0 ? (field.current ?? all.at(-1)) : all[n % all.length])?.focus();
-    } else if (e.key === 'Enter' && e.target === field.current) all[0]?.click();
+      (n < 0 ? all.at(-1) : all[n % all.length])?.focus();
+    }
   };
   return (
     <div className="menu" ref={box} onKeyDown={keys}>
-      {find && (
-        <input
-          className="field"
-          ref={field}
-          placeholder={hint}
-          aria-label={hint}
-          value={words}
-          onChange={e => setWords(e.target.value)}
-        />
-      )}
       <div className="items">
-        {some?.map((x, i) => (
+        {items.map((x, i) => (
           <button
             type="button"
             key={i}
@@ -96,7 +73,6 @@ function List({ by, items, find, hint }: MenuState) {
             {x.about && <small>{x.about}</small>}
           </button>
         ))}
-        {some?.length === 0 && <p className="dim">Nothing has that name.</p>}
       </div>
     </div>
   );
