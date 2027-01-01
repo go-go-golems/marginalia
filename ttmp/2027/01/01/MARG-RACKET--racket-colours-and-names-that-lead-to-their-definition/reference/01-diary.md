@@ -276,3 +276,62 @@ The page of the name `Var` beside the chapter looked wrong: its tab stood above 
 
 - The strip stood at 538 and not at 783, so 245 pixels too far to the left. This is the width of the list of files: with `sticky`, `left: 538px` counts from
   the window and not from `main`.
+
+## Step 5: A small sample finds what the book had hidden
+
+For a picture without any text of the book I wrote a page of my own, with one function. Its name had no link. The book had 319 links, so I had taken this part
+for finished.
+
+### Prompt Context
+
+**User prompt (verbatim):** (see Step 1)
+
+**Assistant interpretation:** (see Step 4)
+
+**Inferred user intent:** (see Step 1)
+
+**Commit (code):** 5411331 — "Racket names between tags, and back from a name to the texts"
+
+### What I did
+
+- The server now also searches the words of the blocks of an HTML text, and not only the file with its tags.
+- `links.Racket` and `links.OnlyRacket` divide a text into words as Racket does. `pkg/names` and `pkg/project` use the same function.
+- `OfName("total-of")` also gives the texts that write `total_of`.
+
+### Why
+
+- In the file stands `<code>sum_to</code>`. For Racket, `<` and `>` are signs of a name, so this whole piece was one word.
+
+### What worked
+
+- In the chapter, 10 more links: `pe_exp`, `pe_neg`, `pe_add`, `interp-tests` and `compiler-tests`. They stand in no listing. All the other names do, and there without tags, which hid
+  the fault.
+
+### What didn't work
+
+- The card of `assign-homes` had no "Explained in" in the picture of Step 3. I had looked at this picture and not noticed it.
+- A line with both spellings was given twice.
+
+### What I learned
+
+- A large real example says whether something works at all. A small one says whether it works for the reason that I think.
+
+### What was tricky to build
+
+- N/A
+
+### What warrants a second pair of eyes
+
+- In backquotes, `total-of` also counts as a mention of `total` and of `of`. This was so before, for each text with a `-` in its code.
+
+### What should be done in the future
+
+- In an HTML text, `Said` does not know the language of a listing. So `(report 10)` there is no mention of `report`. In Markdown it is one.
+
+### Code review instructions
+
+- `pkg/links/racket.go`, then "a text in HTML" in `web/e2e/racket.test.ts`.
+
+### Technical details
+
+- N/A

@@ -12,3 +12,7 @@ Racket in files and texts: colours, names found by a reader for brackets (833117
 
 - /home/manuel/code/wesen/go-go-golems/marginalia/examples/racket-names — the program
 - /home/manuel/code/wesen/go-go-golems/marginalia/pkg/names/racket.go — the reader
+
+## 2027-01-01
+
+HTML texts: names between tags are found, and a name leads back to texts that write it with _ (5411331). 329 links in the chapter.
