@@ -1,0 +1,262 @@
+## The problem, in my words
+
+Ctrl-K today answers roughly one question: *where do these typed characters appear?* It can search titles, ticket IDs, source names, commits, and the bodies of texts. It cannot express *which kind of thing* the reader wants, and it cannot return a part of a text as a first-class result.
+
+The proposal adds two extension points to the repository script:
+
+- **Fields** attach named, queryable values to tickets, texts, and records. Some are built in (`status`, `topic`, `ticket`, `collection`); scripts can add more (`subject`, `type`, `commit`). Values are inherited downward: a text in a ticket folder has the ticket’s fields, and a record in that text inherits them too.
+- **Records** extract addressable pieces from documents: diary steps, tasks, decisions. A record has a title and a destination back into its source text, plus arbitrary author data and optional fields. It is queryable like `tickets()` or `records('Steps')`, but it has no page of its own.
+
+The implementation splits the work:
+
+1. The script grammar and `run.js` evaluate field and record rules, with caching and time limits.
+2. Go exposes those rules through `pkg/script`, parses typed queries in `pkg/search/typed.go`, resolves field values, and builds autocomplete lines.
+3. `pkg/fulltext` replaces the current “scan every text” body search with a Bleve index, but only for words inside texts. Titles, IDs, and names keep the existing comparison logic.
+4. A docmgr pack supplies common rules without requiring a repository script.
+
+The important architectural choice is that Bleve is *not* the whole search engine. It finds candidate sections by words; Marginalia then applies field conditions, chooses a best line, chooses a best section, and maps matching sections back to records.
+
+## A normal use, traced
+
+Suppose a repository script defines:
+
+- a ticket field `subject`, returning `['power']` for some tickets;
+- a record kind `Steps` over diary documents;
+- a field `commit` on `Steps`.
+
+The user types:
+
+```text
+status:active subject:power wake
+```
+
+The parser sees two conditions and one free word. `status` is a built-in ticket field; `subject` is the script field. `wake` is not tied to a field, so it is a word search.
+
+For the conditions, Marginalia looks up the field values on each ticket. Tickets with `status=active` and `subject=power` survive. Because fields are inherited, texts in those tickets’ folders also satisfy the conditions, and records inside those texts inherit them as well. If a text defines its own value for the same field, the guide says its own values count instead of the ticket’s.
+
+For `wake`, the ticket itself may match by title or ID through the existing name search. Text bodies go through the fulltext index:
+
+1. Bleve returns sections containing `wake` by prefix or English stem, up to 2,000.
+2. Marginalia finds the best line in each section and scores it.
+3. Marginalia keeps the best section of each text, provided the text satisfies all field conditions.
+
+The window then groups results: matching tickets, texts, steps, and “in the texts” matches. When the user has typed only `subject:po`, the autocomplete lines come from the `subject` field’s values. The count beside each value is the number of tickets that have that value and satisfy the other conditions. Pressing Enter inserts `subject:power` or `subject:power`-style text and keeps the window open.
+
+One important step in this trace is not actually specified: **how `wake` produces a `Steps` result.** The likely interpretation is that a record becomes a result when its `to` section is among the sections returned by fulltext search. But the guide never states that pipeline. It also does not say whether stage 3’s “best section per text” suppresses additional steps from the same diary.
+
+## A failure, traced
+
+Take a record rule for `Steps` whose extraction function throws for one diary, for example because a section shape is unexpected.
+
+According to the error table, that document contributes no `Steps` records, the rest of the documents still contribute theirs, and the search window names the document and the line. The query should therefore still return the ticket and the other diaries, but the broken diary’s steps are missing. If the function exceeds the half-second per-document limit, the same outcome is cached as a mistake until that document changes.
+
+That failure is clear enough. Less clear is what happens when a **field** function throws. The table says “the field has no values,” which could mean the field is empty for that one entry, for that kind, or globally. It also says the search window explains why, but does not say whether a page filtering on that field still shows partial results or replaces the list with an error.
+
+Two other failure paths are mentioned but under-specified:
+
+- If the fulltext index is still being built at startup, searches return “everything else” and a note. It is not defined whether “everything else” includes records that require reading documents.
+- If the index is corrupted or cannot be opened, the guide only says it can be deleted at any time and that step 1 should test “a broken index.” It does not say whether Marginalia rebuilds automatically, reports an error, or falls back to scanning.
+
+A script that fails to load is also potentially surprising. The rule says “a word with a colon, but without a field of this name, is a word.” If `subject` failed to load because of a typo, `subject:power` might silently become a literal text search instead of a known-empty field condition.
+
+## What I would build first
+
+The guide orders the work as fulltext first, then fields and records. I would not start with Bleve.
+
+I would first build a thin vertical slice of the new data contract:
+
+1. Parse and validate `field` and `records` declarations in the script.
+2. Compute one built-in field (`status`) and one script field (`subject`) on tickets.
+3. Extract one record kind (`Steps`) from documents.
+4. Make the typed-query parser recognize `status:active`, `subject:power`, and `wake`.
+5. Return one result line per ticket, text, and step, including the new `type` property for helper lines.
+6. Use the existing text scan temporarily instead of Bleve.
+
+That forces early decisions on inheritance, override rules, record-to-section mapping, failure scope, caching, and counts. Those are the interfaces that touch every layer. Bleve is important for performance, but it is replaceable behind `Find`. It can be prototyped in parallel on the largest repository to confirm the 4-second build and section behavior before the rest of the system depends on its scoring.
+
+## Where I had to guess or jump ahead
+
+### Existing site vocabulary is assumed, not introduced
+
+> “`s` is the site. Each of its words gives `s` again.”
+
+Then examples use:
+
+```js
+s.tickets(t => t.folders(x => x.fields.subject))
+s.page('Power', p => p.at('/power').list(...))
+s.card('ticket', c => c.own().facts(...))
+s.search('Steps', x => x.rank(...))
+```
+
+I had to infer what `folders`, `own`, `search`, `rank`, `newest`, the `c` query context, and `tickets()` already mean. The new-words table only covers the additions. A newcomer needs a short “existing model” section: entry, query, page, card, folder, result line, and rank.
+
+### The extractor and the record are different objects
+
+> “A rule that reads a record gets these, and also `path`, `ticket` and `fields`.”
+
+But later:
+
+> “the document that it gets has no `ticket`: asking for it is a mistake, which says to use the ticket of the record, `r.ticket`.”
+
+My interpretation: the record-extraction function `f(d)` receives a document with no ticket; a field, rank, or query function receives a record object with `path`, `ticket`, and `fields`. That is coherent, but the two signatures should be shown side by side. Otherwise “a rule that reads a record” sounds like the same rule that extracts it.
+
+### Cache invalidation is ambiguous
+
+> “What is computed from one document is kept until this file changes.”
+
+“This file” first reads like the document file, then like the script file. Both matter. The code sketch:
+
+```js
+const kept = new Map(); // path -> { stamp, results: Map(rule -> result or mistake) }
+```
+
+keys only by document path and document stamp. It does not show how a change to `.marginalia.js` or one file in `.marginalia.d` invalidates every cached result. I needed an explicit statement such as: results are invalidated when the document stamp changes or when any script/module file changes.
+
+### The time accounting does not explain who waits
+
+> “An answer of the script has 2 seconds, and some have less. … each document has a limit of its own, half a second, and its time does not count for the answer that needs it.”
+
+I interpret this as: the first `records('Steps')` query may iterate over 500 diaries, each under 0.5 seconds, and that per-document time is excluded from the 2-second request budget. But then the request can take far longer than 2 seconds, and “nobody who happens to ask first should pay for it” is not explained. Is the work done in the background? Is the first query cancelled and retried? Does it return partial records? What happens to a document that takes 0.6 seconds? I needed the accounting model, concurrency model, and partial-result rules before this section.
+
+### The fulltext phrase is hard to parse
+
+> “All words have to be in one section, or in the headings above it, but not all of them above. Until now they could be anywhere in a text. Those places were always the last ones.”
+
+I think this means: a section matches if all terms occur in the section body or in its ancestor headings, with at least one term in the body. Previously terms could be scattered across the whole text, and such results were ranked last. “Those places” is unclear, and “not all of them above” needs a concrete example, especially because a section’s title and ancestor headings are indexed as part of the section.
+
+### Records are supposed to appear for word queries, but the mechanism is missing
+
+The UI example shows a `Steps` result for `wake`. Bleve indexes sections, not records. The guide never says how a section match becomes a record match. I assumed:
+
+```text
+fulltext section match -> record whose `to` points into that section -> record result
+```
+
+But that only works for records aligned to sections. It also conflicts with “only the best section of each text” if a diary has two matching steps. Does the best-section rule apply to text results only, or to all record results too? This needs an explicit pipeline diagram and a rule for records whose `to` is not a section.
+
+### Undefined result-line fields
+
+> “`side` and `about` are as in each line”
+
+A newcomer does not know what “each line” contains. These need to be defined in the existing result-line schema before record authors are told to use them.
+
+### `type` on API lines collides with the `type` field
+
+> “The answer of `GET /api/search` gets one new property in a line: `type`, the text that is to stand in the window after this line was chosen.”
+
+`type` is also a very likely field name (`type:design-doc`) and a result kind name. I needed the line schema: when `type` is present, whether normal results have it, and how the window distinguishes “insert this text and stay open” from “open this result.”
+
+### Autocomplete counts are under-defined
+
+> “Only things on which the field was said are counted: for `subject` the tickets, and not their texts.”
+
+This is clear for the direct field owner. But the earlier rule says each value is shown
+
+> “with the number of things that have it and fit all other conditions.”
+
+If the other condition is `wake`, and `wake` appears only in a diary text under a ticket, does that ticket “fit” `wake`? Counting only tickets while word matching includes child texts makes the count depend on an unstated join rule.
+
+## Contradictions and rules that do not line up
+
+### 1. The index has “places” and also has “no places”
+
+> “It keeps an index: for each word the places where it stands.”
+
+Then:
+
+> “The index is small because it has no places of words: 22 MB for 22 MB of texts.”
+
+These cannot both be literally true. A searchable index must at least map terms to section IDs. The likely intended distinction is: it stores **which section** contains a word, but not **positions/offsets/lines** within the section. The wording should say “no word positions” or “no line offsets.”
+
+### 2. A field is declared once, but a text can override an inherited field
+
+The rule says:
+
+> “A field is said for one kind of thing”
+
+and the error table says:
+
+> “a field or records said twice … the message has both places.”
+
+But the inheritance section says:
+
+> “If a text says a field itself, its own values count, and not those of the ticket.”
+
+If `subject` is declared for `ticket`, how can a text also “say” `subject` without declaring the field twice? Possible resolutions are:
+
+- uniqueness is per `(name, of)` pair, so `subject` may be declared for tickets and texts separately;
+- texts can supply values through some other mechanism not shown;
+- override happens only for fields whose `of` is already text.
+
+The guide needs to say which one. It also needs to say whether an empty list or `null` from the text suppresses the ticket’s inherited values, or whether inheritance merges.
+
+### 3. Files in ticket folders inherit fields, but source names with conditions are not found
+
+The diagram says:
+
+```text
+T["ticket: status, topic, subject"] --> F[file in its folder]
+```
+
+That implies a source file in a ticket folder has inherited ticket fields. But later:
+
+> “Names in the source, commits and pages have no fields. With a condition they are not found.”
+
+If “names in the source” means symbols inside source files, then files and symbols are different result kinds and there is no contradiction. If it includes file results, it directly contradicts the diagram. The terminology needs to distinguish a **file result** from a **symbol/name within source**.
+
+### 4. The 2-second limit does not bound the operation it describes
+
+> “An answer of the script has 2 seconds”
+
+versus:
+
+> “its time does not count for the answer that needs it.”
+
+If per-document time is excluded, an answer that triggers 500 documents is not bounded by 2 seconds at all. Either the 2-second budget is a budget only for script/Go glue, or the first records query is allowed to run as a background job with partial results. The guide should not call both “the answer has 2 seconds.”
+
+### 5. “Only the best section of each text” conflicts with multiple step results
+
+Stage 3 says:
+
+> “only the best section of each text”
+
+But records are separate result kinds, and a diary can contain several matching steps in different sections. If stage 3 runs before record expansion, only one step per diary can ever survive. If it runs only for text results, the guide should say so. The example showing a single `Step 4` does not resolve this.
+
+### 6. Field failure scope is not defined
+
+> “the function of a field throws an error | the field has no values”
+
+Because fields are per-entry and inherited, “the field has no values” could mean:
+
+- that entry has no value;
+- every entry of that kind has no value;
+- the field is globally disabled after the first error.
+
+The autocomplete and result behavior differ in each case. Similarly, if the script fails to load entirely, the rule that an unknown `name:value` is a word can turn a failed field into a literal text search. The guide should distinguish “unknown field,” “known field with a runtime error,” and “script failed to load.”
+
+### 7. Pack overrides are described at the wrong granularity
+
+> “In a pack, that of the repository counts.”
+
+If a repository overrides the pack’s `Steps` record rule, does the pack’s `task` field still apply to the repository’s new `Steps` records? If a repository overrides only a field, does it merge with the pack’s record rule or replace the whole pack part? A newcomer needs the composition rule: replace by name, merge by part, or opt in/out per pack. The guide also says the docmgr pack “counts by itself in a repository with tickets and no script,” but does not say how a repository with a script enables it.
+
+## What I would ask the author to fix before implementation
+
+At minimum:
+
+1. Define the object signatures: document passed to a record extractor, record passed to field/rank/query functions.
+2. Define field uniqueness and override semantics precisely.
+3. Define how fulltext sections become record results and how “best section per text” interacts with multiple records.
+4. Define cache invalidation for both document changes and script changes.
+5. Replace “places” with “positions” in the index description.
+6. Clarify the timeout accounting and whether first-use record extraction is background work.
+7. Reconcile “file in its folder” with “names in the source have no fields.”
+8. Add a short existing-API primer so the examples do not require reading ahead into `folders`, `own`, `rank`, `side`, and `about`.
+
+<summary>
+This turn: Reviewed the draft fields/records/fulltext design guide as a newcomer, including a normal-use trace, failure trace, build-order recommendation, confusing passages, and contradictions.
+Session so far: One review response; no code or files changed.
+Issues: Ambiguities in field override/uniqueness, record-to-fulltext mapping, cache invalidation, timeout accounting, and several rule contradictions.
+Next steps: Author should clarify the listed contracts before implementation, especially field semantics and record result derivation.
+</summary>
