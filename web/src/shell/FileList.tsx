@@ -8,7 +8,7 @@ import {
   useState,
 } from 'react';
 import { api } from '../api/client.ts';
-import type { FileLabel, LogEntry } from '../api/types.ts';
+import type { FileLabel, Folders, LogEntry } from '../api/types.ts';
 import { lastPart, parse, pathOf } from '../navigation/address.ts';
 import { added } from '../pages/parts.tsx';
 import { prefs } from '../state/prefs.ts';
@@ -16,6 +16,7 @@ import { selectWork, useServer, useWorld } from '../state/selectors.ts';
 import { useApp, useSend } from '../state/store.ts';
 import {
   isOld,
+  isText,
   milestoneName,
   rawURL,
   srcURL,
@@ -85,12 +86,15 @@ function File({
     { threads, changed } = useServer(),
     current = useCurrentFile() === path,
     [open, waiting] = threads[path] ?? [0, 0],
-    lines = changed[path];
+    lines = changed[path],
+    read = isText(world, path);
   return (
     <a
       data-in=""
       href={srcURL(world, path)}
-      title={path}
+      // a text has a card, in which its path stands
+      data-card={read ? '' : undefined}
+      title={read ? undefined : path}
       aria-current={current ? 'page' : undefined}
     >
       <span>
@@ -141,34 +145,60 @@ function Anywhere({ paths }: { paths: string[] }) {
     <File key={p} path={p} text={short(p)} behind={labels[p]?.label} />
   ));
 }
-// Its contents are made when it is opened: the earlier project has 2,000 files.
-function Folder({
-  prefix,
-  paths,
+// One that opens and closes. Its contents are made when it is opened: the earlier
+// project has 2,000 files.
+function Closed({
+  id,
   name,
+  n,
+  inside,
+  ticket,
+  children,
 }: {
-  prefix: string;
-  paths: string[];
+  id: string; // what is remembered as open
   name: string;
+  n?: number; // how many are in it
+  inside: boolean; // the file in use is, so it is open by itself
+  ticket?: string; // the index.md, if it is the folder of a ticket: its card appears beside it, pointer.ts
+  children: () => ReactNode;
 }) {
   const send = useSend(),
-    chosen = useApp(s => s.prefs.folders.includes(prefix)),
-    inside = useCurrentFile().startsWith(prefix),
+    chosen = useApp(s => s.prefs.folders.includes(id)),
     [shut, setShut] = useState(false), // although the file in use is in it
     open = chosen || (inside && !shut);
   return (
     <details open={open}>
       <summary
+        data-ticket={ticket}
         onClick={e => {
           e.preventDefault();
           setShut(open);
-          send(prefs.toggle({ list: 'folders', item: prefix, on: !open }));
+          send(prefs.toggle({ list: 'folders', item: id, on: !open }));
         }}
       >
         {name}
+        {n !== undefined && <small>{n}</small>}
       </summary>
-      {open && <Inside prefix={prefix} paths={paths} />}
+      {open && children()}
     </details>
+  );
+}
+function Folder({
+  prefix,
+  paths,
+  name,
+  ticket,
+}: {
+  prefix: string;
+  paths: string[];
+  name: string;
+  ticket?: string;
+}) {
+  const inside = useCurrentFile().startsWith(prefix);
+  return (
+    <Closed id={prefix} name={name} inside={inside} ticket={ticket}>
+      {() => <Inside prefix={prefix} paths={paths} />}
+    </Closed>
   );
 }
 function Inside({ prefix, paths }: { prefix: string; paths: string[] }) {
@@ -192,6 +222,37 @@ function Inside({ prefix, paths }: { prefix: string; paths: string[] }) {
         />
       ))}
       <Files paths={own} name={p => p.slice(prefix.length)} />
+    </>
+  );
+}
+
+// ---- tickets, in the folders that a script gives them, as on their page
+const dirOf = (index: string) => index.replace(/[^/]*$/, '');
+const holds = (f: Folders, p: string): boolean =>
+  !!f.folders?.some(x => holds(x, p)) ||
+  !!f.list?.some(i => p.startsWith(dirOf(i)));
+function Grouped({
+  f,
+  draw,
+}: {
+  f: Folders;
+  draw: (dir: string) => ReactNode;
+}) {
+  const current = useCurrentFile();
+  return (
+    <>
+      {f.folders?.map(x => (
+        <Closed
+          key={x.to}
+          id={x.to}
+          name={x.title}
+          n={x.n}
+          inside={holds(x, current)}
+        >
+          {() => <Grouped f={x} draw={draw} />}
+        </Closed>
+      ))}
+      {f.list?.map(i => draw(dirOf(i)))}
     </>
   );
 }
@@ -259,13 +320,25 @@ function Everything() {
   const work = useApp(selectWork),
     collections = work?.collections ?? [],
     problems = work?.labels.problems ?? [],
+    // two tickets can have the same ID
+    indexes = new Map(work?.tickets.map(t => [dirOf(t.index), t.index])),
+    groups = work?.folders['/tickets'],
     tickets = [
       ...new Set(
         within(files, 'ttmp/').flatMap(
           p => /^ttmp\/\d+\/\d+\/\d+\/[^/]+\//.exec(p)?.[0] ?? [],
         ),
       ),
-    ].reverse();
+    ].reverse(),
+    ticket = (d: string) => (
+      <Folder
+        key={d}
+        prefix={d}
+        paths={within(files, d)}
+        name={short(d).slice(0, -1)}
+        ticket={indexes.get(d)}
+      />
+    );
   return (
     <div>
       {problems.map(p => (
@@ -290,14 +363,15 @@ function Everything() {
       {tickets.length > 0 && (
         <Part name={TICKETS}>
           {() =>
-            tickets.map(d => (
-              <Folder
-                key={d}
-                prefix={d}
-                paths={within(files, d)}
-                name={short(d).slice(0, -1)}
-              />
-            ))
+            groups ? (
+              <>
+                <Grouped f={groups} draw={ticket} />
+                {/* those without an index.md are on no page */}
+                {tickets.filter(d => !indexes.has(d)).map(ticket)}
+              </>
+            ) : (
+              tickets.map(ticket)
+            )
           }
         </Part>
       )}

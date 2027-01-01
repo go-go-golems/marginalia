@@ -61,6 +61,7 @@ func (f fixture) withTexts() fixture {
 	f.write("tool.sh", "#!/bin/sh\n# Counts the lines.\n#\n# Twice.\nwc\n")
 	f.write("code.go", "package a\n\nimport \"b\"\n\n// T is a type.\ntype T int\n")
 	f.write("fence.txt", "one\n```\ntwo\n")
+	f.write("labs/03-bare.md", "1. A list, and no title.\n")
 	return f
 }
 
@@ -70,7 +71,8 @@ func TestOwnCards(t *testing.T) {
 		"kind=text&id=labs/02-more.md":                "**Lab 2: More**|The first paragraph.|File=labs/02-more.md;Words=22;",
 		"kind=text&id=labs/02-more.md&place=a-part":   "**A part**|\nWhat it says.\n\n```\n# no heading\n```\n|In=Lab 2: More;",
 		"kind=text&id=labs/02-more.md&place=nowhere":  "**Lab 2: More**|The first paragraph.|File=labs/02-more.md;Words=22;",
-		"kind=ticket&id=A-1":                          "**The first**|Why it is there.|Ticket=A-1;Status=active;Tasks=1 of 2 done;",
+		"kind=text&id=labs/03-bare.md":                "**03-bare.md**||File=labs/03-bare.md;Words=6;",
+		"kind=ticket&id=A-1":                          "**The first**|Why it is there.|Ticket=[A-1](/ticket/A-1);Status=active;Tasks=1 of 2 done;",
 		"kind=file&id=long.c":                         "**long.c**|What this file\nis for.|Lines=55;",
 		"kind=file&id=code.go":                        "**code.go**|Lines=6;",
 		"kind=file&id=tool.sh":                        "**tool.sh**|Counts the lines.\n\nTwice.|Lines=5;",
@@ -94,6 +96,21 @@ func TestOwnCards(t *testing.T) {
 		"kind=commit&id=none": 404, "kind=symbol&id=x": 404, "kind=word&id=x": 404, "kind=x": 400,
 	} {
 		require.Equal(t, code, f.do(request{path: "/api/card?" + of}).Code, of)
+	}
+}
+
+func TestCardsOfTwoTicketsWithOneID(t *testing.T) {
+	f := startFrom(t, script.Name, `const { site } = require("marginalia");
+module.exports = site("Sample").card("ticket", c => c.own().text(t => t.date));`).withTexts()
+	older := "ttmp/2026/12/29/A-1--older one/index.md"
+	f.write(older, "---\nTitle: The older\nTicket: A-1\nStatus: done\n---\n")
+	for id, is := range map[string]string{
+		"A-1":                                 "**The first**|Why it is there.|Ticket=[A-1](/ticket/A-1);Status=active;Tasks=1 of 2 done;|2026-12-30",
+		"ttmp/2026/12/30/A-1--first/index.md": "**The first**|Why it is there.|Ticket=[A-1](/ticket/A-1);Status=active;Tasks=1 of 2 done;|2026-12-30",
+		older:                                 "**The older**||Ticket=[A-1](/doc/ttmp/2026/12/29/A-1--older%20one/index.md);Status=done;|2026-12-29",
+	} {
+		a := f.card("kind=ticket&id=" + id)
+		require.Equal(t, is, drawn(a.Blocks), id)
 	}
 }
 
@@ -131,18 +148,20 @@ module.exports = site("Sample")
   .card("ticket", c => c.where(t => t.open > 5).text("many"))
   .card("ticket", c => c.where(t => t.title).where(t => t.id === "A-1")
     .text((t, c) => t.title + " of " + c.get(tickets()).length + " from " + c.from).own().section("More", s => s.text(t => t.status)))
+  .card("text", c => c.where(x => x.front.Status).text(x => x.name + ", " + x.front.Status + ": " + x.sections.map(s => s.title + " " + s.words).join(", ") + ", " + x.ticket.id))
   .card("text", c => c.text(x => x.collection + ", " + (x.ticket && x.ticket.id)).own())
   .card("file", c => c.text(x => x.nme))
   .card("symbol", c => c.own().text(x => x.kind + " " + x.path + ":" + x.line))
   .card("word", c => c.where(x => { for (;;); }).text("never"))
   .card("commit", c => c.text(x => x.subject + ", " + x.files));`).withTexts()
-	own := "**The first**|Why it is there.|Ticket=A-1;Status=active;Tasks=1 of 2 done;"
+	own := "**The first**|Why it is there.|Ticket=[A-1](/ticket/A-1);Status=active;Tasks=1 of 2 done;"
 	for of, is := range map[string]string{
 		"kind=ticket&id=A-1&from=labs/01-start.md":                 "The first of 1 from labs/01-start.md|" + own + "|More(active)",
 		"kind=ticket&id=A-1&rule=A&word=A-2&to=/ticket/A-1":        "A-2 leads to /ticket/A-1",
 		"kind=ticket&id=A-1&rule=A&word=A-1&to=/ticket/A-1&from=x": "The first of 1 from x|" + own + "|More(active)",
 		"kind=text&id=labs/01-start.md":                            "Labs, null|**Lab 1: Start**|It calls `start()` in a.py and <b>old_thing()</b>.|File=labs/01-start.md;Words=11;",
-		"kind=file&id=a.py":                                        "<mistake>card \"file\": a file has no \"nme\". Did you mean \"name\"?\n  It has: path, name, title, front, ticket\n  at .marginalia.js:11",
+		"kind=text&id=ttmp/2026/12/30/A-1--first/index.md":         "index.md, active: , A-1",
+		"kind=file&id=a.py":                                        "<mistake>card \"file\": a file has no \"nme\". Did you mean \"name\"?\n  It has: path, name, title, front, ticket\n  at .marginalia.js:12",
 		"kind=symbol&id=a.py/start":                                "<own>|function a.py:1",
 		"kind=&rule=text&word=lab&to=/":                            "",
 	} {

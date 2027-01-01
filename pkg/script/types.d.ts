@@ -84,7 +84,7 @@ declare module 'marginalia' {
     symbol: SourceSymbol;
     word: Word;
     file: File;
-    text: Text;
+    text: Document;
     ticket: Ticket;
     commit: Commit;
   }

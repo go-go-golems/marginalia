@@ -77,21 +77,24 @@ function Manual({ word }: { word: string }) {
   ) : null;
 }
 
-// below the link, or above it, or where there is room
+// below the link, or above it, or where there is room; or beside it
 function Box({ card, children }: { card: CardState; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const e = box.current!,
       h = e.offsetHeight,
+      last = innerHeight - h - 8, // further down, it would not fit
       below = card.bottom + 6,
-      above = card.top - h - 6;
+      above = card.top - h - 6,
+      top = card.beside
+        ? card.top
+        : below <= last
+          ? below
+          : above >= 8
+            ? above
+            : last;
     e.scrollTop = 0;
-    e.style.top =
-      (below + h < innerHeight
-        ? below
-        : above > 0
-          ? above
-          : Math.max(8, innerHeight - h - 8)) + 'px';
+    e.style.top = Math.max(8, Math.min(top, last)) + 'px';
     e.style.left =
       Math.max(8, Math.min(card.left, innerWidth - e.offsetWidth - 12)) + 'px';
   }, [card]);

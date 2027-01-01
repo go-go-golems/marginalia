@@ -1,9 +1,12 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
@@ -32,7 +35,7 @@ type cardAnswer struct {
 	Own     map[string]script.Link `json:"own"`
 }
 
-// getCard: kind and id say what the link leads to, place is what stands behind the #, and
+// getCard: kind and id say what the link leads to (of a ticket, its ID or its index.md), place is what stands behind the #, and
 // from is the text with the link. facet is the kind of reader, if one is chosen. If a rule of the script has made it: rule, word and to.
 // The kind "doc" is for a part of the script itself, such as "page Security".
 func (s *Server) getCard(r *http.Request, _ asker) (any, error) {
@@ -124,11 +127,17 @@ func (s *Server) ownCard(l *script.Rest, id, place, at, facet string) ([]script.
 		return []script.Block{title(c.Subject), facts("Commit", c.ID, "Date", date, "Files", strconv.Itoa(len(c.Files)))}, "", nil
 	case "ticket":
 		all := s.project.Work().Tickets
-		i := slices.IndexFunc(all, func(t project.Ticket) bool { return t.ID == id })
+		// An ID can belong to several tickets, and its page shows the first one. The list of
+		// files names the index.md.
+		i := slices.IndexFunc(all, func(t project.Ticket) bool { return t.ID == id || t.Index == id })
 		if i < 0 {
 			return nil, "", none
 		}
 		t, done := all[i], 0
+		page := "/ticket/" + url.PathEscape(t.ID)
+		if all[slices.IndexFunc(all, func(x project.Ticket) bool { return x.ID == t.ID })].Index != t.Index {
+			page = "/doc/" + (&url.URL{Path: t.Index}).EscapedPath()
+		}
 		l.Path = t.Index
 		for _, x := range t.Tasks {
 			if x.Done {
@@ -139,14 +148,15 @@ func (s *Server) ownCard(l *script.Rest, id, place, at, facet string) ([]script.
 		if len(t.Tasks) > 0 {
 			tasks = fmt.Sprintf("%d of %d done", done, len(t.Tasks))
 		}
-		return []script.Block{title(t.Title), text(t.About), facts("Ticket", t.ID, "Status", t.Status, "Tasks", tasks)}, t.Index, nil
+		return []script.Block{title(t.Title), text(t.About), facts("Ticket", "["+plain(t.ID)+"]("+page+")", "Status", t.Status, "Tasks", tasks)}, t.Index, nil
 	case "text", "file":
 		if !s.repo.Known(id, at) {
 			return nil, "", none
 		}
 		l.Path = id
 		if d, ok := s.project.Document(id); ok && at == "" && l.Kind == "text" {
-			return s.textCard(id, d.Title, d.About, d.Words, place, facet), id, nil
+			l.Lines = s.repo.Lines(id, "")
+			return s.textCard(id, cmp.Or(d.Title, path.Base(id)), d.About, d.Words, place, facet), id, nil
 		}
 		l.Kind = "file"
 		return s.fileCard(id, at, place), id, nil
