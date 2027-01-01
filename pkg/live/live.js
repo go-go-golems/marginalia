@@ -70,6 +70,11 @@ function open(folder, site) {
       },
       'symbols',
     ),
+    search: (s, x) =>
+      ask('search', {
+        text: text(s, 'search'),
+        ...options(x, ['kind'], 'search'),
+      }).map(h => host.known(Object.freeze(h), 'a hit')),
     check: x => ask('check', options(x, ['paths', 'tickets'], 'check')),
     read: (path, at = '') => ask('read', { path: text(path, 'read'), at }),
     on(what, f) {

@@ -88,11 +88,13 @@ type entry struct {
 	Hit
 	date   string
 	fields []field
-	key    string // by which a rule of the script knows it
+	key    string // a path, an address or an ID
+	thing  any    // what a rule of the script gets; nil: the key
 	start  bool   // it is shown before anything is typed
 	old    bool   // of the earlier project
-	value  float64
-	line   int // of a place in a text
+	rank   float64
+	value  float64 // for what was typed: what its fields are worth, multiplied by its rank
+	line   int     // of a place in a text
 }
 
 // Search finds things in one repository.
@@ -115,6 +117,11 @@ type made struct {
 	entries map[string][]entry // of the kinds that are not too many
 	files   []entry
 	texts   []entry // those in which places are looked for
+
+	// of the script:
+	own      []script.Search // kinds of its own
+	late     map[string]bool // kinds whose rules are asked for what was found
+	problems []string
 }
 
 func New(c *config.Config, r *repo.Repo, p *project.Project, n *names.Names, own *script.Script) *Search {
@@ -124,9 +131,17 @@ func New(c *config.Config, r *repo.Repo, p *project.Project, n *names.Names, own
 // Find answers a question.
 func (s *Search) Find(ctx context.Context, q Question) Answer {
 	m, words := s.now(ctx), wordsOf(q.Typed)
-	out := Answer{Kinds: []Kind{}, Hits: []Hit{}, Problems: []string{}}
-	found := []entry{}
-	for _, k := range kinds {
+	out := Answer{Kinds: []Kind{}, Hits: []Hit{}, Problems: append([]string{}, m.problems...)}
+	all, found := slices.Clone(kinds), []entry{}
+	for i, x := range m.own {
+		k := Kind{Name: x.Name, Title: x.Name}
+		if len(words) == 0 { // the pages would hide them
+			all = slices.Insert(all, i, k)
+		} else {
+			all = append(all, k)
+		}
+	}
+	for _, k := range all {
 		some, n := []entry{}, 0
 		switch {
 		case len(words) == 0:
@@ -147,6 +162,12 @@ func (s *Search) Find(ctx context.Context, q Question) Answer {
 			n = len(some)
 		default:
 			some, n = fitting(m.entries[k.Name], words, q.Old)
+		}
+		if len(words) > 0 {
+			var err error
+			if some, n, err = s.said(ctx, m, k.Name, q.Typed, some, n); err != nil {
+				out.Problems = append(out.Problems, err.Error())
+			}
 		}
 		if n == 0 {
 			continue
@@ -196,7 +217,7 @@ func fitting(all []entry, words []string, old bool) ([]entry, int) {
 		if e.old && !old {
 			continue
 		}
-		if e.value = worth(e.fields, words) * usual[e.Kind]; e.value > 0 {
+		if e.value = worth(e.fields, words) * e.rank; e.value > 0 {
 			out = append(out, e)
 		}
 	}
@@ -214,7 +235,8 @@ func (s *Search) now(ctx context.Context) *made {
 	defer s.mu.Unlock()
 	key := s.repo.StampAll() + time.Now().Format(time.DateOnly)
 	if s.script != nil {
-		key += fmt.Sprint(s.script.Version(ctx))
+		_, round := s.script.Searches(ctx)
+		key += fmt.Sprint(s.script.Version(ctx), " ", round)
 	}
 	if s.made == nil || s.key != key {
 		s.key, s.made = key, s.make(ctx)
@@ -239,7 +261,7 @@ func (s *Search) make(ctx context.Context) *made {
 		index[t.Index], folder[strings.TrimSuffix(t.Base, "/")] = true, t.ID
 		m.entries[ticket] = append(m.entries[ticket], entry{
 			Hit:  Hit{Kind: ticket, To: to, Title: clean.Replace(t.Title), Side: t.ID},
-			date: t.Date, key: t.Index,
+			date: t.Date, key: t.Index, rank: usual[ticket],
 			fields: slices.Concat(fields(asName, t.Title, t.ID), fields(asMore, strings.Join(t.Topics, " "), t.Status), fields(asAbout, t.About)),
 		})
 	}
@@ -260,26 +282,29 @@ func (s *Search) make(ctx context.Context) *made {
 		label, name, short := labels[f].Label, path.Base(f), slug.ReplaceAllString(f, "$1/")
 		d, ok := s.project.Document(f)
 		if !ok {
-			m.files = append(m.files, entry{Hit: Hit{Kind: file, To: "/src/" + escaped(f), Title: name, Side: short}, key: f,
+			m.files = append(m.files, entry{Hit: Hit{Kind: file, To: "/src/" + escaped(f), Title: name, Side: short}, key: f, rank: usual[file],
 				fields: append(fields(asName, name), fields(asMore, short, label)...)})
 			continue
 		}
 		title := clean.Replace(cmp.Or(d.Title, label, name))
-		e := entry{Hit: Hit{Kind: text, To: "/doc/" + escaped(f), Title: title, Side: cmp.Or(owner(f), of[f], short)}, date: d.Date, key: f,
+		e := entry{Hit: Hit{Kind: text, To: "/doc/" + escaped(f), Title: title, Side: cmp.Or(owner(f), of[f], short)}, date: d.Date, key: f, rank: usual[text],
 			// its first paragraph is a place in it, and is found as that
 			fields: append(fields(asName, title, strings.TrimSuffix(name, path.Ext(name))), fields(asMore, short, of[f], label)...)}
 		if !index[f] { // it is found as a ticket
 			m.entries[text] = append(m.entries[text], e)
 		}
-		e.Kind = place
+		e.Kind, e.rank = place, usual[place]
 		m.texts = append(m.texts, e)
 	}
 	tell(m.entries[text])
 	tell(m.texts)
 	for _, f := range s.repo.OldFiles() {
 		name := path.Base(f)
-		m.files = append(m.files, entry{Hit: Hit{Kind: file, To: "/src/" + escaped(f), Title: name, Side: f}, key: f, old: true,
+		m.files = append(m.files, entry{Hit: Hit{Kind: file, To: "/src/" + escaped(f), Title: name, Side: f}, key: f, old: true, rank: usual[file],
 			fields: append(fields(asName, name), fields(asMore, f)...)})
+	}
+	if s.script != nil {
+		s.ask(ctx, m)
 	}
 	return m
 }
@@ -301,7 +326,8 @@ func tell(texts []entry) {
 func (s *Search) pages(ctx context.Context, w project.Work) []entry {
 	out := []entry{}
 	add := func(to, title, side string, start bool) {
-		out = append(out, entry{Hit: Hit{Kind: page, To: to, Title: title, Side: side}, key: to, start: start,
+		out = append(out, entry{Hit: Hit{Kind: page, To: to, Title: title, Side: side}, key: to, start: start, rank: usual[page],
+			thing:  script.Place{To: to, Title: title, Side: side},
 			fields: append(fields(asName, title), fields(asMore, side)...)})
 	}
 	home := "Start"
@@ -358,18 +384,24 @@ func (s *Search) symbols(words []string, old bool) ([]entry, int) {
 		return nil, 0
 	}
 	all, n := s.names.With(words, most, old)
-	out := []entry{}
+	out, x := []entry{}, s.names.Of("")
 	for _, b := range all {
-		to := "/src/" + escaped(b.Path) + fmt.Sprintf("#L%d", b.Line)
-		e := entry{Hit: Hit{Kind: symbol, To: to, Title: b.Name, Side: b.Kind + " in " + b.Path}, key: b.ID,
-			fields: append(fields(asName, b.Name), fields(asMore, b.Path)...)}
-		e.value = worth(e.fields, words) * usual[symbol]
-		if s.repo.IsOld(b.Path) { // ours first
-			e.value /= 2
-		}
+		e := s.symbol(b, x.About(b.ID))
+		e.value = worth(e.fields, words) * e.rank
 		out = append(out, e)
 	}
 	return out, n
+}
+
+func (s *Search) symbol(b names.Brief, about string) entry {
+	to := "/src/" + escaped(b.Path) + fmt.Sprintf("#L%d", b.Line)
+	e := entry{Hit: Hit{Kind: symbol, To: to, Title: b.Name, Side: b.Kind + " in " + b.Path}, key: b.ID, rank: usual[symbol],
+		thing:  script.Symbol{ID: b.ID, Name: b.Name, Kind: b.Kind, Path: b.Path, Line: b.Line, About: about},
+		fields: append(fields(asName, b.Name), fields(asMore, b.Path)...)}
+	if s.repo.IsOld(b.Path) { // ours first
+		e.rank /= 2
+	}
+	return e
 }
 
 func (s *Search) commits() []entry {
@@ -378,9 +410,11 @@ func (s *Search) commits() []entry {
 	if head := s.repo.Head(); head != s.head {
 		s.head, s.log = head, nil
 		for _, c := range s.repo.Log(commits) {
-			at, _ := strconv.ParseInt(c.TS, 10, 64)
+			ts, _ := strconv.ParseInt(c.TS, 10, 64)
+			date := time.Unix(ts, 0).Format(time.DateOnly)
 			s.log = append(s.log, entry{Hit: Hit{Kind: commit, To: "/commit/" + c.ID, Title: c.Subject, Side: c.ID},
-				date: time.Unix(at, 0).Format(time.DateOnly), key: c.ID, fields: fields(asName, c.Subject, c.ID)})
+				date: date, key: c.ID, rank: usual[commit], thing: script.Hash{ID: c.ID, Subject: c.Subject, Date: date},
+				fields: fields(asName, c.Subject, c.ID)})
 		}
 	}
 	return s.log
@@ -401,14 +435,14 @@ func (s *Search) places(texts []entry, words []string) []entry {
 		g.Go(func() {
 			for i := from; i < len(texts); i += repo.AtOnce {
 				_, low := s.project.Plain(texts[i].key)
-				lines[i], values[i] = passage(low, words)
+				lines[i], values[i] = passage(low, words, config.IsHTML(texts[i].key))
 			}
 		})
 	}
 	g.Wait()
 	out := []entry{}
 	for i, e := range texts {
-		if e.value = values[i]; e.value > 0 {
+		if e.value = values[i] * e.rank; e.value > 0 {
 			e.line = lines[i]
 			e.To += fmt.Sprintf("#L%d", e.line)
 			out = append(out, e)
@@ -420,7 +454,7 @@ func (s *Search) places(texts []entry, words []string) []entry {
 // quote adds the words that stand there.
 func (s *Search) quote(e *entry, words []string) {
 	all, _ := s.project.Plain(e.key)
-	e.About = excerpt(all, e.line, words)
+	e.About = excerpt(all, e.line, words, config.IsHTML(e.key))
 	if h := section(all, e.line); h != "" && h != e.About {
 		e.Side += " › " + h
 	}

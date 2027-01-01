@@ -12,6 +12,7 @@ export interface Prefs {
   side: number; // and of the outlines
   parts: string[]; // open sections of the list of files
   folders: string[]; // open folders there
+  last: string[]; // keys of the views that were used last, the newest first
   threads: Record<string, boolean>; // open or folded, if not as usual
   // sections of texts that the reader has closed (true) or opened, until the page is
   // loaded again
@@ -29,6 +30,7 @@ export const usual: Prefs = {
   side: 208,
   parts: [],
   folders: [],
+  last: [],
   threads: {},
   folded: {},
 };
@@ -52,6 +54,9 @@ const slice = createSlice({
       }>,
     ) => {
       s[list] = toggled(s[list], item, on);
+    },
+    used: (s, { payload: key }: PayloadAction<string>) => {
+      s.last = [key, ...s.last.filter(k => k !== key)].slice(0, 12);
     },
     fold: (s, a: PayloadAction<Record<string, boolean>>) => {
       Object.assign(s.folded, a.payload);

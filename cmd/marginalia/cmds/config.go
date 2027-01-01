@@ -16,6 +16,7 @@ import (
 	"github.com/go-go-golems/marginalia/pkg/project"
 	"github.com/go-go-golems/marginalia/pkg/repo"
 	"github.com/go-go-golems/marginalia/pkg/script"
+	"github.com/go-go-golems/marginalia/pkg/search"
 	"github.com/go-go-golems/marginalia/pkg/studio"
 )
 
@@ -77,7 +78,7 @@ func (c *ConfigCommand) RunIntoGlazeProcessor(ctx context.Context, v *values.Val
 	}
 	if own != nil {
 		own.Attach(r, p, n)
-		for _, x := range own.Report(ctx) {
+		for _, x := range append(own.Report(ctx), search.New(k, r, p, n, own).Report(ctx)...) {
 			if err := row(x.Name, x.Value, x.Files, x.Note); err != nil {
 				return err
 			}

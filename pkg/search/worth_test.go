@@ -93,14 +93,30 @@ func TestPassage(t *testing.T) {
 		"potato":           {0, 0},
 		`""`:               {0, 0},
 	} {
-		if line, value := passage(low, wordsOf(typed)); line != want.line || value != want.value {
+		if line, value := passage(low, wordsOf(typed), false); line != want.line || value != want.value {
 			t.Errorf("%s: line %d, %v, and not %v", typed, line, value, want)
 		}
 	}
-	if _, value := passage("```sh\n# deep water\n```", []string{"deep"}); value != near {
+	if _, value := passage("```sh\n# deep water\n```", []string{"deep"}, false); value != near {
 		t.Error("a comment in a listing is no heading")
 	}
-	if line, _ := passage("东京的天气", []string{"天气"}); line != 1 {
+	// the line itself has both words, and not only the one after it
+	blocks := "\nparagraph 25\nparagraph 26\nparagraph 27\n"
+	for typed, want := range map[string]int{"paragraph 26": 3, "27 paragraph": 4, "25 26": 0} {
+		if line, _ := passage(blocks, wordsOf(typed), true); line != want && want > 0 {
+			t.Errorf("%s: line %d, and not %d", typed, line, want)
+		}
+		if line, _ := passage(blocks, wordsOf(typed), false); line != want && want > 0 {
+			t.Errorf("%s, as lines of a paragraph: line %d, and not %d", typed, line, want)
+		}
+	}
+	if _, value := passage(blocks, wordsOf("25 26"), true); value != far {
+		t.Error("two blocks are two paragraphs")
+	}
+	if s := excerpt(blocks, 3, []string{"26"}, true); s != "paragraph 26" {
+		t.Errorf("one block: %q", s)
+	}
+	if line, _ := passage("东京的天气", []string{"天气"}, false); line != 1 {
 		t.Error("a language without blanks")
 	}
 }
@@ -111,14 +127,18 @@ func TestExcerpt(t *testing.T) {
 		8:  "We start again. The package, a table of states and more.",
 		17: "Deep sleep of the package",
 	} {
-		if got := excerpt(sample, line, []string{"deep"}); got != want {
+		if got := excerpt(sample, line, []string{"deep"}, false); got != want {
 			t.Errorf("line %d: %q", line, got)
 		}
 	}
 	long := strings.Repeat("before it ", 60) + "the needle " + strings.Repeat("behind it ", 60)
-	got := excerpt("\n"+long, 2, []string{"needle"})
+	got := excerpt("\n"+long, 2, []string{"needle"}, false)
 	if !strings.HasPrefix(got, "… before") && !strings.HasPrefix(got, "… it") || !strings.Contains(got, "the needle") || !strings.HasSuffix(got, " …") || len(got) > 210 {
 		t.Errorf("%q", got)
+	}
+	got = excerpt("deeper "+long+"| so deep needle |", 1, []string{"deep", "needle"}, false)
+	if !strings.HasSuffix(got, "so deep needle") {
+		t.Errorf("where the words are as typed: %q", got)
 	}
 	if s := section(sample, 8); s != "Restart" {
 		t.Errorf("the section is %q", s)

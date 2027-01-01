@@ -94,6 +94,8 @@ function Box({ card, children }: { card: CardState; children: ReactNode }) {
             ? above
             : last;
     e.scrollTop = 0;
+    // beside the window of the search there is less room than it likes
+    e.style.maxWidth = card.beside ? innerWidth - card.left - 12 + 'px' : '';
     e.style.top = Math.max(8, Math.min(top, last)) + 'px';
     e.style.left =
       Math.max(8, Math.min(card.left, innerWidth - e.offsetWidth - 12)) + 'px';

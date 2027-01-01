@@ -132,15 +132,17 @@ func TestWhatIsThere(t *testing.T) {
 		const { open, args } = require("marginalia/live");
 		const { twice } = require("./tools/lib.js");
 		const m = open(".", site("Own").collection("Labs", c => c.files("labs/*.md"))
+		  .search("Own", f => f.entry("Test a lab", { copy: "make lab" })).search("text", f => f.where(t => t.collection))
 		  .link("bug", l => l.match(/BUG-\d+/).to(() => null).must()));
 		const [s] = m.symbols.find("start");
 		console.log(m.root === args[1], twice(args[0]), m.title, s.path + ":" + s.line, s.about);
 		console.log(m.get(texts("Labs")).map(t => t.title).join(), m.read("a.py").length);
+		for (const k of ["text", "Own"]) for (const x of m.search("lab", { kind: k })) console.log(x.kind, x.title, x.to, x.copy);
 		const c = m.ask("a.py", [2, 3], "Why no arguments?");
 		console.log(c.line, c.end, c.quote.length, c.messages[0].by);
 		for (const x of m.check()) console.log(x.path + ":" + x.line, x.written, x.problem);`, "ab", f.root)
 	require.NoError(t, err)
-	require.Equal(t, "true abab Own a.py:2 Begins.\nLab 1 32\n2 3 2 llm\nlabs/01.md:5 BUG-12 the link \"bug\" leads nowhere\n", out)
+	require.Equal(t, "true abab Own a.py:2 Begins.\nLab 1 32\ntext Lab 1 /doc/labs/01.md null\nOwn Test a lab null make lab\n2 3 2 llm\nlabs/01.md:5 BUG-12 the link \"bug\" leads nowhere\n", out)
 }
 
 func TestMistakes(t *testing.T) {
@@ -159,6 +161,9 @@ func TestMistakes(t *testing.T) {
 		`m.read("../x")`:                           "there is no file \"../x\"",
 		`m.read("a.py", "v9")`:                     "there is no tag \"v9\"",
 		`m.symbols.find("start")[0].pth`:           "a symbol has no \"pth\". Did you mean \"path\"?",
+		`m.search("lab", { kind: "texts" })`:       "there is no kind \"texts\" to search for. There are: page, ticket, text, symbol, file, commit, passage",
+		`m.search("lab", { knd: "text" })`:         "Did you mean \"kind\"?",
+		`m.search("lab")[0].url`:                   "a hit has no \"url\"",
 		`m.on("coment", () => 1)`:                  "Did you mean \"comment\"?",
 		`m.serve({ port: 99999 })`:                 "99999 is not a port",
 		`m.serve(); m.comments.wait()`:             "use one or the other",

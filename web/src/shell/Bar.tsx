@@ -13,7 +13,8 @@ import {
 import { useApp, useSend } from '../state/store.ts';
 import { listURL } from '../text/world.ts';
 import { Go } from './Html.tsx';
-import { showMenu } from './overlay.ts';
+import { showMenu, showSearch } from './overlay.ts';
+import { KEY } from './Search.tsx';
 
 export function Bar() {
   const world = useWorld(),
@@ -29,6 +30,15 @@ export function Bar() {
         onClick={() => send(prefs.set({ hideFiles: !hideFiles }))}
       >
         Files
+      </button>
+      <button
+        type="button"
+        className="btn"
+        title={KEY}
+        aria-haspopup="dialog"
+        onClick={() => showSearch({})}
+      >
+        Search
       </button>
       <Go to="/" className="brand">
         {world.config.title}

@@ -105,9 +105,14 @@ const once = (word, [about, takes, f]) => [
 ];
 const typeOf = kind => kind[0].toUpperCase() + kind.slice(1) + 'Builder';
 // something of which there are several, each with a name of its own
-const several = (kind, list, about) => [
+const several = (
+  kind,
+  list,
   about,
-  `(name: string, how?: How<${typeOf(kind)}>)`,
+  takes = `(name: string, how?: How<${typeOf(kind)}>)`,
+) => [
+  about,
+  takes,
   (n, name, how) => {
     if (typeof name !== 'string' || !name) fail(`a ${kind} needs a name`);
     const same = n[list]?.find(x => x.name === name);
@@ -227,6 +232,33 @@ const pattern = (x, word, such) =>
     : x instanceof RegExp
       ? { source: x.source, flags: x.flags }
       : fail(`.${word}() needs a pattern, such as ${such}, or a text`);
+// ---- a line in the window for searching
+const LINE = ['to', 'title', 'side', 'about', 'copy', 'beside', 'words'];
+const address = s =>
+  /^(\/([^/\\]|$)|https?:\/\/)/.test(s)
+    ? s
+    : fail(`"${s}" is no address: it has to begin with /, http:// or https://`);
+// what a function gives for one text or several; cond && "text" can give false
+const some = x =>
+  [x]
+    .flat()
+    .filter(s => s != null && s !== false && s !== '')
+    .map(String);
+// x is what the script has written, or nothing
+function lineOf(x) {
+  const l = x ?? {};
+  if (typeof l !== 'object' || Array.isArray(l))
+    fail(`a line needs an object, such as { title: …, to: … }, and not ${l}`);
+  for (const k of Object.keys(l))
+    if (!LINE.includes(k)) fail(unknown('a line', k, LINE));
+  if (l.copy != null && (l.to != null || l.beside != null))
+    fail('a line copies a text or leads somewhere: it has "copy", or "to"');
+  return l;
+}
+// what Marginalia finds by itself
+const FOUND = ['page', 'ticket', 'text', 'symbol', 'file', 'commit', 'passage'];
+const SOME = ['page', 'ticket', 'text']; // not so many that all can be asked before
+
 // what a link can lead to, and what a card can be for
 const THINGS = ['symbol', 'word', 'file', 'text', 'ticket', 'commit'];
 const KINDS = {
@@ -301,6 +333,12 @@ const KINDS = {
       },
     ],
     view: several('view', 'views', 'how documents of one kind are shown'),
+    search: several(
+      'search',
+      'searches',
+      `what Ctrl-K finds and what comes first: for ${FOUND.join(', ')}, or a kind of your own`,
+      '<K extends keyof Finds | (string & {})>(kind: K, how: How<SearchBuilder<K extends keyof Finds ? Finds[K] : any>>)',
+    ),
     sidebar: once('sidebar', [
       'how files are named in the list at the left',
       '(how: How<SidebarBuilder>)',
@@ -447,6 +485,56 @@ const KINDS = {
       'a sentence below the title',
       '(about: string | ((section: Section, all: Section[]) => unknown))',
       (n, x) => (n.about = told(x, 'about')),
+    ],
+  },
+  search: {
+    entry: [
+      'a line of your own: its title, and an address or what else there is to say',
+      '(title: string, line: string | SearchLine)',
+      (n, title, x) => {
+        const l = lineOf(typeof x === 'string' ? { to: x } : x);
+        if (l.to == null && l.copy == null)
+          fail('.entry() needs a title, and an address or { copy: "a text" }');
+        for (const to of [l.to, l.beside])
+          if (to != null) address(text(to, 'entry'));
+        const line = {
+          ...l,
+          title: text(title, 'entry'),
+          words: some(l.words),
+        };
+        push(n, 'entries', { line });
+      },
+    ],
+    entries: [
+      'the entries of a query; a function can say what is in the line',
+      '<E>(query: Query<E>, line?: (entry: E, c: Context) => SearchLine | null | undefined)',
+      (n, q, row) =>
+        push(n, 'entries', { of: query(q), row: row && keep(row, 'entries') }),
+    ],
+    answer: [
+      'asked for each typed letter: it gives a line, an entry, several or nothing; they come first',
+      '(answer: (typed: string, c: Context) => Found | Found[] | false | null | undefined)',
+      (n, how) => (n.answer = keep(how, 'answer')),
+    ],
+    start: [
+      'its lines are also there before anything is typed',
+      '()',
+      n => (n.start = true),
+    ],
+    words: [
+      'more words by which an entry is found',
+      '(words: (entry: T, c: Context) => unknown)',
+      (n, how) => (n.words = keep(how, 'words')),
+    ],
+    where: [
+      'only these are found',
+      '(fits: (entry: T, c: Context) => unknown)',
+      (n, fits) => push(n, 'where', keep(fits, 'where')),
+    ],
+    rank: [
+      'how much it counts: 1 is usual, and more comes first',
+      '(rank: (entry: T, c: Context) => number)',
+      (n, how) => (n.rank = keep(how, 'rank')),
     ],
   },
   link: {
@@ -700,6 +788,10 @@ const host = {
       })),
     ),
   THINGS,
+  FOUND,
+  address,
+  lineOf,
+  some,
   functions,
   queries,
   query,
@@ -754,7 +846,16 @@ const host = {
 // The settings, with the names of the YAML file, and beside them what only a script can
 // say. Each part has the line where it stands, for the messages.
 function described(site) {
-  const { tickets, pages, links, cards, views, sidebar, ...settings } = site,
+  const {
+      tickets,
+      pages,
+      links,
+      cards,
+      views,
+      searches,
+      sidebar,
+      ...settings
+    } = site,
     { choose, ...source } = settings.source ?? {},
     lists = [{ of: 'tickets', ...tickets?.list }],
     wrong = [];
@@ -797,6 +898,29 @@ function described(site) {
         `card "${c.name}" is for nothing. It can be for: ` +
           `${[...new Set(things)].join(', ')}\n  at ${c.at}`,
       );
+  for (const x of searches ?? []) {
+    const is = `search "${x.name}"`,
+      own = ['entries', 'answer'].filter(k => x[k]);
+    if (!FOUND.includes(x.name) && !own.length)
+      wrong.push(
+        `${is} finds nothing: it needs entry(…), entries(…) or answer(…). ` +
+          unknown('Marginalia', x.name, FOUND).replace(
+            'has no',
+            'has no kind',
+          ) +
+          `\n  at ${x.at}`,
+      );
+    if (FOUND.includes(x.name) && (own.length || x.start))
+      wrong.push(
+        `${is} is a kind of Marginalia, and cannot have entry(…), entries(…), ` +
+          `answer(…) or start(). Give yours another name\n  at ${x.at}`,
+      );
+    if (x.words && FOUND.includes(x.name) && !SOME.includes(x.name))
+      wrong.push(
+        `${is} cannot have words(…): there are too many of them. Only ` +
+          `${SOME.join(', ')} and kinds of your own can\n  at ${x.at}`,
+      );
+  }
   for (const l of links ?? [])
     for (const word of ['match', 'to'])
       if (!l[word])
@@ -824,6 +948,7 @@ function described(site) {
     links: withLines(links),
     cards: withLines(cards),
     views: withLines(views),
+    searches: withLines(searches),
     sidebar: withLines(sidebar?.rules),
     choose,
     docs,

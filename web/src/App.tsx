@@ -8,14 +8,15 @@ import { Bar } from './shell/Bar.tsx';
 import { Card } from './shell/Card.tsx';
 import { Columns } from './shell/Columns.tsx';
 import { FileList } from './shell/FileList.tsx';
-import { addMenu } from './shell/addMenu.ts';
 import { Go } from './shell/Html.tsx';
 import { Menu } from './shell/Menu.tsx';
 import { usePointer } from './shell/pointer.ts';
+import { showSearch } from './shell/overlay.ts';
+import { Search } from './shell/Search.tsx';
 import { Toasts } from './shell/Toasts.tsx';
 import { Tracker } from './shell/Tracker.tsx';
 import { selectWorld, useServer, useWorld } from './state/selectors.ts';
-import { useApp, useSend } from './state/store.ts';
+import { useApp } from './state/store.ts';
 import { View } from './views/View.tsx';
 
 export function App() {
@@ -51,6 +52,7 @@ function Window() {
       <Columns list={<FileList />}>
         <Views />
       </Columns>
+      <Search />
       <Card />
       <Menu />
       <div id="corner">
@@ -62,8 +64,7 @@ function Window() {
 }
 
 function Views() {
-  const send = useSend(),
-    world = useWorld(),
+  const world = useWorld(),
     dock = useApp(s => s.dock),
     label = labels(dock, world),
     view = useCallback(
@@ -82,7 +83,7 @@ function Views() {
       label={label}
       view={view}
       className={key => parse(key, world)?.kind ?? ''}
-      onAdd={(tile, by) => send(addMenu(tile, by))}
+      onAdd={into => showSearch({ into })}
     >
       <p className="page dim">
         Nothing is open. <Go to="/">Show the first page</Go>

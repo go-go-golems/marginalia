@@ -9,6 +9,7 @@ import type {
   Config,
   Detail,
   FileAnswer,
+  Found,
   OwnPage,
   Paper,
   State,
@@ -89,6 +90,11 @@ export const api = createApi({
     find: b.query<Brief[], string>({
       query: q => ({ url: 'find', params: { q } }),
       providesTags: ['Tree', 'Names'],
+    }),
+    search: b.query<Found, { q: string; kind: string }>({
+      query: params => ({ url: 'search', params }),
+      providesTags: ['Tree', 'Names'],
+      keepUnusedDataFor: 5, // each letter is a question
     }),
     commit: b.query<Commit, string>({
       query: id => ({ url: 'commit', params: { id } }),

@@ -56,6 +56,7 @@ type Script struct {
 	stamp  string    // of the files from which the runtime has its entries
 	failed error     // why it does not have them
 	forget time.Time // if set: then everything is computed again
+	round  int       // how often made was begun anew
 	made   made
 }
 
@@ -64,7 +65,8 @@ type made struct {
 	folders map[string]Folders
 	labels  *Labels
 	links   map[asked]answered
-	noLinks error // why there are none
+	noLinks error            // why there are none
+	slow    map[string]error // rules for searching that took too long for a typed letter
 }
 
 // Load reads the settings of the repository at root from its script, or from
@@ -107,6 +109,7 @@ func (s *Script) fresh(ctx context.Context) error {
 		return s.failed
 	}
 	s.stamp, s.forget, s.made = stamp, time.Time{}, made{}
+	s.round++
 	s.failed = s.rules.ask(ctx, limit, "give", worldOf(s.project.Work()), nil)
 	s.tired(s.failed)
 	return s.failed

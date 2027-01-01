@@ -198,7 +198,11 @@ function context(more) {
   const memo = new Map(),
     ask = id => {
       if (memo.has(id)) return memo.get(id);
-      const q = host.queries[+id.slice(2)];
+      const q = host.queries[+id.slice(2)],
+        { collections } = host.site;
+      // one that is made while the page is open: the others are looked at before
+      if (q.name && !collections.includes(q.name))
+        host.fail(host.unknown('texts()', q.name, collections));
       let some = q.from
         ? ask(q.from)
         : q.of === 'tickets'
@@ -207,7 +211,7 @@ function context(more) {
             ? lookUp('in', q.files)
             : q.name
               ? (world.texts[q.name] ?? [])
-              : host.site.collections.flatMap(k => world.texts[k] ?? []);
+              : collections.flatMap(k => world.texts[k] ?? []);
       if (q.where) some = some.filter(x => f(q.where)(x, c));
       if (q.order) some = sorted(some, q.order);
       if (q.take !== undefined)
@@ -277,7 +281,96 @@ function valueOf(p, set) {
   return host.fits(p, x) ? x : p.start;
 }
 
+// ---- searching
+const PAGE = guard('a page'),
+  OWN = guard('a line');
+// A mistake names the place in a function, or else that of .search(…)
+const within = (r, answer) => {
+  try {
+    return answer();
+  } catch (e) {
+    const said = mistake(e);
+    throw new host.Misuse(
+      /\n  at /.test(said) ? said : `${said}\n  at ${r.at}`,
+      '',
+    );
+  }
+};
+// what the rules say about one that is found: null if it is left out
+const weighed = (r, x, c) => {
+  if (!(r.where ?? []).every(w => f(w)(x, c))) return null;
+  const rank = r.rank ? f(r.rank)(x, c) : 1;
+  if (!(Number.isFinite(rank) && rank >= 0))
+    host.fail(`.rank() has to give a number, such as 1.5, and not ${rank}`);
+  return { rank, words: r.words ? host.some(f(r.words)(x, c)) : [] };
+};
+// x: the entry, if there is one; more: what a function says about it
+const found = (x, more) => {
+  const { copy, beside, words, ...l } = host.lineOf(more),
+    { to, title, side, about } = x
+      ? row(x, l)
+      : { ...l, to: url(l.to), title: plain(l.title) };
+  if (!title) host.fail('a line needs a title');
+  if (!to && copy == null)
+    host.fail(`the line "${title}" needs "to" or "copy"`);
+  return {
+    to: copy == null ? host.address(to) : '',
+    title,
+    side: plain(side) ?? '',
+    about: plain(about) ?? '',
+    copy: plain(copy) ?? '',
+    beside: beside == null ? '' : host.address(url(beside)),
+    words: host.some(words),
+  };
+};
+
 const answers = {
+  // what .search(…) says about things that Marginalia finds
+  weigh({ n, things, today }) {
+    const r = host.site.searches[n],
+      { c } = context({ params: {}, today }),
+      entry = {
+        page: x => new Proxy(x, PAGE),
+        ticket: path => ticketAt.get(path),
+        text: x => inTicket(x, TEXT),
+        passage: x => inTicket(x, TEXT),
+        symbol: x => new Proxy(x, SYMBOL),
+        file: x => inTicket(x, FILE),
+        commit: x => new Proxy(x, guard('a commit')),
+      }[r.name];
+    return within(r, () => things.map(x => weighed(r, entry(x), c)));
+  },
+  // the lines of a kind of its own
+  lines({ n, today }) {
+    const r = host.site.searches[n],
+      { c, ask } = context({ params: {}, today }),
+      out = [],
+      add = (x, line) => {
+        const own = weighed(r, x ?? new Proxy(line, OWN), c);
+        if (own)
+          out.push({ ...line, ...own, words: [...line.words, ...own.words] });
+      };
+    return within(r, () => {
+      for (const { of, row, line } of r.entries ?? [])
+        if (line) add(null, found(null, line));
+        else for (const x of ask(of)) add(x, found(x, row && f(row)(x, c)));
+      return out;
+    });
+  },
+  // what it says to the typed text
+  typed({ n, typed, today }) {
+    const r = host.site.searches[n],
+      { c } = context({ params: {}, today });
+    return within(r, () =>
+      [f(r.answer)(typed, c)]
+        .flat()
+        .filter(x => x != null && x !== false && x !== '')
+        .map(x =>
+          typeof x === 'object' && 'path' in x ? found(x) : found(null, x),
+        ),
+    );
+  },
+
   give({ tickets, texts }) {
     ticketAt.clear();
     symbols.clear();
@@ -310,11 +403,7 @@ const answers = {
         const entry = f(l.to)(match, REPO),
           to = url(entry);
         if (!to) return {};
-        if (!/^(\/|https?:\/\/)/.test(to))
-          throw new host.Misuse(
-            `"${to}" is no address: it has to begin with /, http:// or https://`,
-            '',
-          );
+        host.address(to);
         return { to, hint: l.hint && plain(f(l.hint)(match, entry)) };
       } catch (e) {
         return { problem: `link "${l.name}": ${mistake(e)}` };

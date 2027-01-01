@@ -19,8 +19,7 @@ type Label struct {
 
 // Labels asks the first rule that fits a file. They are computed once after a change.
 func (s *Script) Labels(ctx context.Context) Labels {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer s.lock(ctx)()
 	err := s.fresh(ctx)
 	if err == nil && s.made.labels != nil {
 		return *s.made.labels

@@ -65,6 +65,7 @@ small {
   color: var(--good);
 }
 .btn {
+  flex: none;
   background: none;
   border: 1px solid transparent;
   border-radius: 4px;
@@ -1668,11 +1669,129 @@ label.ask {
   display: block;
   overflow-wrap: anywhere;
 }
-.menu .field {
-  margin-bottom: 4px;
-}
 .menu p {
   margin: 6px 9px;
+}
+/* ---- the window that finds everything ---- */
+.over {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  background: rgb(0 0 0 / 0.12);
+}
+.search {
+  display: flex;
+  flex-direction: column;
+  width: min(720px, calc(100vw - 24px));
+  max-height: 72vh;
+  margin: 11vh auto 0;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 10px 44px rgb(0 0 0 / 0.2);
+  overflow: hidden;
+}
+.search input {
+  flex: none;
+  padding: 14px 18px;
+  border: 0;
+  background: none;
+  font-size: 17px;
+}
+.search input:focus {
+  outline: none;
+}
+.search input::placeholder {
+  color: var(--quiet);
+}
+.kinds {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 0 11px 9px;
+}
+.kinds button {
+  padding: 2px 7px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--quiet);
+}
+.kinds button:hover {
+  color: var(--ink);
+}
+.kinds button[aria-pressed='true'] {
+  background: var(--panel);
+  color: var(--ink);
+}
+#found {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 5px;
+  border-top: 1px solid var(--line);
+}
+#found a {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0 12px;
+  align-items: baseline;
+  padding: 5px 13px;
+  border-radius: 4px;
+  color: inherit;
+  cursor: pointer;
+}
+#found a[aria-selected='true'] {
+  background: var(--panel);
+}
+#found :is(b, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#found b {
+  max-width: 440px;
+  font-weight: 500;
+}
+#found i {
+  grid-column: 3;
+  color: var(--quiet);
+  font-size: 12px;
+  font-style: normal;
+}
+#found a p {
+  grid-column: 1 / -1;
+  margin: 1px 0 3px;
+  color: var(--quiet);
+  font-size: 13px;
+  line-height: 1.45;
+}
+#found > p {
+  margin: 8px 13px;
+}
+#found mark {
+  background: none;
+  color: var(--link);
+}
+.search > .mistake {
+  margin: 0;
+  padding: 8px 18px;
+}
+.search footer {
+  flex: none;
+  padding: 7px 18px;
+  border-top: 1px solid var(--line);
+  color: var(--quiet);
+  font-size: 12px;
+}
+.search kbd {
+  margin-left: 12px;
+  font: inherit;
+  color: var(--ink);
+}
+.search kbd:first-child {
+  margin-left: 0;
 }
 /* ---- people: each has one of eight colours ---- */
 .person-0 {
@@ -1896,6 +2015,7 @@ label.ask {
 }
 @media (max-width: 800px) {
   .bar .stat,
+  .brand, /* the first page is in the bar as well */
   #layouts {
     display: none;
   }

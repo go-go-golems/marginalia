@@ -18,8 +18,10 @@ const (
 const enough = 300
 
 // passage finds the best place of a text in small letters: its line, and what it is worth, or
-// 0 if the text lacks one of the words. Each has to stand at the beginning of a word.
-func passage(low string, words []string) (int, float64) {
+// 0 if the text lacks one of the words. Each has to stand at the beginning of a word. In a
+// text of blocks, each line is a paragraph of its own. Of two places that are as good, the one
+// with more of the words in one line is taken, and then the first.
+func passage(low string, words []string, blocks bool) (int, float64) {
 	key := ""
 	for _, w := range words {
 		for _, x := range strings.Fields(w) {
@@ -34,23 +36,34 @@ func passage(low string, words []string) (int, float64) {
 	if key == "" {
 		return 0, 0
 	}
-	line, value, n, counted, typed := 0, 0.0, 1, 0, []string{strings.Join(words, " ")}
+	line, value, most, n, counted, typed := 0, 0.0, 0, 1, 0, []string{strings.Join(words, " ")}
 	for i, tries := next(low, key, 0), 0; i >= 0 && tries < enough; tries++ {
 		n, counted = n+strings.Count(low[counted:i], "\n"), i
 		from, to := strings.LastIndexByte(low[:i], '\n')+1, end(low, i)
-		v := 0.0
+		v, about := 0.0, low[from:to]
+		if !blocks {
+			about = around(low, from, to)
+		}
 		switch {
 		case strings.HasPrefix(low[from:], "##") && holds(low[from:to], words): // a single # can be a comment in a listing
 			return n, inHeading
-		case holds(around(low, from, to), words):
-			if v = near; len(words) > 1 && holds(around(low, from, to), typed) {
+		case holds(about, words):
+			if v = near; len(words) > 1 && holds(about, typed) {
 				v = together
 			}
 		case !strings.Contains(strings.Join(words, ""), " "): // words in quotes have to stand together
 			v = far
 		}
-		if v > value {
-			line, value = n, v
+		if v >= value {
+			own := 0
+			for _, w := range words {
+				if holds(low[from:to], []string{w}) {
+					own++
+				}
+			}
+			if v > value || own > most {
+				line, value, most = n, v, own
+			}
 		}
 		if to == len(low) {
 			break
@@ -120,7 +133,7 @@ func holds(s string, words []string) bool {
 }
 
 var (
-	signs   = regexp.MustCompile("(?m)^\\s*(#+|[-*+>]|\\d+\\.)\\s+|\\*\\*|`")
+	signs   = regexp.MustCompile("(?m)^\\s*(#+|[-*+>]|\\d+\\.)\\s+|\\*\\*|[`|]")
 	address = regexp.MustCompile(`!?\[([^\]]*)\]\([^)]*\)`)
 	under   = regexp.MustCompile(`^##+ +(.+)`)
 )
@@ -128,21 +141,27 @@ var (
 const long = 190 // letters of an excerpt
 
 // excerpt gives what stands around a line, with the first of the words in it.
-func excerpt(text string, line int, words []string) string {
+func excerpt(text string, line int, words []string, blocks bool) string {
 	from := 0
 	for range line - 1 {
 		from = end(text, from) + 1
 	}
-	s := around(text, from, end(text, from))
+	s := text[from:end(text, from)]
+	if !blocks {
+		s = around(text, from, from+len(s))
+	}
 	s = strings.Join(strings.Fields(signs.ReplaceAllString(address.ReplaceAllString(s, "$1"), "")), " ")
 	if utf8.RuneCountInString(s) <= long {
 		return s
 	}
 	at := len(s)
 	if low := strings.ToLower(s); len(low) == len(s) {
-		for _, w := range words {
-			if i := next(low, w, 0); i >= 0 {
-				at = min(at, i)
+		if at = next(low, strings.Join(words, " "), 0); at < 0 { // best as they were typed
+			at = len(s)
+			for _, w := range words {
+				if i := next(low, w, 0); i >= 0 {
+					at = min(at, i)
+				}
 			}
 		}
 	}
