@@ -18,6 +18,7 @@ import { card, type CardKind } from '../state/card.ts';
 import { selectWorld } from '../state/selectors.ts';
 import type { Store, Thunk } from '../state/store.ts';
 import { isOld, type World } from '../text/world.ts';
+import { realTarget as element, up } from './inside.ts';
 import { LINK, linkItems } from './linkItems.ts';
 import { showMenu } from './overlay.ts';
 
@@ -32,10 +33,10 @@ const REST = 550, // milliseconds until the card appears
   ROOM = 300, // pixels for a card beside a list
   WIDE = 1100; // px; there, source opens beside the first text
 
-const inCard = (e: Element) => e.closest<HTMLElement>('#card');
+const inCard = (e: Element) => up(e, '#card');
 const addressAt = (e: Element, store: Store) => {
   const w = selectWorld(store.getState()),
-    href = e.closest(LINK)?.getAttribute('href');
+    href = up(e, LINK)?.getAttribute('href');
   return w && href && !e.closest('.brand') ? parse(href, w) : null;
 };
 
@@ -76,7 +77,7 @@ const showCard =
       about = w && aboutOf(link, w, from),
       { rule, hint = '' } = link.dataset,
       { top, bottom, left } = link.getBoundingClientRect(),
-      list = link.closest('#files, .search')?.getBoundingClientRect();
+      list = up(link, '#files, .search')?.getBoundingClientRect();
     if (!about || (list && innerWidth - list.right < ROOM)) return;
     send(
       card.shown({
@@ -142,8 +143,7 @@ export function usePointer() {
   useEffect(() => {
     const send = store.dispatch,
       off = new AbortController(),
-      on = { signal: off.signal },
-      element = (e: Event) => (e.target instanceof Element ? e.target : null);
+      on = { signal: off.signal };
     let timer: ReturnType<typeof setTimeout> | undefined,
       resting = false; // the card came by itself, and goes by itself
 
@@ -151,7 +151,7 @@ export function usePointer() {
       const t = element(e),
         special = e.ctrlKey || e.metaKey || e.shiftKey || e.button,
         word = t?.closest<HTMLElement>('.lines :is(.nm, .reg), .why'),
-        link = t?.closest<HTMLElement>(LINK + ', .nm');
+        link = up(t, LINK + ', .nm');
       // who opens one in the list wants to see what is in it
       if (t?.closest(LISTED)) hide();
       if (!t || e.defaultPrevented) return;
@@ -182,8 +182,8 @@ export function usePointer() {
       if (!t) return;
       clearTimeout(timer);
       if (inCard(t)) return;
-      const word = t.closest<HTMLElement>(RESTS),
-        here = word?.closest('.prose, .lines, .why, ' + LISTED);
+      const word = up(t, RESTS),
+        here = up(word, '.prose, .lines, .why, ' + LISTED);
       if (here && e.pointerType === 'mouse' && !e.buttons)
         timer = setTimeout(() => {
           resting = true;
@@ -217,7 +217,7 @@ export function usePointer() {
       const s = store.getState(),
         items = send(linkItems(t)),
         key = viewAround(t)?.dataset.key;
-      if (!items.length && key && t.closest('.page'))
+      if (!items.length && key && up(t, '.page'))
         items.push({
           text: 'Bookmark this page',
           act: () =>
@@ -238,11 +238,17 @@ export function usePointer() {
     };
     document.addEventListener('click', click, on);
     document.addEventListener('pointerover', over, on);
+    // from one thing in a drawing to another, text/svg.ts
+    document.addEventListener(
+      'inside',
+      e => over((e as CustomEvent<PointerEvent>).detail),
+      on,
+    );
     document.addEventListener('pointerdown', press, on);
     document.addEventListener('contextmenu', menu, on);
     document.addEventListener(
       'dragstart',
-      e => element(e)?.closest(LINK) && e.preventDefault(),
+      e => up(element(e), LINK) && e.preventDefault(),
       on,
     );
     document.addEventListener(

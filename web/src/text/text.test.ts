@@ -186,7 +186,7 @@ describe('HTML that the server has written', () => {
         '<figure><img src="data:image/svg+xml,%3Csvg/%3E" alt="A"></figure>',
       ),
     ).toBe(
-      '<figure><img src="data:image/svg+xml,%3Csvg/%3E" alt="A"></figure>',
+      '<figure><svg-picture><img src="data:image/svg+xml,%3Csvg/%3E" alt="A"></svg-picture></figure>',
     );
   });
 });
@@ -218,7 +218,7 @@ describe('Markdown', () => {
       '<figure class="drawn"><mermaid-picture><pre>A-&gt;&gt;B: &lt;b&gt;</pre></mermaid-picture><figcaption>Who asks <i>whom</i></figcaption></figure>',
     );
     expect(one('```svg\n<svg onload="x"/>\n```')).toBe(
-      '<figure class="drawn"><img src="data:image/svg+xml,%3Csvg%20onload%3D%22x%22%2F%3E" alt="A drawing"></figure>',
+      '<figure class="drawn"><svg-picture><img src="data:image/svg+xml,%3Csvg%20onload%3D%22x%22%2F%3E" alt="A drawing"></svg-picture></figure>',
     );
   });
   it('has lists in lists, and tasks', () => {

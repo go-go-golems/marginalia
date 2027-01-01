@@ -34,12 +34,13 @@ export function target(url: string, ctx: Context): Target {
   };
 }
 const OUT = { target: '_blank', rel: 'noopener noreferrer' };
+// the attributes of a link; true: without a value
+export const linkTo = (
+  t: NonNullable<Target>,
+): Record<string, string | true> =>
+  'in' in t ? { href: t.in, 'data-in': true } : { href: t.out, ...OUT };
 export const anchor = (t: Target, inner: string) =>
-  !t
-    ? inner
-    : 'in' in t
-      ? tag('a', { href: t.in, 'data-in': true }, inner)
-      : tag('a', { href: t.out, ...OUT }, inner);
+  t ? tag('a', linkTo(t), inner) : inner;
 export function picture(url: string, ctx: Context) {
   const t = /\.(png|jpe?g|gif|webp|svg)$/i.test(url) && target(url, ctx);
   return t && 'in' in t

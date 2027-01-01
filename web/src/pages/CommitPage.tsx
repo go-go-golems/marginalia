@@ -1,8 +1,7 @@
 // A commit: its message, its files, and what it changed.
 import type { Commit } from '../api/types.ts';
-import { Html } from '../shell/Html.tsx';
+import { Rich } from '../shell/Html.tsx';
 import { useWorld } from '../state/selectors.ts';
-import { rich } from '../text/markdown.ts';
 import { srcURL } from '../text/world.ts';
 import { Files, Page, plural, Section } from './parts.tsx';
 
@@ -18,7 +17,7 @@ export function CommitPage({ c }: { c: Commit }) {
         {c.id} · {c.when.slice(0, 16)}
       </p>
       <h1>{c.subject}</h1>
-      <Html as="div" className="prose" html={rich(text, { world })} />
+      <Rich className="prose" text={text} ctx={{ world }} />
       <Section title={plural(c.files.length, 'file')}>
         <Files
           list={c.files.map(([path, added, removed, here]) => ({

@@ -3,13 +3,12 @@ import { type MouseEvent, useEffect, useRef, useState } from 'react';
 import type { Message, Thread } from '../api/types.ts';
 import { lastPart } from '../navigation/address.ts';
 import { viewAround } from '../navigation/arrive.ts';
-import { Go, Html } from '../shell/Html.tsx';
+import { Go, Rich } from '../shell/Html.tsx';
 import { prefs } from '../state/prefs.ts';
 import { saw } from '../state/seen.ts';
 import { useWorld } from '../state/selectors.ts';
 import { useApp, useSend } from '../state/store.ts';
 import { when } from '../text/dates.ts';
-import { rich } from '../text/markdown.ts';
 import {
   edit,
   editKey,
@@ -172,14 +171,14 @@ function MessageView({ t, m }: { t: Thread; m: Message }) {
           </span>
         )}
       </span>
-      <Html
-        as="div"
-        html={rich(m.text, {
+      <Rich
+        text={m.text}
+        ctx={{
           world,
           path: t.path ?? '',
           meaning: t.meaning,
           own: t.own,
-        })}
+        }}
       />
     </div>
   );

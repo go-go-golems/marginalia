@@ -2,6 +2,9 @@
 // <mermaid-picture> with its source inside. So without this, or if the source is
 // wrong, one can still read it. The library is loaded with the first diagram.
 import type { Mermaid } from 'mermaid';
+import { type Drawing, link, same } from './drawing.ts';
+import { SVGPicture } from './svg.ts';
+import type { Context } from './world.ts';
 
 let library: Promise<Mermaid> | undefined;
 const load = () => (library ??= import('mermaid').then(m => m.default));
@@ -58,20 +61,36 @@ function settings(): Parameters<Mermaid['initialize']>[0] {
 }
 
 let count = 0;
-class Picture extends HTMLElement {
+class Picture extends HTMLElement implements Drawing {
   private source: string | undefined;
+  private svg = ''; // as it was drawn, without our links
+  private ctx: Context | undefined;
   connectedCallback() {
     this.source ??= this.textContent ?? '';
     void this.draw();
+  }
+  get context() {
+    return this.ctx!;
+  }
+  set context(ctx) {
+    if (same(this.ctx, ctx)) return;
+    this.ctx = ctx;
+    if (this.svg) this.show();
+  }
+  private show() {
+    this.innerHTML = this.svg;
+    if (this.ctx) link(this, this.ctx);
   }
   async draw() {
     try {
       const mermaid = await load();
       mermaid.initialize(settings());
       const { svg } = await mermaid.render('drawn' + ++count, this.source!);
-      this.innerHTML = svg;
+      this.svg = svg;
+      this.show();
       this.dataset.drawn = 'yes';
     } catch (e) {
+      this.svg = '';
       const pre = document.createElement('pre');
       pre.textContent = `This diagram has a mistake: ${(e as Error).message}\n\n${this.source}`;
       this.replaceChildren(pre);
@@ -81,6 +100,7 @@ class Picture extends HTMLElement {
 }
 export function drawDiagrams() {
   customElements.define('mermaid-picture', Picture);
+  customElements.define('svg-picture', SVGPicture);
   const again = () =>
     document
       .querySelectorAll<Picture>('mermaid-picture')

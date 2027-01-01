@@ -216,8 +216,9 @@ function tableHTML(text: string, one: One) {
 }
 // first: the line of the file with which the code begins, to number its lines
 function codeHTML(b: Block, ctx: Context, one: One, first = 0) {
-  // ```mermaid and ```svg are drawn. The words behind that are the caption. As
-  // an image, an SVG cannot run anything, not even one from a comment
+  // ```mermaid and ```svg are drawn. The words behind that are the caption. As an
+  // image, an SVG cannot run anything, not even one from a comment. What takes its
+  // place if there are links in it: svg.ts
   const info = b.info ?? '',
     drawn = /^(mermaid|svg)\b\s*(.*)$/.exec(info);
   if (drawn) {
@@ -227,7 +228,7 @@ function codeHTML(b: Block, ctx: Context, one: One, first = 0) {
       'figure.drawn',
       {},
       drawn[1] === 'svg'
-        ? `<img src="${esc(src)}" alt="${esc(alt)}">`
+        ? `<svg-picture><img src="${esc(src)}" alt="${esc(alt)}"></svg-picture>`
         : `<mermaid-picture><pre>${esc(b.text)}</pre></mermaid-picture>`,
       !!drawn[2] && tag('figcaption', {}, one(drawn[2])),
     );

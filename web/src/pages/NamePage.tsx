@@ -3,9 +3,8 @@
 import type { ReactNode } from 'react';
 import type { Brief, Detail } from '../api/types.ts';
 import { lastPart } from '../navigation/address.ts';
-import { Go, Html } from '../shell/Html.tsx';
+import { Go, Rich } from '../shell/Html.tsx';
 import { useWorld } from '../state/selectors.ts';
-import { rich } from '../text/markdown.ts';
 import { nameURL, srcURL } from '../text/world.ts';
 import { Page, plural, Section } from './parts.tsx';
 
@@ -71,7 +70,7 @@ export function NameDetails({ n, all }: { n: Detail; all?: boolean }) {
       </span>
       <h3>{all ? n.name : <Go to={page}>{n.name}</Go>}</h3>
       {n.comments.map(([text], i) => (
-        <Html key={i} as="div" className="note" html={rich(text, { world })} />
+        <Rich key={i} className="note" text={text} ctx={{ world }} />
       ))}
       <pre className="code-of">{n.code}</pre>
       <dl>

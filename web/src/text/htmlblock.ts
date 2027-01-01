@@ -71,8 +71,13 @@ export function htmlBlock(b: Block, ctx: Context, lines = false): string {
     if (name === 'img') {
       const src = value(x, 'src'),
         shown = /^data:image\//.test(src) ? src : picture(src, ctx),
-        alt = value(x, 'alt');
-      out += shown ? tag('img', { src: shown, alt }).slice(0, -6) : esc(alt);
+        alt = value(x, 'alt'),
+        img = shown ? tag('img', { src: shown, alt }).slice(0, -6) : esc(alt);
+      // in a link, the whole drawing is one
+      out +=
+        link === null && src.startsWith('data:image/svg+xml,')
+          ? `<svg-picture>${img}</svg-picture>`
+          : img;
       return;
     }
     if (name === 'code') code += end ? -1 : 1;

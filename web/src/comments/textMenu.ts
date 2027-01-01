@@ -4,6 +4,7 @@ import type { MouseEvent } from 'react';
 import { copy, type Item, showMenu } from '../shell/overlay.ts';
 import type { On } from '../state/drafts.ts';
 import type { Thunk } from '../state/store.ts';
+import { realTarget } from '../shell/inside.ts';
 import { linkItems } from '../shell/linkItems.ts';
 import { beginOn, bookmark } from './actions.ts';
 
@@ -85,7 +86,7 @@ export const textMenu =
       write = (note: boolean) => () =>
         send(beginOn(p.draft(on, first), on, note)),
       items: Item[] = [
-        ...(sel ? [] : send(linkItems(target))),
+        ...(sel ? [] : send(linkItems(realTarget(e.nativeEvent) ?? target))),
         {
           text: sel ? `Comment on “${cut(sel)}”` : 'Comment on ' + name,
           act: write(false),

@@ -9,13 +9,12 @@ import { ThreadView } from '../comments/ThreadView.tsx';
 import { open } from '../navigation/open.ts';
 import { Page, plural, Row, Section, shorten } from '../pages/parts.tsx';
 import { Stage } from '../picture/Stage.tsx';
-import { Go, Html } from '../shell/Html.tsx';
+import { Go, Rich } from '../shell/Html.tsx';
 import { copy, showMenu } from '../shell/overlay.ts';
 import type { Thing } from '../state/drafts.ts';
 import { useWorld } from '../state/selectors.ts';
 import { useApp, useSend } from '../state/store.ts';
 import { when } from '../text/dates.ts';
-import { rich } from '../text/markdown.ts';
 import { ago, isQuiet, State, STATES, Thumb, useNow } from './parts.tsx';
 import {
   fileOf,
@@ -305,7 +304,7 @@ function useArrows(
 }
 
 const Words = ({ text }: { text: string }) => (
-  <Html as="div" className="words" html={rich(text, { world: useWorld() })} />
+  <Rich className="words" text={text} ctx={{ world: useWorld() }} />
 );
 const Say = ({ by, text }: { by: string; text: string }) =>
   text ? (
