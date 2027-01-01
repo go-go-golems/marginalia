@@ -91,7 +91,7 @@ Ctrl-Enter opens it beside what you read, and Tab goes from kind to kind. Words 
 Conditions make the list shorter: `status:active` shows what belongs to active tickets, and `task:open battery` the tasks that are left. A script of the
 repository can add fields such as `subject`, and say which parts of a text can be found by themselves, such as the steps of a diary.
 
-Tabs and tiles can be dragged, split and moved with the keyboard. So can the edges of the list of files and of the outline. `/` filters the list of files.
+Tabs and tiles can be dragged, split and moved with the keyboard. So can the edges of the list of files and of the outline. The right button on a tab closes all others, or those on its left or right. `/` filters the list of files.
 
 ## Installation
 

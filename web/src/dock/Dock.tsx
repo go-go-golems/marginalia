@@ -4,6 +4,7 @@
 import {
   type CSSProperties,
   type KeyboardEvent,
+  type MouseEvent,
   type ReactNode,
   useEffect,
   useLayoutEffect,
@@ -13,6 +14,7 @@ import {
 import { flushSync } from 'react-dom';
 import { useStore } from 'react-redux';
 import { Divider } from '../shell/Divider.tsx';
+import { showMenu } from '../shell/overlay.ts';
 import { type RootState, useApp, useSend } from '../state/store.ts';
 import { drag, STRIP } from './drag.ts';
 import { dock, drawn } from './slice.ts';
@@ -23,6 +25,7 @@ import {
   neighbour,
   type Side,
   type Tile,
+  tiles,
 } from './tree.ts';
 
 const NARROW = 700; // px; below, one tile has every tab
@@ -117,14 +120,16 @@ const SIDES: Record<string, Side> = {
   ArrowDown: 'bottom',
 };
 // changes something, and puts the keyboard on a tab before the next key comes
-const andFocus = (change: () => void, key: string) => {
+const andFocus = (change: () => void, key: () => string | null) => {
   flushSync(change);
   document
-    .querySelector<HTMLElement>(`.dtab[data-key="${CSS.escape(key)}"] .lbl`)
+    .querySelector<HTMLElement>(
+      `.dtab[data-key="${CSS.escape(key() ?? '')}"] .lbl`,
+    )
     ?.focus();
 };
 // The tabs of a tile. With the keyboard: arrows go to another tab, with Shift they
-// move this one, and Delete closes it.
+// move this one, and Delete closes it. The right button has a menu that closes several.
 function Strip({
   tile,
   width,
@@ -151,19 +156,60 @@ function Strip({
     const end = on.offsetLeft + on.offsetWidth - e.clientWidth;
     e.scrollLeft = Math.min(on.offsetLeft - 8, Math.max(e.scrollLeft, end));
   }, [tile.active, width]);
+  // With the keyboard: it stays on this tab, or goes to the one that is in front then
+  const close = (some: string[], key: string) =>
+    andFocus(
+      () => void send(dock.closed(some)),
+      () => {
+        const now = store.getState().dock,
+          t = tiles(drawn(now)).find(t => t.id === tile.id);
+        return t?.views.includes(key) ? key : (t?.active ?? now.focus);
+      },
+    );
   const keys = (e: KeyboardEvent, key: string) => {
     const side = SIDES[e.key];
-    if (e.key === 'Delete') send(dock.closed(key));
+    if (e.key === 'Delete') close([key], key);
     else if (side && e.shiftKey) {
       if (narrow) return;
-      andFocus(() => onShift(key, side), key);
+      andFocus(
+        () => onShift(key, side),
+        () => key,
+      );
     } else if (side === 'left' || side === 'right') {
       const n = tile.views.length,
         i = tile.views.indexOf(key) + (side === 'left' ? n - 1 : 1),
         to = tile.views[i % n]!;
-      andFocus(() => void send(dock.used(to)), to);
+      andFocus(
+        () => void send(dock.used(to)),
+        () => to,
+      );
     } else return;
     e.preventDefault();
+  };
+  // left and right are those of this tile. What would close nothing is not there
+  const menu = (e: MouseEvent<HTMLElement>, key: string) => {
+    if (e.shiftKey) return; // the menu of the browser
+    e.preventDefault();
+    const i = tile.views.indexOf(key),
+      byHand = e.button === 2,
+      choices: [string, string[]][] = [
+        ['Close', [key]],
+        ['Close all others', tile.views.filter(k => k !== key)],
+        ['Close left', tile.views.slice(0, i)],
+        ['Close right', tile.views.slice(i + 1)],
+      ];
+    showMenu({
+      // the key for menus has no place of its own, and the focus comes back to the tab
+      by: byHand
+        ? { x: e.clientX, y: e.clientY }
+        : e.currentTarget.querySelector<HTMLElement>('.lbl')!,
+      items: choices
+        .filter(([, keys]) => keys.length)
+        .map(([text, keys]) => ({
+          text,
+          act: () => (byHand ? void send(dock.closed(keys)) : close(keys, key)),
+        })),
+    });
   };
   return (
     <div
@@ -175,12 +221,13 @@ function Strip({
         {tile.views.map(key => {
           const l = label(key),
             on = key === tile.active,
-            close = () => send(dock.closed(key));
+            shut = () => send(dock.closed([key]));
           return (
             <div
               key={key}
               className={'dtab' + (on ? ' on' : '')}
               data-key={key}
+              onContextMenu={e => menu(e, key)}
             >
               <button
                 type="button"
@@ -199,7 +246,7 @@ function Strip({
                   )
                 }
                 onMouseDown={e => e.button === 1 && e.preventDefault()}
-                onAuxClick={e => e.button === 1 && close()}
+                onAuxClick={e => e.button === 1 && shut()}
               >
                 {l.label}
                 {l.small && <small> {l.small}</small>}
@@ -209,7 +256,7 @@ function Strip({
                 className="x"
                 tabIndex={-1}
                 aria-label={'Close ' + l.label}
-                onClick={close}
+                onClick={shut}
               >
                 ×
               </button>

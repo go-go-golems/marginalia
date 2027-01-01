@@ -104,11 +104,34 @@ describe('dock', () => {
       dock.opened({ key: '/a' }),
       dock.opened({ key: '/b' }),
       dock.opened({ key: '/c' }),
-      dock.closed('/c'),
+      dock.closed(['/c']),
     );
     expect(say(s.tree)).toBe('/a /b*');
     expect(s.focus).toBe('/b');
-    expect(run(dock.opened({ key: '/a' }), dock.closed('/a')).focus).toBeNull();
+    expect(
+      run(dock.opened({ key: '/a' }), dock.closed(['/a'])).focus,
+    ).toBeNull();
+  });
+  it('shows the one between when those beside it are closed', () => {
+    const open = ['/a', '/b', '/c', '/d'].map(key => dock.opened({ key })),
+      // the view in use, and what is closed around /b
+      left = (used: string, ...keys: string[]) => {
+        const s = run(...open, dock.used(used), dock.closed(keys));
+        return `${say(s.tree)} ${s.focus}`;
+      };
+    expect(left('/a', '/a', '/c', '/d')).toBe('/b /b');
+    expect(left('/a', '/a')).toBe('/b* /c /d /b');
+    expect(left('/d', '/c', '/d')).toBe('/a /b* /b');
+    expect(left('/d', '/a')).toBe('/b /c /d* /d');
+    // in a narrow window, the tabs of all tiles are in one strip
+    const s = run(
+      ...open,
+      dock.opened({ key: '/src/x' }),
+      dock.narrowed(true),
+      dock.closed(['/a', '/b', '/c', '/src/x']),
+      dock.narrowed(false),
+    );
+    expect(say(s.tree)).toBe('/d');
   });
   it('shows one tile in a narrow window and keeps the tree', () => {
     const s = run(
