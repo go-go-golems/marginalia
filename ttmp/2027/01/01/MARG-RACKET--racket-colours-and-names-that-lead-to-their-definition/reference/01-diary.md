@@ -335,3 +335,30 @@ for finished.
 ### Technical details
 
 - N/A
+
+## Step 6: The report for the vault
+
+One report on both tickets is in the vault go-go-parc, in `Projects/2027/01/01/`. DeepSeek read the draft once, as somebody who knows neither the project nor Racket.
+
+### Prompt Context
+
+**User prompt (verbatim):** (see Step 1)
+
+**Assistant interpretation:** One report for both tickets, with examples of my own, since the vault is public.
+
+**Inferred user intent:** Know in some years what this work has shown.
+
+### Evidence and commits
+
+- The review is in `sources/01-deepseek-review-of-the-vault-report.md`.
+- I ran the section "Try it" as it is written, with and without the contract. Both gave the line with column 27.
+
+### Noteworthy decisions or failures
+
+- The reviewer stumbled over "behind" for an element that comes after another one, over "sign" for a character, and over *jump*. All three are explained or replaced.
+- A draft said that most of the 42 seconds are spent in two files. It is 16 of them. It also said that most of the 6 seconds of a second run go to files that cannot be expanded.
+  I measured this afterwards: 5 of 6.
+
+### Remaining requirements and next action
+
+- The branch `task/books` is not pushed.
