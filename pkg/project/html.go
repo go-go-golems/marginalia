@@ -62,6 +62,9 @@ func listenHTML(text string) said {
 // Blocks gives the blocks of an HTML text.
 func (p *Project) Blocks(f, text string) []htmltext.Block {
 	o, i := htmltext.Options{Link: func(url string) string { return p.Elsewhere(f, url) }}, p.collection(f)
+	for _, x := range p.config.Facets {
+		o.Facets = append(o.Facets, x.ID)
+	}
 	if i >= 0 {
 		if s := p.config.Collections[i].Style; p.repo.Known(s, "") {
 			o.Style = strings.Join(p.repo.Lines(s, ""), "\n")

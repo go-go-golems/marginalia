@@ -2,6 +2,7 @@ package htmltext
 
 import (
 	"encoding/xml"
+	"fmt"
 	"io"
 	"net/url"
 	"os"
@@ -81,6 +82,31 @@ func TestPlacesWithoutWords(t *testing.T) {
 	x := Read(`<a id="part"></a> <span id="s"><b id="b"></b></span><h2>A</h2><p>b</p>`, Options{})
 	require.Equal(t, []string{"part", "s", "b"}, x.Blocks[0].IDs)
 	require.Empty(t, x.Blocks[1].IDs)
+}
+
+func TestFacets(t *testing.T) {
+	x := Read(`<article><h1>A</h1>
+<p>For all.</p>
+<!-- arm -->
+<p>Arm 1.</p>
+loose words
+<!-- more about it -->
+<section><!-- x86 --><p>Intel.</p>
+<ul><li>a</li><!-- arm --><li>b</li></ul></section>
+<p>Intel, too.</p>
+
+<!--both-->
+<p>All <!-- arm --> again.</p>
+<!-- mips -->
+<p>Nobody has named it.</p>
+</article>`, Options{Facets: []string{"x86", "arm"}})
+	got := []string{}
+	for _, b := range x.Blocks {
+		got = append(got, fmt.Sprintf("%d-%d %s %s", b.A, b.B, b.Only, b.Text))
+	}
+	require.Equal(t, []string{"1-1  A", "2-2  For all.", "4-4 arm Arm 1.", "5-5 arm loose words", "7-7 x86 Intel.",
+		"8-8 x86 a b", "9-9 x86 Intel, too.", "12-12  All again.", "14-15  Nobody has named it."}, got)
+	require.Empty(t, Read("<!-- arm --><p>a</p>", Options{}).Blocks[0].Only, "without the setting it is a comment")
 }
 
 func TestLinkIsReplaced(t *testing.T) {

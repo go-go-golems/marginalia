@@ -60,6 +60,19 @@ ${Array.from({ length: 30 }, (_, i) => `<p>Paragraph ${i}.</p>`).join('\n')}
 <pre><code class="language-c">map_image(&amp;image);</code></pre>
 </article>
 `;
+// a chapter of a book for two processors
+const chapter3 = `<article id="ch3">
+<h1>Registers</h1>
+<p>A program has to keep its values somewhere.</p>
+<h2 id="s3-1">Where the result is</h2>
+<!-- x86 -->
+<p>On x86 it is in <code>rax</code>.</p>
+<!-- arm -->
+<p>On Arm it is in <code>x0</code>.</p>
+<!-- both -->
+<p>It is a number.</p>
+</article>
+`;
 const imageH = `/* image.h: puts a program's file into memory. */
 #pragma once
 
@@ -169,6 +182,7 @@ const files: Record<string, string | Buffer> = {
   'repo/arm/01-start.md': '# Start on Arm\n\nIt begins in EL2.\n',
   'repo/reports/01-first.md': '# The first report\n\nIt worked.\n',
   'repo/book/ch2.html': chapter2,
+  'repo/book/ch3.html': chapter3,
   'repo/book/ch10.html':
     '<article id="ch10"><h1>Memory</h1>\n<p>The last chapter.</p></article>\n',
   'repo/book/book.css': '.ink { fill: #3366cc }\n',

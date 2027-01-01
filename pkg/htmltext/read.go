@@ -16,9 +16,10 @@ type Block struct {
 	Kind string   `json:"kind"` // h1 to h4, table, code, figure, or p for the rest
 	A    int      `json:"a"`    // its first and last line
 	B    int      `json:"b"`
-	Text string   `json:"text"`          // only its words
-	HTML string   `json:"html"`          // of a heading, what is inside
-	IDs  []string `json:"ids,omitempty"` // places in it to which a link can lead
+	Text string   `json:"text"`           // only its words
+	HTML string   `json:"html"`           // of a heading, what is inside
+	IDs  []string `json:"ids,omitempty"`  // places in it to which a link can lead
+	Only string   `json:"only,omitempty"` // the facet that it is for
 }
 
 // Said are words of one line, for finding names and files.
@@ -45,8 +46,9 @@ type Text struct {
 }
 
 type Options struct {
-	Style string                  // a style sheet for the drawings
-	Link  func(url string) string // may give another address, or nil
+	Style  string                  // a style sheet for the drawings
+	Link   func(url string) string // may give another address, or nil
+	Facets []string                // the ids for which <!-- id --> begins a part
 }
 
 // mark is the name of the attribute with the line of an element. The parser does not say
@@ -71,13 +73,19 @@ func Read(source string, o Options) Text {
 		if i+1 < len(t.Blocks) {
 			end = t.Blocks[i+1].A - 1
 		}
-		for end > b.A && strings.TrimSpace(lines[end-1]) == "" {
+		for end > b.A && nothing(lines[end-1]) {
 			end--
 		}
 		b.B = max(b.A, end)
 	}
 	t.describe(root)
 	return t
+}
+
+// nothing says whether a line is empty, or only a mark for what follows.
+func nothing(line string) bool {
+	s := strings.TrimSpace(line)
+	return s == "" || strings.HasPrefix(s, "<!--") && strings.Index(s, "-->") == len(s)-len("-->")
 }
 
 // describe finds what the lists show.

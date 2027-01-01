@@ -133,7 +133,8 @@ means a name from there only if it mentions the folder.
 ## Facets
 
 A line `<!-- arm -->` in a text begins a part for the facet `arm`. It ends at the next such line, or at
-`<!-- both -->`.
+`<!-- both -->`. In an HTML text, the mark can also stand in a line with other things, but not inside of a paragraph, a list or a table: these
+are hidden as a whole or not at all. Another comment there, such as `<!-- made by a program -->`, means nothing.
 
 ## Texts of their time
 

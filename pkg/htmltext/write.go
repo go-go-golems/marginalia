@@ -90,6 +90,16 @@ type walker struct {
 	ids  []string     // of elements that are no block: they belong to the next one
 	run  []*html.Node // words and inline elements between two blocks
 	from int          // and where they begin
+	only string       // the facet of the part that we are in
+}
+
+// facet reads a mark: <!-- arm --> begins a part for one facet, and <!-- both --> ends it.
+func (w *walker) facet(comment string) (string, bool) {
+	id := strings.TrimSpace(comment)
+	if id == "both" {
+		return "", true
+	}
+	return id, slices.Contains(w.o.Facets, id)
 }
 
 // lineOf gives the line of an element. One that the parser has added has no mark.
@@ -107,7 +117,14 @@ func (w *walker) lineOf(n *html.Node) int {
 
 func (w *walker) walk(n *html.Node) {
 	switch {
-	case n.Type == html.CommentNode || n.Type == html.DoctypeNode || element(n, removed):
+	case n.Type == html.CommentNode:
+		if only, ok := w.facet(n.Data); ok {
+			w.loose()
+			w.only = only
+		}
+		w.line += strings.Count(n.Data, "\n")
+		return
+	case n.Type == html.DoctypeNode || element(n, removed):
 		return
 	case n.Type == html.TextNode:
 		w.inline(n)
@@ -224,6 +241,7 @@ func (w *walker) add(b Block, before string, p writer, after string) {
 		return // its ids wait for the next block
 	}
 	b.HTML, b.IDs, w.ids = before+strings.TrimSpace(p.out.String())+after, w.ids, nil
+	b.Only = w.only
 	if n := len(w.out); n > 0 {
 		b.A = max(b.A, w.out[n-1].A)
 	}
