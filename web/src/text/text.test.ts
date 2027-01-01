@@ -328,6 +328,16 @@ describe('the colours of source', () => {
       'p:#include &lt;map&gt; k:constexpr t:auto n:1\'000 c:// a s:R"x(a")" )x" s:"b"',
     );
   });
+  it.each([
+    ['(define (f-1 x) 1/2) ; a "b"', 'k:define n:1/2 c:; a "b"'],
+    ["(for/list ([x '(a 'b)]) (1+ -3.5))", "k:for/list s:'b n:-3.5"],
+    ['#| a #| b |# c |# 1 #| d', 'c:#| a #| b |# c |# n:1 c:#| d'],
+    [
+      '#lang racket\n(f #:key #t #\\( #rx"(" x.1)',
+      'p:#lang racket p:#:key n:#t s:#\\( s:#rx"("',
+    ],
+    ['(let-values (if? not-if) "a\n")', 'k:let-values s:"a s:"'],
+  ])('Racket: %s', (s, is) => expect(colours(s, 'racket')).toBe(is));
 });
 
 const map: Brief = {
@@ -395,6 +405,36 @@ describe('files, lines and names become links', () => {
     expect(to('```c boot/image.h:5\nmap(1);\n```', lab)).toBe(
       'boot/image.h:5 /src/boot/image.h?at=lab-01#L5 | map /src/boot/image.c?at=lab-01#L91',
     );
+  });
+  it('names of Racket, which have most signs in them', () => {
+    const rkt = (name: string, kind: Brief['kind']): Brief => ({
+        ...map,
+        id: 'a.rkt/' + name,
+        path: 'a.rkt',
+        name,
+        kind,
+      }),
+      meaning = {
+        map,
+        'map-all': rkt('map-all', 'function'),
+        map_two: rkt('map-two', 'function'),
+        'empty?': rkt('empty?', 'variable'),
+        cart: rkt('cart', 'variable'),
+      },
+      names = (s: string) =>
+        to(s, { ...lab, meaning })
+          .split(' | ')
+          .map(x => x.split(' ')[0]);
+    expect(names('`(map-all (map_two x) cart)` and `map-all`')).toEqual([
+      'map-all',
+      'map_two',
+      'map-all',
+    ]);
+    // a word alone, a name in C that is not called there, and no code at all
+    expect(names('`cart`, `empty?`, `(map x)`, (map-all x)')).toEqual(['']);
+    expect(
+      names('```racket\n(map-all map_two x-map-all)\n(cart)\n```'),
+    ).toEqual(['map-all', 'map_two', 'cart']);
   });
   it('the earlier project, if the text speaks of it', () => {
     // two of our files are called main.c: then no guess, but devloop has only one
