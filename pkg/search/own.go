@@ -36,7 +36,7 @@ func (s *Search) ask(ctx context.Context, m *made) {
 	}
 }
 
-// weigh leaves out what the script does not want, and gives the others their words and rank.
+// weigh leaves out what the script does not want, and gives the others their rank.
 func (s *Search) weigh(ctx context.Context, kind string, all []entry, typed bool) ([]entry, error) {
 	if len(all) == 0 {
 		return all, nil
@@ -57,8 +57,7 @@ func (s *Search) weigh(ctx context.Context, kind string, all []entry, typed bool
 		if said[i] == nil {
 			continue
 		}
-		e.rank, e.value = e.rank*said[i].Rank, e.value*said[i].Rank
-		e.fields = append(slices.Clip(e.fields), fields(asMore, said[i].Words...)...)
+		e.rank, e.value = e.rank**said[i], e.value**said[i]
 		out = append(out, e)
 	}
 	return out, nil

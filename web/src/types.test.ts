@@ -84,6 +84,8 @@ test('mistakes', () => {
         `module.exports = site("x").card("file", c => c.text(f => f.nme)).card("my link", c => c.text(l => l.word));`,
       begin +
         `symbols("*.go").where(s => s.line > 3).order((a, b) => a.line - b.lines);`,
+      begin +
+        `module.exports = site("x").search("ticket", f => f.rank(t => t.opn)).search("Mine", f => f.entry("A", { tu: "/a" }));`,
       `const { open } = require("marginalia/live");\nfor (const c of open().comments.wait({ second: 3 })) c.repli(c.txt);`,
     ]),
   ).toEqual([
@@ -93,8 +95,10 @@ test('mistakes', () => {
     "2:2: Type 'string' is not assignable to type 'number'.",
     "3:2: Property 'nme' does not exist on type 'File'. Did you mean 'name'?",
     "4:2: Property 'lines' does not exist on type 'SourceSymbol'. Did you mean 'line'?",
-    expect.stringMatching(/^5:2: .*'second' does not exist in type/),
-    "5:2: Property 'repli' does not exist on type 'Comment'. Did you mean 'reply'?",
-    "5:2: Property 'txt' does not exist on type 'Comment'. Did you mean 'text'?",
+    "5:2: Property 'opn' does not exist on type 'Ticket'. Did you mean 'open'?",
+    expect.stringMatching(/^5:2: .*'tu' does not exist in type/),
+    expect.stringMatching(/^6:2: .*'second' does not exist in type/),
+    "6:2: Property 'repli' does not exist on type 'Comment'. Did you mean 'reply'?",
+    "6:2: Property 'txt' does not exist on type 'Comment'. Did you mean 'text'?",
   ]);
 });

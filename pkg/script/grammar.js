@@ -257,7 +257,6 @@ function lineOf(x) {
 }
 // what Marginalia finds by itself
 const FOUND = ['page', 'ticket', 'text', 'symbol', 'file', 'commit', 'passage'];
-const SOME = ['page', 'ticket', 'text']; // not so many that all can be asked before
 
 // what a link can lead to, and what a card can be for
 const THINGS = ['symbol', 'word', 'file', 'text', 'ticket', 'commit'];
@@ -520,11 +519,6 @@ const KINDS = {
       'its lines are also there before anything is typed',
       '()',
       n => (n.start = true),
-    ],
-    words: [
-      'more words by which an entry is found',
-      '(words: (entry: T, c: Context) => unknown)',
-      (n, how) => (n.words = keep(how, 'words')),
     ],
     where: [
       'only these are found',
@@ -914,11 +908,6 @@ function described(site) {
       wrong.push(
         `${is} is a kind of Marginalia, and cannot have entry(…), entries(…), ` +
           `answer(…) or start(). Give yours another name\n  at ${x.at}`,
-      );
-    if (x.words && FOUND.includes(x.name) && !SOME.includes(x.name))
-      wrong.push(
-        `${is} cannot have words(…): there are too many of them. Only ` +
-          `${SOME.join(', ')} and kinds of your own can\n  at ${x.at}`,
       );
   }
   for (const l of links ?? [])

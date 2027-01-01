@@ -296,13 +296,13 @@ const within = (r, answer) => {
     );
   }
 };
-// what the rules say about one that is found: null if it is left out
+// the rank of one that is found: null if it is left out
 const weighed = (r, x, c) => {
   if (!(r.where ?? []).every(w => f(w)(x, c))) return null;
   const rank = r.rank ? f(r.rank)(x, c) : 1;
   if (!(Number.isFinite(rank) && rank >= 0))
     host.fail(`.rank() has to give a number, such as 1.5, and not ${rank}`);
-  return { rank, words: r.words ? host.some(f(r.words)(x, c)) : [] };
+  return rank;
 };
 // x: the entry, if there is one; more: what a function says about it
 const found = (x, more) => {
@@ -346,9 +346,8 @@ const answers = {
       { c, ask } = context({ params: {}, today }),
       out = [],
       add = (x, line) => {
-        const own = weighed(r, x ?? new Proxy(line, OWN), c);
-        if (own)
-          out.push({ ...line, ...own, words: [...line.words, ...own.words] });
+        const rank = weighed(r, x ?? new Proxy(line, OWN), c);
+        if (rank !== null) out.push({ ...line, rank });
       };
     return within(r, () => {
       for (const { of, row, line } of r.entries ?? [])

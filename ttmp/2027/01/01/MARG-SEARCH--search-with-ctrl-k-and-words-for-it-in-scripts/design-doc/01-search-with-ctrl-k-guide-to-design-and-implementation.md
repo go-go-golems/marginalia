@@ -9,9 +9,19 @@ Topics:
 DocType: design-doc
 Intent: long-term
 Owners: []
-RelatedFiles: []
+RelatedFiles:
+    - Path: repo://pkg/script/search.go
+      Note: The answers of the script, and their limits
+    - Path: repo://pkg/search/own.go
+      Note: Asks the rules of the script
+    - Path: repo://pkg/search/own_test.go
+      Note: Each example of the guide as a test
+    - Path: repo://pkg/search/search.go
+      Note: Collects what can be found, sorts and cuts it
+    - Path: repo://web/src/shell/Search.tsx
+      Note: The window
 ExternalSources: []
-Summary: 'One window that finds pages, tickets, texts, names, files, commits and words inside of texts, and the word search() with which a script adds to it'
+Summary: One window that finds pages, tickets, texts, names, files, commits and words inside of texts, and the word search() with which a script adds to it
 LastUpdated: 2027-01-01T15:33:57.817019764-05:00
 WhatFor: ""
 WhenToUse: ""
@@ -74,7 +84,7 @@ export default s => s.search("Shortcuts", f => f
 ```
 
 **An entry that does something else.** `copy` puts a text on the clipboard, `beside` opens a second view next to
-the first. `words` are more words by which it is found.
+the first. `words` are more words by which the line is found.
 
 ```js
 export default s => s.search("Shortcuts", f => f
@@ -86,20 +96,8 @@ export default s => s.search("Shortcuts", f => f
   .start());               // also shown before anything is typed
 ```
 
-**Other words for what is there already.** `ticket` is one of the kinds that Marginalia has: `page`, `ticket`,
-`text`, `symbol`, `file`, `commit` and `passage`, a place inside of a text. Here a ticket "Why
-the laptop does not sleep" is also found by "energy". The topics of a ticket are found anyway.
-
-```js
-const subjects = t => [
-  /watt|battery|sleep|idle/i.test(t.title) && "power energy",
-  /thread|lock|sched/i.test(t.title) && "processor",
-];
-
-export default s => s.search("ticket", f => f.words(subjects));
-```
-
-**What comes first, and what is left out.** A rank is a number by which the value of an entry is multiplied. 1 is usual.
+**What comes first, and what is left out.** `ticket` is one of the kinds that Marginalia has: `page`, `ticket`, `text`, `symbol`,
+`file`, `commit` and `passage`, a place inside of a text. A rank is a number by which the value of an entry is multiplied. 1 is usual.
 
 ```js
 export default s => s
@@ -144,11 +142,10 @@ for (const x of open().search("deep idle", { kind: "ticket" }))
 
 | Word | Argument | For |
 |---|---|---|
-| `entry` | a title, and an address, an entry or a line | own kinds |
+| `entry` | a title, and an address or a line | own kinds |
 | `entries` | a query, and a function that makes the line | own kinds |
 | `answer` | a function: typed text, context → a line, several, or nothing | own kinds |
 | `start` | – | own kinds |
-| `words` | a function: entry → a text or several | `page`, `ticket`, `text`, own |
 | `where` | a function: entry → yes or no | all |
 | `rank` | a function: entry → a number | all |
 
@@ -207,7 +204,7 @@ flowchart LR
   S --> E[entries: pages, tickets, texts]
   S --> P[lower-case text of each document]
   S --> N[names, files, commits]
-  S -->|once after a change| R1[script, for pages, tickets, texts and own kinds: entries, words, rank, where]
+  S -->|once after a change| R1[script, for pages, tickets, texts and own kinds: entries, rank, where]
   S -->|for each question| R2[script: answer; for names, files and commits: rank, where]
 ```
 
@@ -228,8 +225,7 @@ is computed once after a change of a file, for all of them together, and may tak
 There are too many files, names and commits for this: a large repository has 15,000 files and 100,000 names. For
 these three, Marginalia first takes the best 200 by its own value, and asks `where` and `rank` only for them.
 An entry behind these 200 cannot come to the front by its rank. An `answer` and these rules have half a second for
-each question. `words` is not possible for them, since Marginalia
-would have to know all words before it searches.
+each question.
 
 **The text in small letters** is made where titles and first paragraphs are found already, so no file is read a
 second time. Both forms stay in memory: the text as it is, for the words that are shown, and the one in small
@@ -280,6 +276,9 @@ use the page, and a script of a repository must not start anything by being look
 
 **No index of words.** Looking through 24 MB takes some hundredths of a second. An index would have to be renewed after
 each change, and could not find the middle of a name.
+
+**No word that adds words to tickets and texts.** A first version had one, `words(t => …)`. What a ticket is about is also needed for
+folders, pages and cards, so it should be said once for all of them. A later ticket adds fields for that.
 
 ## Steps
 

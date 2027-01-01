@@ -101,7 +101,7 @@ func TestOwnEntries(t *testing.T) {
 	require.NotContains(t, strings.Join(before, "\n"), "Hidden")
 }
 
-func TestWordsAndRanks(t *testing.T) {
+func TestRanks(t *testing.T) {
 	t.Parallel()
 	plain := with(t, `export default s => {};`)
 	none, err := json.Marshal(plain.Find(context.Background(), Question{Typed: "zebra"}))
@@ -110,23 +110,15 @@ func TestWordsAndRanks(t *testing.T) {
 	require.Equal(t, []string{"ticket: Power of the display", "ticket: The fan and its power"}, titles(t, plain, "power", "ticket"))
 	require.Equal(t, []string{"file: sched.py", "file: sched.py"}, titles(t, plain, "sched", "file"))
 
-	s := with(t, `
-const subjects = t => [
-  /watt|battery|sleep|idle/i.test(t.title) && "power energy",
-  /thread|lock|sched/i.test(t.title) && "processor",
-];
-export default s => s
-  .search("ticket", f => f.words(subjects).rank(t => (t.done ? 1.5 : 1)))
+	s := with(t, `export default s => s
+  .search("ticket", f => f.rank(t => (t.done ? 1.5 : 1)))
   .search("text", f => f.where(t => t.collection !== "Docs").rank(t => t.ticket ? 0.1 : 1))
   .search("passage", f => f.where(t => t.path !== "docs/build.md"))
-  .search("page", f => f.words(p => p.to === "/commits" && "history").where(p => p.title !== "My notes"))
+  .search("page", f => f.where(p => p.title !== "My notes"))
   .search("commit", f => f.where(c => !c.subject.startsWith("Measure")))
   .search("symbol", f => f.where(x => !x.path.startsWith("vendor/")))
   .search("file", f => f.where(x => !x.path.startsWith("vendor/")));`)
-	require.Equal(t, []string{"ticket: Why the laptop does not sleep"}, titles(t, s, "energy", ""))
-	require.Equal(t, []string{"ticket: The fan and its power", "ticket: Power of the display", "ticket: Why the laptop does not sleep"},
-		titles(t, s, "power", "ticket"), "0.6 × 1.5, 0.8, and 0.6 × 0.6 × 1.5")
-	require.Equal(t, []string{"page: Commits"}, titles(t, s, "history", ""))
+	require.Equal(t, []string{"ticket: The fan and its power", "ticket: Power of the display"}, titles(t, s, "power", "ticket"), "0.6 × 1.5 and 0.8")
 	require.Empty(t, titles(t, s, "my notes", ""))
 	require.Empty(t, titles(t, s, "built", ""), "no place in this text")
 	require.Equal(t, []string{"passage: Scheduler"}, titles(t, s, "queue", ""))
@@ -149,7 +141,7 @@ export default s => s
       title: `+"`${t.open} tasks: ${t.title}`"+`,
       side: t.id,
     }))
-    .where(t => t.id !== "P-9").words(t => t.status))
+    .where(t => t.id !== "P-3"))
   .search("Journal", f => f
     .answer((typed, c) => /^\d+$/.test(typed) &&
       c.get(texts("Journal")).find(x => x.path.includes(`+"`0${typed}-`"+`))))
@@ -159,7 +151,6 @@ export default s => s
   }));`)
 	all := s.Find(context.Background(), Question{Typed: "tasks", Kind: "Open tasks"}).Hits
 	require.Equal(t, []Hit{{Kind: "Open tasks", To: "/ticket/P-2", Title: "2 tasks: Power of the display", Side: "P-2"}}, all)
-	require.Equal(t, []string{"Open tasks: 2 tasks: Power of the display"}, titles(t, s, "active", "Open tasks"))
 	require.Equal(t, "Journal: The fan is loud", titles(t, s, "315", "")[0], "an answer comes first")
 	require.Equal(t, "/doc/journal/0315-2026-01-02-fan.md", s.Find(context.Background(), Question{Typed: " 315 "}).Hits[0].To)
 	require.Empty(t, titles(t, s, "fan", "Journal"))

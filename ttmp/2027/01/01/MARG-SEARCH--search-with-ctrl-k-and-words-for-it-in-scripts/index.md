@@ -11,7 +11,7 @@ Intent: long-term
 Owners: []
 RelatedFiles: []
 ExternalSources: []
-Summary: ""
+Summary: 'Ctrl-K finds everything in a repository, and a script can add to it and order it'
 LastUpdated: 2027-01-01T15:33:57.704770492-05:00
 WhatFor: ""
 WhenToUse: ""
@@ -21,12 +21,14 @@ WhenToUse: ""
 
 ## Overview
 
-<!-- Provide a brief overview of the ticket, its goals, and current status -->
+Ctrl-K opens a window that finds pages, tickets, texts, names of the source, files, commits and places inside of texts. The word `.search(…)` of a
+script adds entries and answers, and says what comes first.
 
 ## Key Links
 
-- **Related Files**: See frontmatter RelatedFiles field
-- **External Sources**: See frontmatter ExternalSources field
+- [The guide](./design-doc/01-search-with-ctrl-k-guide-to-design-and-implementation.md): how it works and why
+- [The diary](./reference/01-diary.md)
+- `marginalia help javascript`, the part "What Ctrl-K finds"
 
 ## Status
 

@@ -413,8 +413,6 @@ declare module 'marginalia' {
     answer(answer: (typed: string, c: Context) => Found | Found[] | false | null | undefined): this;
     /** its lines are also there before anything is typed */
     start(): this;
-    /** more words by which an entry is found */
-    words(words: (entry: T, c: Context) => unknown): this;
     /** only these are found */
     where(fits: (entry: T, c: Context) => unknown): this;
     /** how much it counts: 1 is usual, and more comes first */

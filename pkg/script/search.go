@@ -20,18 +20,13 @@ type Search struct {
 // Own says whether it is a kind that Marginalia does not have.
 func (x Search) Own() bool { return len(x.Entries) > 0 || x.Answer != "" }
 
-// Weight is what the rules say about one thing that is found.
-type Weight struct {
-	Rank  float64  `json:"rank"`
-	Words []string `json:"words"`
-}
-
 // Found is a line of a kind of its own. It has an address, or a text to copy.
 type Found struct {
 	Line
-	Copy   string `json:"copy"`
-	Beside string `json:"beside"` // a second address
-	Weight
+	Copy   string   `json:"copy"`
+	Beside string   `json:"beside"` // a second address
+	Words  []string `json:"words"`  // others by which it is found
+	Rank   float64  `json:"rank"`
 }
 
 // Place is a page, and Hash a commit, as a rule for searching gets them.
@@ -55,12 +50,12 @@ func (s *Script) Searches(ctx context.Context) ([]Search, int) {
 	return s.rules.Searches, s.round
 }
 
-// Weigh asks what the script says about things of a kind that Marginalia has. They are paths for
-// ticket, text, passage and file, and else what a rule gets. It gives nil for what is left out.
+// Weigh asks for the rank of things of a kind that Marginalia has. They are paths for ticket,
+// text, passage and file, and else what a rule gets. It gives nil for what is left out.
 // Without typed, it is computed once after a change, and may take longer.
-func (s *Script) Weigh(ctx context.Context, kind string, things []any, typed bool) ([]*Weight, error) {
+func (s *Script) Weigh(ctx context.Context, kind string, things []any, typed bool) ([]*float64, error) {
 	defer s.lock(ctx)()
-	out := []*Weight{}
+	out := []*float64{}
 	err := s.find(ctx, kind, typed, "weigh", func(q map[string]any) {
 		q["things"] = s.things(kind, things)
 	}, &out)

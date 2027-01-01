@@ -80,7 +80,12 @@ of the source can link to exactly that state, by a git tag.
 
 ![The list of tickets, in dark colours](docs/images/tickets.png)
 
-Tabs and tiles can be dragged, split and moved with the keyboard. So can the edges of the list of files and of the outline. `/` finds a file or a name.
+### One window to find it
+
+Ctrl-K (⌘K on a Mac) finds pages, tickets, texts, names of the source, files, commits, and places inside of texts. Enter opens the best one,
+Ctrl-Enter opens it beside what you read, and Tab goes from kind to kind. Words in quotes belong together: `"deep idle"`.
+
+Tabs and tiles can be dragged, split and moved with the keyboard. So can the edges of the list of files and of the outline. `/` filters the list of files.
 
 ## Installation
 
