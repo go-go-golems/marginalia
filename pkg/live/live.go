@@ -133,6 +133,7 @@ func (p *program) end() {
 	}
 	if p.search != nil {
 		p.search.Close()
+		p.search = nil // a function of on makes another one, with the names of the page
 	}
 }
 

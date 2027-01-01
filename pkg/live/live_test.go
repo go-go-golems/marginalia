@@ -320,9 +320,11 @@ func TestReactAndServe(t *testing.T) {
 			  .link("bug", l => l.match(/BUG-\d+/).to(() => null).must())
 			  .search("Hints", h => h.entry("Press Start", "/a"))
 			  .page("Texts", p => p.at("/all").list(texts(), t => t.title)));
+			const inTexts = () => m.search("calls", { kind: "passage" }).length;
+			if (inTexts() !== 1) throw new Error("not found before the page is there");
 			m.on("comment", c => {
 			  if (c.text === "Fail") c.nothing;
-			  c.reply(m.check().length + " " + m.get(texts()).length + " " + m.symbols.find("start").length + " " + m.search("press", { kind: "Hints" }).length);
+			  c.reply(m.check().length + " " + m.get(texts()).length + " " + m.symbols.find("start").length + " " + m.search("press", { kind: "Hints" }).length + " " + inTexts());
 			});
 			m.serve({ port: %d });
 			console.log("last line");`, port))
@@ -357,7 +359,7 @@ func TestReactAndServe(t *testing.T) {
 		})
 	}
 	fails, second := f.says(t, 3, "Fail"), f.says(t, 5, "Which?")
-	require.Eventually(t, func() bool { return f.last(t, first) == "1 1 1 1" && f.last(t, second) == "1 1 1 1" }, 10*time.Second, 50*time.Millisecond, "%s", out)
+	require.Eventually(t, func() bool { return f.last(t, first) == "1 1 1 1 1" && f.last(t, second) == "1 1 1 1 1" }, 10*time.Second, 50*time.Millisecond, "%s", out)
 	asked.Wait()
 	require.Equal(t, http.StatusOK, get("/api/page?address=/all"))
 	time.Sleep(1200 * time.Millisecond) // it looks once a second, and gives nobody a comment twice

@@ -368,11 +368,14 @@ func (s *Search) make(ctx context.Context) *made {
 	}
 	if s.script != nil {
 		s.records(ctx, m, values)
-		s.ask(ctx, m)
 	}
+	// before a rule leaves things out: what it leaves out of one kind can be in another
 	m.learn(m.entries[ticket], m.texts)
 	for _, name := range m.records {
 		m.learn(m.entries[name])
+	}
+	if s.script != nil {
+		s.ask(ctx, m)
 	}
 	m.text = make(map[string]*entry, len(m.texts))
 	for i := range m.texts {
