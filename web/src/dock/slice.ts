@@ -187,8 +187,11 @@ const slice = createSlice({
     opened: (s, a: PayloadAction<Open>) => settle(open(s, a.payload)),
     moved: (s, a: PayloadAction<Move>) => settle(move(s, a.payload)),
     used: (s, a: PayloadAction<string>) => settle(use(s, a.payload)),
-    closed: (s, a: PayloadAction<string>) =>
-      settle({ ...s, tree: s.tree && without(s.tree, a.payload) }),
+    closed: (s, a: PayloadAction<string[]>) =>
+      settle({
+        ...s,
+        tree: s.tree && a.payload.reduce((n, key) => without(n, key), s.tree),
+      }),
     arranged: (s, a: PayloadAction<Arrange>) => settle(arrange(s, a.payload)),
     resized: (
       s,

@@ -99,6 +99,69 @@ test('the keyboard moves, resizes and closes', async () => {
   expect(await p.title()).toBe('Lab 1 · Sample');
 });
 
+test('the menu of a tab closes the others, or those on one side', async () => {
+  const p = await two(),
+    read = p.locator('.dstrip').first(),
+    tabs = async () =>
+      (await read.locator('.dtab .lbl').allInnerTexts()).map(s => s.trim()),
+    menu = p.locator('.menu'),
+    choose = async (name: string, what: string) => {
+      await tab(p, name).locator('.lbl').click({ button: 'right' });
+      await menu.getByRole('button', { name: what, exact: true }).click();
+      await menu.waitFor({ state: 'detached' });
+    },
+    fill = async (...names: string[]) => {
+      for (const name of names) {
+        await p.locator('header').getByRole('link', { name }).click();
+        await tab(p, name).waitFor();
+      }
+    };
+  await fill('Tickets', 'Diary', 'Commits', 'Comments');
+  expect((await tabs()).slice(1)).toEqual([
+    'Tickets',
+    'Diary',
+    'Commits',
+    'Comments',
+  ]);
+  await tab(p, 'Diary').locator('.lbl').click({ button: 'right' });
+  expect(await menu.getByRole('button').allInnerTexts()).toEqual([
+    'Close',
+    'Close all others',
+    'Close left',
+    'Close right',
+  ]);
+  await w.picture(p, 'tab-menu');
+  await p.keyboard.press('Escape');
+  await menu.waitFor({ state: 'detached' });
+
+  await choose('Diary', 'Close right'); // the one in use was there
+  expect((await tabs()).slice(1)).toEqual(['Tickets', 'Diary']);
+  expect(await p.title()).toBe('Diary · Sample');
+  await choose('Diary', 'Close left');
+  expect(await tabs()).toEqual(['Diary']);
+  // nothing else can be closed here, and the source in the other tile stays
+  await tab(p, 'Diary').locator('.lbl').click({ button: 'right' });
+  expect(await menu.getByRole('button').allInnerTexts()).toEqual(['Close']);
+  await p.keyboard.press('Escape');
+  expect(await tab(p, 'image.c').count()).toBe(1);
+
+  await fill('Tickets', 'Commits');
+  await choose('Diary', 'Close all others');
+  expect(await tabs()).toEqual(['Diary']);
+  expect(await tab(p, 'image.c').count()).toBe(1);
+  // with the keyboard: the menu is below the tab, and gives the focus back
+  await fill('Tickets');
+  await tab(p, 'Tickets').locator('.lbl').focus();
+  await p.keyboard.press('ContextMenu');
+  await menu.waitFor();
+  await p.keyboard.press('Escape');
+  await p.keyboard.press('ContextMenu');
+  await menu.waitFor();
+  await p.keyboard.press('ArrowDown');
+  await p.keyboard.press('Enter');
+  await expect.poll(tabs).toEqual(['Tickets']);
+});
+
 test('the gutter follows the pointer', async () => {
   const p = await two(),
     g = (await p.locator('.dgutter').boundingBox())!;

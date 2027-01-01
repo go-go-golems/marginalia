@@ -4,6 +4,7 @@
 import {
   type CSSProperties,
   type KeyboardEvent,
+  type MouseEvent,
   type ReactNode,
   useEffect,
   useLayoutEffect,
@@ -13,6 +14,7 @@ import {
 import { flushSync } from 'react-dom';
 import { useStore } from 'react-redux';
 import { Divider } from '../shell/Divider.tsx';
+import { showMenu } from '../shell/overlay.ts';
 import { type RootState, useApp, useSend } from '../state/store.ts';
 import { drag, STRIP } from './drag.ts';
 import { dock, drawn } from './slice.ts';
@@ -124,7 +126,7 @@ const andFocus = (change: () => void, key: string) => {
     ?.focus();
 };
 // The tabs of a tile. With the keyboard: arrows go to another tab, with Shift they
-// move this one, and Delete closes it.
+// move this one, and Delete closes it. The right button has a menu that closes several.
 function Strip({
   tile,
   width,
@@ -153,7 +155,7 @@ function Strip({
   }, [tile.active, width]);
   const keys = (e: KeyboardEvent, key: string) => {
     const side = SIDES[e.key];
-    if (e.key === 'Delete') send(dock.closed(key));
+    if (e.key === 'Delete') send(dock.closed([key]));
     else if (side && e.shiftKey) {
       if (narrow) return;
       andFocus(() => onShift(key, side), key);
@@ -165,6 +167,31 @@ function Strip({
     } else return;
     e.preventDefault();
   };
+  // left and right are those of this tile. What would close nothing is not there
+  const menu = (e: MouseEvent<HTMLElement>, key: string) => {
+    if (e.shiftKey) return; // the menu of the browser
+    e.preventDefault();
+    const i = tile.views.indexOf(key),
+      choices: [string, string[]][] = [
+        ['Close', [key]],
+        ['Close all others', tile.views.filter(k => k !== key)],
+        ['Close left', tile.views.slice(0, i)],
+        ['Close right', tile.views.slice(i + 1)],
+      ];
+    showMenu({
+      // the key for menus has no place of its own, and the focus comes back to the tab
+      by:
+        e.button === 2
+          ? { x: e.clientX, y: e.clientY }
+          : e.currentTarget.querySelector<HTMLElement>('.lbl')!,
+      items: choices
+        .filter(([, keys]) => keys.length)
+        .map(([text, keys]) => ({
+          text,
+          act: () => void send(dock.closed(keys)),
+        })),
+    });
+  };
   return (
     <div
       className={'dstrip' + (here ? ' here' : '')}
@@ -175,12 +202,13 @@ function Strip({
         {tile.views.map(key => {
           const l = label(key),
             on = key === tile.active,
-            close = () => send(dock.closed(key));
+            close = () => send(dock.closed([key]));
           return (
             <div
               key={key}
               className={'dtab' + (on ? ' on' : '')}
               data-key={key}
+              onContextMenu={e => menu(e, key)}
             >
               <button
                 type="button"
