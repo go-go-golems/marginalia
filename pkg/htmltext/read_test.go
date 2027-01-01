@@ -213,12 +213,11 @@ func TestLinksInADrawing(t *testing.T) {
 <p>After.</p>`, Options{Link: func(u string) string { return "ch.html" + u }})
 	require.Equal(t, []Said{{4, "one() ", false, false}, {4, "and", false, false}, {5, "  two()", false, false}, {6, "six", false, false}}, x.Drawn)
 	require.Equal(t, []Link{{2, "a.md"}, {6, "#ch6"}, {6, "#ch7"}}, x.Links)
-	require.Equal(t, []string{"A", "Before ", "a", ".", "After."}, func() (out []string) {
-		for _, s := range x.Said {
-			out = append(out, s.Text)
-		}
-		return out
-	}())
+	var said []string
+	for _, s := range x.Said {
+		said = append(said, s.Text)
+	}
+	require.Equal(t, []string{"A", "Before ", "a", ".", "After."}, said)
 	require.Contains(t, x.Blocks[2].HTML, url.PathEscape(`<a href="ch.html#ch6">`))
 	require.Contains(t, x.Blocks[2].HTML, url.PathEscape(`<a xlink:href="ch.html#ch7">`))
 }

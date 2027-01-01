@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Brief, Config, TextList } from '../api/types.ts';
+import { labelRefs } from './drawing.ts';
 import { highlight } from './highlight.ts';
 import { blockHTML, blocks, oneLine, rich } from './markdown.ts';
 import references from './references.json';
@@ -191,6 +192,34 @@ describe('HTML that the server has written', () => {
   });
 });
 
+describe('labels of a diagram', () => {
+  const name = (w: string): Brief => ({
+      id: 'boot/image.c/' + w,
+      name: w,
+      kind: 'function',
+      path: 'boot/image.c',
+      line: 3,
+    }),
+    words = ['map_image', 'showCard', 'start', 'Start', 'IO'],
+    meaning = Object.fromEntries(words.map(w => [w, name(w)])),
+    linked = (s: string, own?: Context['own']) =>
+      labelRefs(s, { world, meaning, own }, false).map(r =>
+        s.slice(r.from, r.to),
+      );
+  it('are read as a sentence, or as a name if they can be nothing else', () => {
+    expect(linked('map_image')).toEqual(['map_image']);
+    expect(linked('  showCard\n')).toEqual(['showCard']);
+    for (const s of ['start', 'Start', 'IO', 'the map_image of a page'])
+      expect(linked(s)).toEqual([]);
+    expect(linked('Start(), then showCard()')).toEqual(['Start', 'showCard']);
+    expect(linked('reads boot/image.c:3')).toEqual(['boot/image.c:3']);
+  });
+  it('have the links of a script', () => {
+    const own = { 'GOJA-7': { to: '/ticket/GOJA-7', rule: 'ticket' } };
+    expect(linked('as in GOJA-7', own)).toEqual(['GOJA-7']);
+  });
+});
+
 describe('Markdown', () => {
   it('has one link where a rule of the script covers several others', () => {
     const own = { 'see boot/image.c or boot/image.h': { to: '/x', rule: 'x' } };
@@ -217,8 +246,27 @@ describe('Markdown', () => {
     expect(one('```mermaid Who asks *whom*\nA->>B: <b>\n```')).toBe(
       '<figure class="drawn"><mermaid-picture><pre>A-&gt;&gt;B: &lt;b&gt;</pre></mermaid-picture><figcaption>Who asks <i>whom</i></figcaption></figure>',
     );
-    expect(one('```svg\n<svg onload="x"/>\n```')).toBe(
-      '<figure class="drawn"><svg-picture><img src="data:image/svg+xml,%3Csvg%20onload%3D%22x%22%2F%3E" alt="A drawing"></svg-picture></figure>',
+    expect(
+      one('```svg\n<svg xmlns="http://www.w3.org/2000/svg" onload="x"/>\n```'),
+    ).toBe(
+      '<figure class="drawn"><svg-picture><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20onload%3D%22x%22%2F%3E" alt="A drawing"></svg-picture></figure>',
+    );
+  });
+  it('says what an image needs, if the drawing does not', () => {
+    const drawn = (s: string) =>
+      decodeURIComponent(
+        /svg\+xml,([^"]*)/.exec(one('```svg\n' + s + '\n```'))![1]!,
+      );
+    expect(drawn('<svg viewBox="0 0 9 9"><a xlink:href="x"/></svg>')).toBe(
+      '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 9 9"><a xlink:href="x"/></svg>',
+    );
+    const whole =
+      '<svg\n xmlns="http://www.w3.org/2000/svg"><use href="#a"/></svg>';
+    expect(drawn(whole)).toBe(whole);
+  });
+  it('shows a block of code with a block in it', () => {
+    expect(one('````md\n```c\nx\n```\n````')).toBe(
+      '<pre><code>```c\nx\n```</code></pre>',
     );
   });
   it('has lists in lists, and tasks', () => {

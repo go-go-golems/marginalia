@@ -117,13 +117,14 @@ export function blocks(text: string, facets?: string[]): Block[] {
       i++;
       continue;
     }
-    if (l.startsWith('```')) {
+    const fence = /^```+/.exec(l)?.[0]; // one of four can have one of three in it
+    if (fence) {
       i++;
-      while (i < ls.length && !ls[i]!.startsWith('```')) i++;
+      while (i < ls.length && !ls[i]!.startsWith(fence)) i++;
       i++;
       const text = ls.slice(a + 1, i - 1).join('\n');
       i = Math.min(i, ls.length);
-      add('code', a, text, l.slice(3).trim());
+      add('code', a, text, l.slice(fence.length).trim());
       continue;
     }
     const h = /^(#{1,6}) (.*)/.exec(l);
@@ -214,6 +215,16 @@ function tableHTML(text: string, one: One) {
     ),
   );
 }
+// Written into a page, an <svg> needs no xmlns. An image needs it, or it is broken
+function asImage(svg: string) {
+  const head = /^[^]*?<svg\b[^>]*/.exec(svg)?.[0];
+  if (!head) return svg;
+  let more = '';
+  if (!/\sxmlns\s*=/.test(head)) more += ' xmlns="http://www.w3.org/2000/svg"';
+  if (/\sxlink:/.test(svg) && !/\sxmlns:xlink\s*=/.test(head))
+    more += ' xmlns:xlink="http://www.w3.org/1999/xlink"';
+  return svg.replace(/<svg\b/, '<svg' + more);
+}
 // first: the line of the file with which the code begins, to number its lines
 function codeHTML(b: Block, ctx: Context, one: One, first = 0) {
   // ```mermaid and ```svg are drawn. The words behind that are the caption. As an
@@ -222,7 +233,7 @@ function codeHTML(b: Block, ctx: Context, one: One, first = 0) {
   const info = b.info ?? '',
     drawn = /^(mermaid|svg)\b\s*(.*)$/.exec(info);
   if (drawn) {
-    const src = 'data:image/svg+xml,' + encodeURIComponent(b.text),
+    const src = 'data:image/svg+xml,' + encodeURIComponent(asImage(b.text)),
       alt = drawn[2] || 'A drawing';
     return tag(
       'figure.drawn',

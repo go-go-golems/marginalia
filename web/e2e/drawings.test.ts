@@ -36,14 +36,15 @@ ${fenced(
 <rect class="box" id="one" width="100" height="40"/><text x="110" y="25">map_image</text>
 <a href="../boot/gone.c"><text id="dead" x="310" y="25">dead</text></a>`),
 )}
-${fenced('svg', svg('<rect width="100" height="40"/><text x="110" y="25">only words</text>'))}
+${fenced('svg', '<svg viewBox="0 0 400 60" width="400"><rect width="100" height="40"/><text x="110" y="25">only words</text></svg>')}
 ${fenced('svg', '<svg xmlns="http://www.w3.org/2000/svg"><text>map_image() <b></text></svg>')}
 The end.
 `;
 const chapter = `<article id="ch4"><h1>A chapter</h1>
 <p>Text.</p>
 <figure><svg viewBox="0 0 400 60"><title>Two boxes</title><rect class="box" width="100" height="40"/>
-<a href="#there"><text x="110" y="25">there</text></a><text x="210" y="25">map_image()</text></svg></figure>
+<a href="#there"><text x="110" y="25">there</text></a><text x="210" y="25">map_image()</text>
+<a href="#ch2"><text x="310" y="25">tables</text></a></svg></figure>
 <p><a href="../boot/image.h"><svg viewBox="0 0 400 60"><text x="10" y="25">map_image()</text></svg></a></p>
 ${'<p>More.</p>\n'.repeat(60)}<h2 id="there">There</h2></article>
 `;
@@ -141,6 +142,11 @@ test('an SVG with links is a drawing of its own in the page', async () => {
     expect(await p.locator('svg-picture img').nth(n).isVisible()).toBe(true);
   }
   expect((await first.boundingBox())!.width).toBe(400);
+  // this one has no xmlns
+  const plain = p.locator('svg-picture img').nth(2);
+  expect(await plain.evaluate(e => (e as HTMLImageElement).naturalWidth)).toBe(
+    400,
+  );
   await w.picture(p, 'svg-links');
 
   // the pointer comes into the drawing beside a link, and goes to it from there
@@ -168,6 +174,10 @@ test('an SVG in an HTML text has them, too', async () => {
   // in a link, the whole drawing is one
   expect(await p.locator('svg-picture').count()).toBe(1);
   expect(await p.locator('.prose a > img').count()).toBe(1);
+  // a place in this file, and another file of the book
+  expect(await one.locator('a').last().getAttribute('href')).toBe(
+    '/doc/book/ch2.html#ch2',
+  );
   await press(p, one.locator('a').first());
   await expect
     .poll(() =>
