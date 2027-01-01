@@ -16,6 +16,7 @@ import (
 	"github.com/go-go-golems/marginalia/pkg/project"
 	"github.com/go-go-golems/marginalia/pkg/repo"
 	"github.com/go-go-golems/marginalia/pkg/script"
+	"github.com/go-go-golems/marginalia/pkg/search"
 	"github.com/pkg/errors"
 	"gopkg.in/yaml.v3"
 )
@@ -325,6 +326,12 @@ func (s *Server) getFind(r *http.Request, who asker) (any, error) {
 		out = slices.DeleteFunc(out, func(b names.Brief) bool { return s.old(b.Path) })
 	}
 	return out, nil
+}
+
+// getSearch answers the window that Ctrl-K opens.
+func (s *Server) getSearch(r *http.Request, who asker) (any, error) {
+	q := r.URL.Query()
+	return s.search.Find(r.Context(), search.Question{Typed: cut(q.Get("q"), 200), Kind: q.Get("kind"), Old: who.local}), nil
 }
 
 func (s *Server) getOld(_ *http.Request, who asker) (any, error) {

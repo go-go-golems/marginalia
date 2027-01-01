@@ -20,7 +20,17 @@ var (
 	frontItem = regexp.MustCompile(`^\s+(-\s+)?(?:(\w+):\s+)?(.*)$`)
 )
 
-func unquote(s string) string { return strings.Trim(strings.TrimSpace(s), `'"`) }
+// unquote takes away the quotes of YAML. In single ones, a quote is written twice.
+func unquote(s string) string {
+	s = strings.TrimSpace(s)
+	if in, ok := strings.CutPrefix(s, "'"); ok && len(in) > 0 && strings.HasSuffix(in, "'") {
+		return strings.ReplaceAll(in[:len(in)-1], "''", "'")
+	}
+	if in, ok := strings.CutPrefix(s, `"`); ok && len(in) > 0 && strings.HasSuffix(in, `"`) {
+		return strings.ReplaceAll(in[:len(in)-1], `\"`, `"`)
+	}
+	return strings.Trim(s, `'"`)
+}
 
 func readFront(text string) front {
 	f := front{map[string]string{}, map[string][]string{}, map[string][]map[string]string{}}

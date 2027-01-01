@@ -310,6 +310,7 @@ type outline struct {
 	tasks          []Task // of tasks.md
 	script         string
 	ids            []string // of an HTML text: places to which a link can lead
+	plain, low     string   // for the search: what it says, and the same in small letters
 }
 
 func (p *Project) outlined() map[string]outline {
@@ -335,7 +336,11 @@ func outlineOf(f, text string) outline {
 	if config.IsHTML(f) {
 		return outlineOfHTML(text)
 	}
-	o := outline{front: readFront(text), heading: heading(text), about: firstParagraph(text), words: len(strings.Fields(text))}
+	o := outline{front: readFront(text), heading: heading(text), about: firstParagraph(text), words: len(strings.Fields(text)), plain: text}
+	if rest := body(text); len(rest) < len(text) {
+		o.plain = strings.Repeat("\n", strings.Count(text[:len(text)-len(rest)], "\n")) + rest
+	}
+	o.low = strings.ToLower(o.plain)
 	switch name := path.Base(f); {
 	case name == "tasks.md":
 		for i, s := range strings.Split(text, "\n") {
@@ -377,6 +382,14 @@ func (p *Project) Document(f string) (Document, bool) {
 		d.Front[k] = x
 	}
 	return d, ok
+}
+
+// Plain gives what a text says, and the same in small letters. A word is on the same line as
+// in the file. The block at the top is left out, and of HTML there is one line for each block,
+// with a heading as in Markdown.
+func (p *Project) Plain(f string) (string, string) {
+	o := p.outlined()[f]
+	return o.plain, o.low
 }
 
 func (o outline) title(f string) string {

@@ -1,0 +1,203 @@
+## The problem and the design, in my words
+
+Marginalia serves a repository to readers: source files, rendered Markdown, tickets, symbols, commits. Today the only finders are path/symbol filters (`/` and the tile’s `+` menu), so a reader cannot search a ticket title, a commit message, or a sentence inside a text.
+
+The proposal replaces that with one palette opened by Ctrl-K (⌘K on Mac). It asks the server one question, gets back a single ranked list across **kinds** (pages, tickets, texts, symbols, files, commits, passages), and shows the count per kind above the list. Kinds are filters (Tab cycles them), not headings: the best hit is always at the top, and Enter opens it. Before typing, the list shows recent items and any entries a script pins with `.start()`.
+
+Repositories can extend this with JavaScript in `.marginalia.js` / `.marginalia.d`. The new `.search(kind, builder)` chain can:
+
+- add fixed entries (`entry`), copy-only actions, or entries with a destination plus a side pane;
+- add extra match words (`words`) to built-ins or own kinds;
+- filter/exclude (`where`) and multiply scores (`rank`);
+- generate entries from a query (`entries`);
+- answer the raw typed string with a line (`answer`).
+
+Scoring is deliberately small: field weights (name 1, other 0.6, description 0.3), word-position weights (whole field 1, start 0.8, word-start 0.6, substring 0.3), mean over typed words × rank. Passages score lower and only on word starts. The server does everything because that is where all texts and scripts are; no word index is built because scanning 24 MB is fast enough.
+
+## A normal use
+
+1. Reader is on a page. Presses Ctrl-K (or ⌘K on Mac). The shell opens an overlay, focus stays in the search field, and an empty-query request shows recent items / `.start()` entries.
+2. Types `deep idle`. The client issues `GET /api/search?q=deep+idle&kind=…` (or empty `kind` for all). The server splits into words, checks all words in any order, scans lowercase text for passages, and invokes script rules. Rules for pages/tickets/texts come from the once-per-change cache; files/names/commits are first reduced to the top 200 by Marginalia’s own score and only then get `where`/`rank`; `answer` runs for the typed string.
+3. Results are sorted by mean word value × rank, ties by shorter title then newer. “All” caps each kind at 6; a chosen kind caps at 60. The header shows counts like `Tickets 2`, `Texts 5`, `In the texts 20`.
+4. Arrow keys move the mark (announced via `combobox`/`aria-activedescendant`); Tab changes the kind filter. Enter opens the marked line; Ctrl-Enter opens it beside; Esc closes and returns focus. A line behaves like a link: hover card, context menu, Ctrl-click new tab. A `copy` entry copies its text instead.
+5. If Enter arrives immediately after the last keystroke, it waits for that query’s answer rather than opening a stale hit. While a new answer is pending, the previous list stays visible.
+
+## A failure
+
+If a repository rule is wrong — e.g. `t.open` does not exist, or `.words` is given the wrong thing — the search does not fail. The server catches the rule error, records a problem with file and line, and treats that kind as if the rule were absent. The window shows the problem line, and `marginalia config` reports it. Other kinds still answer.
+
+Two less-defined failures:
+
+- A file/name/commit entry outside the pre-selected top 200 can never be rescued by `rank` (explicitly acknowledged), and `words` is unavailable there.
+- If an `answer` callback throws or is slow, the document does not say whether that only drops the answer lines, whether the last good answer stays, or how out-of-order answers are discarded. The UI rules imply sequence handling but do not name it.
+- “Another computer in the network gets no hits from the earlier project” is too unclear to trace as a failure case; I cannot tell whether this is privacy scoping, per-project routing, or an addressing rule.
+
+## What I would build first
+
+I would not start with the window. I would first pin down the one normalized **record** and kind schemas (`title`, `id`, `path`, `topics`, `description`, `words`, `open`, `to`, `copy`, `beside`, `rank`, `newer`), because every script example, `where`, `rank`, `entries`, and the UI link/copy behavior depend on it. Then build `worth.go` and `passage.go` with table tests exactly matching the four field weights and four position weights, then a minimal `pkg/search` plus `GET /api/search` over built-in kinds, with the lowercase text produced in `outline` and a benchmark against the 24 MB repository. The script layer and the window should follow once that contract is stable. The guide’s step order is close, but it needs a “step 0: entry and query schema.”
+
+## Where I first had to guess or jump ahead
+
+The first genuine jump is in “What a script can say,” starting with the second example:
+
+> “`copy` puts a text on the clipboard, `beside` opens a second view next to the first. `words` are more words by which it is found.”
+
+Nothing earlier defined an entry record, what `to`/`beside`/`copy`/`words` types are, what happens when both `to` and `beside` exist, or what `.start()` attaches to. I guessed that the second argument to `.entry` is either a string address or an options object, that `.start()` marks the entry as visible for an empty query, and that `beside` names a second pane.
+
+The next jump is:
+
+> “Here tickets are also found by what they are about.”
+
+> ```js
+> import { subjects } from "./lib/subjects.js";   // gives ["Power", "Processors"]
+> export default s => s.search("ticket", f => f.words(subjects));
+> ```
+
+I had to guess how `words` merges with existing ticket fields, and I noticed this contradicts the later table:
+
+> `| words | a function: entry → a text or several | page, ticket, text, own |`
+
+The example passes an array, not a function returning a text or several.
+
+Then:
+
+> ```js
+> import { tickets } from "marginalia";
+> ...
+> .entries(tickets().where(t => t.open).newest(), t => ({
+>   title: `${t.open} tasks: ${t.title}`,
+>   side: t.id,
+> }))
+> ```
+
+Here I had to guess what `tickets()` returns, what `where`, `newest`, and `open` mean, and why the produced line has no `to` even though a line is defined as `{ to, title, side, about }`. The same field is treated as a boolean in one example and apparently as a count in another.
+
+Likewise:
+
+> ```js
+> f.answer((typed, c) => /^\d+$/.test(typed) &&
+>   c.get(texts("Journal")).find(x => x.path.includes(`-${typed}-`)))
+> ```
+
+`c` is only described in the table as “typed text, context → a line, several, or nothing.” `c.get`, `texts("Journal")`, `tickets()`, and the difference between “query” and “entry” are never introduced. The live API is also a jump:
+
+> ```js
+> import { open } from "marginalia/live";
+> for (const x of open().search("deep idle", { kind: "ticket" }))
+>   console.log(x.title, x.to);
+> ```
+
+It is not stated whether `search` is synchronous or returns a promise/iterable, what server `open()` connects to, or what it returns for no matches or script errors.
+
+## Contradictions and rules that do not fit the examples
+
+1. **The ranking example is backwards and uses the wrong number.**
+
+   > “A ticket whose title has the typed word (0.6) passes one whose title begins with it (0.8).”
+
+   The table says “begins with” is 0.8 and “somewhere inside” is 0.3, with “beginning of a word in it” at 0.6. The sentence both reverses “passes” (would require 0.6 > 0.8) and mixes 0.6 with “has the word.” It should presumably say “a ticket whose title begins with the word (0.8) passes one whose title contains it at a word start (0.6) or inside (0.3).”
+
+2. **Passages cannot be “at most 0.3” and also “0.35 in a heading.”**
+
+   > “Places inside of texts are worth at most 0.3 … If all words are within three lines, the place is worth 0.3, or 0.35 in a heading.”
+
+   0.35 is greater than 0.3, and it also exceeds the 0.3 description field ceiling. Either the heading rule is deliberately an exception or the “at most” sentence is wrong.
+
+3. **`words` is documented as a function but shown as an array.**
+
+   Table: “a function: entry → a text or several.” Example: `.words(subjects)` where `subjects` is `["Power", "Processors"]`. Also “other fields (path, topics, `words`) 0.6” implies `words` are ordinary 0.6 fields, while `entry` says “the label that a script gives it” counts as a 1-weight name; it is unclear whether script-supplied `words` on an own kind are 0.6 or 1.
+
+4. **Topics are already searchable at 0.6, which makes the ticket-words example redundant.**
+
+   > “other fields (path, topics, `words`) 0.6”
+
+   versus
+
+   > “Here tickets are also found by what they are about.”
+
+   If tickets already carry `topics` in the searchable 0.6 field, adding subjects with `words` does not add their “aboutness”; it only adds terms that are not already in `topics`. The guide never explains where ticket topics come from or whether they are already indexed.
+
+5. **“A line is a link,” but copy-only entries have no destination.**
+
+   > “A line is a link. So the pointer shows its card, the right button its menu, and Ctrl and a press a new tab.”
+
+   versus
+
+   > `.entry("Run all tests", { copy: "make test", words: "check verify" })`
+
+   A copy-only line has no `to`; it cannot sensibly show a link card or open a new tab. The behavior of Enter/click/context-menu on non-link lines needs its own rule.
+
+6. **The line record is described with fields that examples and JSON omit.**
+
+   > “A **line** is what lists on a page have already, `{ to, title, side, about }`, and here also `copy`, `beside` and `words`.”
+
+   The `entries` example returns only `{ title, side }`, and the API hit JSON is `{ kind, to, title, side }` with no `about`. Also:
+
+   > “`entry` | a title, and an address, an entry or a line”
+
+   “an entry or a line” is circular at that point: the guide has not defined what an “entry” value is, nor how passing an entry/line differs from passing an address.
+
+7. **`open` is used as both a boolean and a count.**
+
+   In `.where(t => t.open)` and `t.open ? 1.5 : 1` it looks boolean; in “`${t.open} tasks: ${t.title}`” it looks like a number. The record schema does not say which it is.
+
+8. **The “two times” description and diagram disagree for `rank` and `where`.**
+
+   The diagram places `rank` and `where` under “once after a change” (R1), but the prose says for files, names, and commits they are asked “only for” the best 200 “for each question” (R2). For page/ticket/text they are once per change; for the big three they are per query. The diagram should not list them unqualified in both places.
+
+   Also:
+
+   > “The function gets the typed text, and runs for each letter.”
+
+   versus the diagram’s “for each question” and the UI rule “while an answer is on its way, the last one stays.” Running a repository script on every letter has cost and ordering implications that are not reconciled with the debounce/wait behavior.
+
+9. **Memory is described as two extra copies in one place and one extra copy in another.**
+
+   > “It takes as much memory as the texts have bytes, twice: once as it is, for the words that are shown, and once in small letters.”
+
+   versus
+
+   > “`pkg/project`, `outline` | keeps each text a second time in small letters”
+
+   I read this as: original stored text plus one lowercase copy (2× total). The first sentence should say “twice the size in total,” not “takes … twice” on top of what exists.
+
+10. **Tile `+` and Ctrl-K both open the same window, but their destination context is unspecified.**
+
+    > “The + of a tile opens the same window, and what is chosen opens in that tile.”
+
+    The footer says “Ctrl ↵ beside.” If the window is opened from a tile, where does Ctrl-Enter place the second view? If an entry already has its own `beside`, which wins? If Ctrl-K opens the global window, does Enter always replace the main view? The guide says “what is chosen opens in that tile” only for the tile case.
+
+11. **The network sentence is not parseable as a rule.**
+
+    > “Another computer in the network gets no hits from the earlier project, as in all other answers.”
+
+    I cannot tell whether results are scoped per requesting machine, per repository, or per project opened earlier, nor what “earlier project” means. This needs to be stated as a visibility rule before it can be tested.
+
+12. **The security decision addresses commands but not the scripts themselves.**
+
+    > “No commands that run a program. A line can copy a command, and a person runs it. Other people in the network can use the page, and a script of a repository must not start anything by being looked at.”
+
+    The rule is about *lines* not executing programs. But scripts are JavaScript with imports and callbacks executed on the server when files change and on every answer query. The guide does not say how untrusted repository scripts are sandboxed, timed out, or prevented from doing I/O; that is a larger boundary than “copy a command.”
+
+13. **Tie-breaking and kind counts are under-specified.**
+
+    > “Of two with the same value, the shorter title comes first, then the newer one.”
+
+    Own/static entries have no stated “newer” field. Also the header count `n` in the JSON is not defined as total matches or displayed matches; “All” restricts each kind to six, so a total like `All 31` can exist while only some are shown.
+
+14. **Focus and Tab need an escape rule.**
+
+    > “The field keeps the focus … Tab goes from kind to kind.”
+
+    Intercepting Tab while keeping focus in the field is a keyboard trap unless there is an explicit exit other than Esc (Shift-Tab? Ctrl-Tab? clicking?). The accessibility note covers the active descendant but not leaving the widget.
+
+## What I needed earlier
+
+Before the script examples, I needed: the normalized entry/line record and its field names per kind; the meaning of `s` and `f`, whether callbacks may be async, and when they run; the exact `tickets()`/`texts()` query API and what `c` is; the composition rule for multiple `.search()` rules on the same kind (merge? override? multiply ranks?); and a definition of “entry,” “query,” and “line.” Before the scoring section, I needed the corrected ranking sentence and a clear statement of whether 0.35 heading passages are an exception. Before the error section, I needed per-rule failure semantics for `answer`, `entries`, and exceptions inside `where`/`rank`. Before the window section, I needed the link-vs-copy interaction and the focus/exit behavior. And before the “two times” section, I needed the per-kind split of cached versus per-query rules stated in one table rather than split between a diagram and prose.
+
+<summary>
+This turn: Reviewed the Ctrl-K search design guide as a new developer, tracing normal use, failures, first build step, early guesses, and contradictions.
+Session so far: Single design-review response; no code or ticket work performed.
+Issues: Ranking example reversed/mismatched; passage 0.3 vs 0.35; `words` function vs array; `t.open` bool vs count; link vs copy-only entry; ambiguous network sentence; script sandboxing unaddressed.
+Next steps: Author could fix the ranking wording, define the normalized entry schema and rule composition, and clarify query-time script failure and focus/tab behavior.
+</summary>

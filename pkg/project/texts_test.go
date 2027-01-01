@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/go-go-golems/marginalia/pkg/config"
@@ -60,6 +61,21 @@ func TestWhatAReaderFinds(t *testing.T) {
 	require.Equal(t, []Doc{{Path: ticket + "design-doc/a.md", Title: "Design", Words: 2}}, newer.Docs)
 	require.Equal(t, []string{"2026-12-30", "2026-11-02"}, []string{newer.Date, older.Date})
 	require.Equal(t, [][]string{{"boot", "page tables"}, {"boot", "net"}}, [][]string{newer.Topics, older.Topics})
+}
+
+func TestQuotes(t *testing.T) {
+	for in, want := range map[string]string{`'It''s "here"'`: `It's "here"`, `"a \"b\""`: `a "b"`, `It's`: `It's`, `'`: ``, `"half`: `half`, ` plain `: `plain`} {
+		require.Equal(t, want, unquote(in), in)
+	}
+}
+
+// What the search looks at has the lines of the file.
+func TestPlain(t *testing.T) {
+	o := outlineOf("a.md", "---\nTitle: Not this\n---\n# Notes\n\nDeep Idle.\n")
+	require.Equal(t, "\n\n\n# Notes\n\nDeep Idle.\n", o.plain)
+	require.Equal(t, "\n\n\n# notes\n\ndeep idle.\n", o.low)
+	o = outlineOf("a.html", "<html>\n<h2 id=x>A <b>b</b></h2>\n<!-- hidden -->\n<p>Deep\nidle</p><p>on</p>\n<pre>x\ny</pre>")
+	require.Equal(t, []string{"", "## A b ", "", "Deep idle ", "on ", "x y "}, strings.Split(o.plain, "\n"))
 }
 
 func TestFront(t *testing.T) {
