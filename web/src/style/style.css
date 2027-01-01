@@ -21,6 +21,7 @@ body {
   background: var(--paper);
   color: var(--ink);
   font: 400 13px/1.5 var(--sans);
+  font-variant-ligatures: no-contextual; /* the font writes "2 x86" as 2 ×86 */
 }
 #root {
   display: flex;
@@ -1433,6 +1434,17 @@ dd a:hover {
 }
 dd .nm {
   font: 400 12.5px/1.6 var(--code);
+}
+/* in a text, a term can be long, and what it means has whole sentences */
+.prose dl {
+  display: block;
+}
+.prose dt {
+  color: inherit;
+}
+.prose dd {
+  display: block;
+  margin: 2px 0 10px 24px;
 }
 .uses {
   border-collapse: collapse;

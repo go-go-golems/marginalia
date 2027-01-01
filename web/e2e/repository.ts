@@ -86,6 +86,8 @@ const chapter3 = `<article id="ch3">
 
     return sum;
 }</code></pre><figcaption>Figure 3.1. It calls <code>map_image()</code> later.</figcaption></figure>
+<dl><dt><code>(calling-convention of-the-machine)</code></dt>
+<dd>says <em>where</em> it is, on machine 2 x86.</dd></dl>
 <p>Look at <a href="#s3-1">the result</a> again.</p>
 </article>
 `;

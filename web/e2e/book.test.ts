@@ -96,3 +96,19 @@ test('the card of a section has the parts for this reader', async () => {
     'It is a number.',
   ]);
 });
+
+test('a term stands above what it means', async () => {
+  const p = await w.open('/doc/book/ch3.html'),
+    term = (await p.locator('.prose dt').boundingBox())!,
+    words = p.locator('.prose dd'),
+    box = (await words.boundingBox())!,
+    line = (await words.locator('em').boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(term.y + term.height);
+  expect(box.height).toBeLessThan(2 * line.height); // one line, not torn apart
+  // the font would write a sign for "times" into "2 x86"
+  expect(
+    await p.evaluate(
+      () => getComputedStyle(document.body).fontVariantLigatures,
+    ),
+  ).toBe('no-contextual');
+});
