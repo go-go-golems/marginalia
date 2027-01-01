@@ -70,6 +70,12 @@ const inTicket = (x, how) => {
   return new Proxy(x, how);
 };
 
+// a text with its metadata and its sections
+const documentOf = doc => {
+  const sections = doc.sections.map(s => Object.freeze(new Proxy(s, SECTION)));
+  return inTicket({ ...doc, sections: Object.freeze(sections) }, DOCUMENT);
+};
+
 // ---- orders. b.date < a.date: the newest first
 const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 // 9 comes before 10
@@ -323,9 +329,11 @@ const answers = {
       x =
         kind === 'ticket'
           ? ticketAt.get(path)
-          : kind === 'text' || kind === 'file'
-            ? inTicket(thing, kind === 'text' ? TEXT : FILE)
-            : thing && new Proxy(thing, guard(`a ${kind}`)),
+          : kind === 'text'
+            ? documentOf(thing)
+            : kind === 'file'
+              ? inTicket(thing, FILE)
+              : thing && new Proxy(thing, guard(`a ${kind}`)),
       first = (name, x) => {
         const card =
           x &&
@@ -418,8 +426,8 @@ const answers = {
   // How a document is shown. Its sections are named by their first line.
   view({ n, doc, today }) {
     const v = host.site.views[n],
-      sections = doc.sections.map(s => Object.freeze(new Proxy(s, SECTION))),
-      d = inTicket({ ...doc, sections: Object.freeze(sections) }, DOCUMENT),
+      d = documentOf(doc),
+      sections = d.sections,
       top = { level: 0, inside: [] },
       way = [top],
       out = { sections: {}, problems: [] };

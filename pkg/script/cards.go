@@ -39,10 +39,11 @@ type Commit struct {
 
 // Rest is a link on which the pointer rests.
 type Rest struct {
-	Kind  string // of what it leads to: symbol, word, file, text, ticket or commit; or ""
-	Path  string // of a file, a text or the index.md of a ticket
-	Thing any    // a Symbol, a Word or a Commit
-	From  string // the text with the link, or ""
+	Kind  string   // of what it leads to: symbol, word, file, text, ticket or commit; or ""
+	Path  string   // of a file, a text or the index.md of a ticket
+	Lines []string // of a text
+	Thing any      // a Symbol, a Word or a Commit
+	From  string   // the text with the link, or ""
 	// if a rule of the script has made the link:
 	Rule, Word, To string
 }
@@ -75,7 +76,7 @@ func (s *Script) Card(ctx context.Context, l Rest) ([]Block, error) {
 		if n := s.rules.view(l.Path); n >= 0 {
 			view = s.rules.Views[n].Name
 		}
-		l.Thing = textOf(s.project, l.Path, owners(s.project.Work()))
+		l.Thing = documentOf(s.project, l.Path, l.Lines)
 	case "file":
 		l.Thing = fileOf(s.project, l.Path, owners(s.project.Work()))
 	}

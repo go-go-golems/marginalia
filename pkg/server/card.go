@@ -1,10 +1,12 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/http"
 	"net/url"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
@@ -147,7 +149,8 @@ func (s *Server) ownCard(l *script.Rest, id, place, at, facet string) ([]script.
 		}
 		l.Path = id
 		if d, ok := s.project.Document(id); ok && at == "" && l.Kind == "text" {
-			return s.textCard(id, d.Title, d.About, d.Words, place, facet), id, nil
+			l.Lines = s.repo.Lines(id, "")
+			return s.textCard(id, cmp.Or(d.Title, path.Base(id)), d.About, d.Words, place, facet), id, nil
 		}
 		l.Kind = "file"
 		return s.fileCard(id, at, place), id, nil

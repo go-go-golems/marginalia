@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-go-golems/marginalia/pkg/config"
 	"github.com/go-go-golems/marginalia/pkg/links"
+	"github.com/go-go-golems/marginalia/pkg/project"
 )
 
 type viewRule struct {
@@ -58,6 +59,23 @@ type section struct {
 	Text  string `json:"text"` // below the title, with all sections inside of it
 }
 
+// documentOf is the text f with its metadata and its sections. lines are those of the file.
+func documentOf(p *project.Project, f string, lines []string) document {
+	d, _ := p.Document(f)
+	out := document{textOf(p, f, owners(p.Work())), path.Base(f), d.Front, []section{}}
+	if out.Front == nil {
+		out.Front = map[string]any{}
+	}
+	if config.IsHTML(f) {
+		return out
+	}
+	for _, x := range links.Sections(lines) {
+		text := strings.Join(lines[x.First:x.End], "\n")
+		out.Sections = append(out.Sections, section{x.Title, x.Level, x.First, len(strings.Fields(text)), text})
+	}
+	return out
+}
+
 // view gives the number of the first view for a file, or -1.
 func (r *rules) view(f string) int {
 	for i, v := range r.Views {
@@ -80,15 +98,7 @@ func (s *Script) View(ctx context.Context, f string, lines []string) *View {
 	}
 	out := &View{Name: s.rules.Views[n].Name}
 	if err == nil {
-		d, _ := s.project.Document(f)
-		doc := document{textOf(s.project, f, owners(s.project.Work())), path.Base(f), d.Front, []section{}}
-		if !config.IsHTML(f) {
-			for _, x := range links.Sections(lines) {
-				text := strings.Join(lines[x.First:x.End], "\n")
-				doc.Sections = append(doc.Sections, section{x.Title, x.Level, x.First, len(strings.Fields(text)), text})
-			}
-		}
-		err = s.rules.ask(ctx, brief, "view", map[string]any{"n": n, "doc": doc, "today": time.Now().Format(time.DateOnly)}, out)
+		err = s.rules.ask(ctx, brief, "view", map[string]any{"n": n, "doc": documentOf(s.project, f, lines), "today": time.Now().Format(time.DateOnly)}, out)
 	}
 	if err != nil {
 		out.Problems = append(out.Problems, "view \""+out.Name+"\": "+err.Error())

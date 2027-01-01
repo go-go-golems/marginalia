@@ -296,7 +296,7 @@ When the pointer rests on a link for half a second, a card says what is there. M
 | `symbol` | what it is, its comment and code, who calls it, where it is explained |
 | `word` | what the glossary says |
 | `file` | the lines that the link names, or the comment at the beginning of the file |
-| `text` | title, first paragraph and number of words; for a link to a heading, the beginning of this section; in an HTML text also a figure or a paragraph with an `id` |
+| `text` | title, `Summary` or first paragraph, path and number of words; also in the list of files; for a link to a heading, the beginning of this section; in an HTML text also a figure or a paragraph with an `id` |
 | `ticket` | title, summary, status and tasks; also when the pointer rests on a ticket in the list of files at the left |
 | `commit` | subject, date and number of files |
 
@@ -333,17 +333,37 @@ What the functions get:
 
 | Kind | Fields |
 |---|---|
-| `ticket`, `text`, `file` | the same as in `tickets()`, `texts()` and `sidebar` |
+| `ticket`, `file` | the same as in `tickets()` and `sidebar` |
+| `text` | the same as a document in a `view`: the fields of `texts()`, and `name`, `front` and `sections` |
 | `symbol` | `name`, `kind`, `path`, `line` and `about`, which is the comment above it |
 | `word` | `word`, `about`, `url` and `from` |
 | `commit` | `id`, `subject`, `date`, `about` and `files`, a number |
 | the name of a `link` | `word`, as it stands in the text, and `to` |
 
-- `c.from` in the context is the path of the text with the link. It is `""` for a ticket in the list of files.
+- `c.from` in the context is the path of the text with the link. It is `""` in the list of files.
 - The name of a `link` works like a kind, as does that of a `view` further below: `card("standard", …)` is for the links of the rule `standard`, also if they lead to another server. It
   counts before the card of the kind.
 - The `hint` of a link is the first line of its card.
 - The functions run when the pointer rests, and may take half a second.
+
+So a card can say what a document is for, and what is in it:
+
+```js
+const { site } = require("marginalia");
+
+module.exports = site("Marginalia")
+  .card("text", c => c
+    .where(d => d.front.DocType === "design-doc")
+    .own()
+    .facts({
+      Status: d => d.front.Status,
+      "When to use": d => d.front.WhenToUse,
+    })
+    .text(d => d.sections
+      .filter(s => s.level === 2)
+      .map(s => `- ${s.title}`)
+      .join("\n")));
+```
 
 ## Kinds of documents
 

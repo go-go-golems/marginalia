@@ -16,6 +16,7 @@ import { selectWork, useServer, useWorld } from '../state/selectors.ts';
 import { useApp, useSend } from '../state/store.ts';
 import {
   isOld,
+  isText,
   milestoneName,
   rawURL,
   srcURL,
@@ -85,12 +86,15 @@ function File({
     { threads, changed } = useServer(),
     current = useCurrentFile() === path,
     [open, waiting] = threads[path] ?? [0, 0],
-    lines = changed[path];
+    lines = changed[path],
+    read = isText(world, path);
   return (
     <a
       data-in=""
       href={srcURL(world, path)}
-      title={path}
+      // a text has a card, in which its path stands
+      data-card={read ? '' : undefined}
+      title={read ? undefined : path}
       aria-current={current ? 'page' : undefined}
     >
       <span>

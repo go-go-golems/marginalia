@@ -47,9 +47,12 @@ test('titles, and a text at the side', async () => {
     'A report 03-third.md\nnew',
     '04-none.md',
   ]);
-  expect(await folder.last().locator('> a').first().getAttribute('title')).toBe(
-    at + 'design/01-long-name.md',
-  );
+  // its card has the path
+  await folder.last().locator('> a').first().hover();
+  await p
+    .locator('#card .facts')
+    .getByText(at + 'design/01-long-name.md')
+    .waitFor();
   await w.picture(p, 'labels');
 
   // a mistake stands once above the list

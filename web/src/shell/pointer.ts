@@ -21,9 +21,12 @@ import { isOld, type World } from '../text/world.ts';
 import { LINK, linkItems } from './linkItems.ts';
 import { showMenu } from './overlay.ts';
 
-// links with a card, and the tickets in the list of files. The place above some code has none: the code is there already
+// in the list of files, tickets and texts have a card
+const LISTED = '[data-ticket], [data-card]';
+// links with a card. The place above some code has none: the code is there already
 const RESTS =
-  '[data-id]:is(a, .nm), .reg, a[data-in]:not(.from), a[data-rule], .why, [data-ticket]';
+  '[data-id]:is(a, .nm), .reg, a[data-in]:not(.from), a[data-rule], .why, ' +
+  LISTED;
 const REST = 550, // milliseconds until the card appears
   LEAVE = 350, // and until it goes away again
   WIDE = 1100; // px; there, source opens beside the first text
@@ -148,8 +151,8 @@ export function usePointer() {
         special = e.ctrlKey || e.metaKey || e.shiftKey || e.button,
         word = t?.closest<HTMLElement>('.lines :is(.nm, .reg), .why'),
         link = t?.closest<HTMLElement>(LINK + ', .nm');
-      // who opens a ticket in the list wants to see its files
-      if (t?.closest('[data-ticket]')) hide();
+      // who opens one in the list wants to see what is in it
+      if (t?.closest(LISTED)) hide();
       if (!t || e.defaultPrevented) return;
       if (!link && !word) {
         if (!inCard(t) && store.getState().card) send(card.hidden());
@@ -179,7 +182,7 @@ export function usePointer() {
       clearTimeout(timer);
       if (inCard(t)) return;
       const word = t.closest<HTMLElement>(RESTS),
-        here = word?.closest('.prose, .lines, .why, [data-ticket]');
+        here = word?.closest('.prose, .lines, .why, ' + LISTED);
       if (here && e.pointerType === 'mouse' && !e.buttons)
         timer = setTimeout(() => {
           resting = true;

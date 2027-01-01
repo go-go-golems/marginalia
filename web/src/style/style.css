@@ -1350,6 +1350,9 @@ a.row:hover b {
 #card > :not(:last-child) {
   margin-bottom: 10px;
 }
+#card > :last-child {
+  margin-bottom: 0;
+}
 #card .hint {
   margin-top: 0;
   color: var(--quiet);
