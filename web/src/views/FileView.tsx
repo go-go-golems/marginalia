@@ -1,5 +1,5 @@
 // A source file, line by line: its names, what changed in it, and its comments.
-import { Fragment, memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, memo, useMemo, useState } from 'react';
 import { api } from '../api/client.ts';
 import type { FileAnswer, Hunk, Thread } from '../api/types.ts';
 import { beginOn } from '../comments/actions.ts';
@@ -20,6 +20,7 @@ import { Copy } from './Copy.tsx';
 import { Failed } from './Failed.tsx';
 import { Frame, type Side, Toggle } from './Frame.tsx';
 import { isPicture, PictureFile } from './PictureFile.tsx';
+import { type Range, usePick } from './usePick.ts';
 import { useArrival, type ViewProps, whileActive } from './useView.ts';
 
 type File = Extract<Address, { kind: 'file' }>;
@@ -59,11 +60,7 @@ export function FileView({ address, active }: ViewProps<File>) {
   );
 }
 
-type Range = [first: number, last: number];
-const upwards = (a: number, b: number): Range => [
-  Math.min(a, b),
-  Math.max(a, b),
-];
+const LINES = { line: '.ln[data-n]', press: '.no' };
 const within = (n: number, r: Range | null) => !!r && n >= r[0] && n <= r[1];
 
 function Source({
@@ -110,7 +107,7 @@ function Source({
       sel,
     }),
     ask = (r: Range) => send(beginOn(key, onLines(r), draft?.kind === 'note')),
-    pick = usePick(on && [on.line, on.end], ask),
+    pick = usePick(LINES, on && [on.line, on.end], ask),
     name = lastPart(f.path);
   return (
     <Frame
@@ -172,47 +169,6 @@ const nameOf = (on: On, kind: string) =>
     : on.line === on.end
       ? 'Comment on line ' + on.line
       : `Comment on lines ${on.line} to ${on.end}`;
-
-// Lines are picked by a press on their numbers, or a drag over them. With Shift, the
-// lines that are picked already are extended.
-function usePick(chosen: Range | null, done: (r: Range) => void) {
-  const [drag, setDrag] = useState<Range | null>(null),
-    stop = useRef<() => void>(undefined);
-  useEffect(() => () => stop.current?.(), []);
-  const begin = (e: React.PointerEvent<HTMLElement>) => {
-    const line = (x: Element | null) => {
-        const n = x?.closest<HTMLElement>('.ln[data-n]')?.dataset.n;
-        return n ? +n : null;
-      },
-      root = e.currentTarget,
-      number = (e.target as Element).closest('.no'),
-      n = number && line(number);
-    if (!n || e.button) return;
-    e.preventDefault();
-    const from = e.shiftKey && chosen ? chosen[0] : n;
-    let range = upwards(from, n);
-    setDrag(range);
-    const over = (m: PointerEvent) => {
-        const under = document.elementFromPoint(m.clientX, m.clientY),
-          to = root.contains(under) && line(under);
-        if (to) setDrag((range = upwards(from, to)));
-      },
-      end = (up?: PointerEvent) => {
-        document.removeEventListener('pointermove', over);
-        document.removeEventListener('pointerup', end);
-        document.removeEventListener('pointercancel', cancel);
-        stop.current = undefined;
-        setDrag(null);
-        if (up) done(range);
-      },
-      cancel = () => end();
-    document.addEventListener('pointermove', over);
-    document.addEventListener('pointerup', end);
-    document.addEventListener('pointercancel', cancel);
-    stop.current = cancel;
-  };
-  return { range: drag ?? chosen, begin };
-}
 
 // what changed: new lines, and those that were there before one
 function changes(hunks: Hunk[], length: number) {

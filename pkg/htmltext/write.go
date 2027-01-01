@@ -337,6 +337,9 @@ func (p *writer) node(n *html.Node) {
 			p.out.WriteString(` data-lang="` + m[1] + `"`)
 		}
 	}
+	if name == "pre" {
+		p.out.WriteString(" " + mark + `="` + strconv.Itoa(begins(n)) + `"`)
+	}
 	p.out.WriteString(">")
 	if name == "img" {
 		p.picture = true
@@ -370,6 +373,25 @@ func (p *writer) node(n *html.Node) {
 		p.out.WriteString(" ")
 		p.text.WriteString(" ")
 	}
+}
+
+// begins gives the line of the file on which the first line of a <pre> stands.
+func begins(n *html.Node) int {
+	line := 0
+	for n != nil && n.Type != html.TextNode {
+		if n.Type == html.CommentNode {
+			line += strings.Count(n.Data, "\n")
+			n = n.NextSibling
+			continue
+		}
+		for _, key := range []string{mark, first} {
+			if l, err := strconv.Atoi(attr(n, key)); err == nil {
+				line = max(line, l)
+			}
+		}
+		n = n.FirstChild
+	}
+	return line
 }
 
 // touches: a style can put space behind a <span>, as in <span>5.1</span>Why. We do not have

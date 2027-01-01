@@ -55,6 +55,9 @@ type Options struct {
 // where an element was.
 const mark = "data-line"
 
+// first is one for <pre> and <code>: the line on which their content begins.
+const first = "data-first"
+
 func Read(source string, o Options) Text {
 	t := Text{}
 	marked := t.scan(source)
@@ -114,7 +117,7 @@ func (t *Text) describe(root *html.Node) {
 // mark in each start tag, and keeps what is said on which line.
 func (t *Text) scan(source string) string {
 	z, out, line := html.NewTokenizer(strings.NewReader(source)), strings.Builder{}, 1
-	code, pre, away := 0, 0, 0
+	code, pre, away, at := 0, 0, 0, 0
 	depth := func(name string, by int) {
 		switch {
 		case name == "code":
@@ -128,6 +131,7 @@ func (t *Text) scan(source string) string {
 	for {
 		kind := z.Next()
 		raw := string(z.Raw())
+		at += len(raw)
 		switch kind {
 		case html.ErrorToken:
 			out.WriteString(raw)
@@ -137,8 +141,16 @@ func (t *Text) scan(source string) string {
 			for end < len(raw) && !strings.ContainsRune(" \t\r\n\f/>", rune(raw[end])) {
 				end++
 			}
-			out.WriteString(raw[:end] + " " + mark + `="` + strconv.Itoa(line) + `"` + raw[end:])
+			out.WriteString(raw[:end] + " " + mark + `="` + strconv.Itoa(line) + `"`)
 			tag := z.Token()
+			if tag.Data == "pre" || tag.Data == "code" {
+				begins := line + strings.Count(raw, "\n")
+				if rest := strings.TrimPrefix(source[min(at, len(source)):], "\r"); tag.Data == "pre" && strings.HasPrefix(rest, "\n") {
+					begins++ // a line break right behind <pre> does not count
+				}
+				out.WriteString(" " + first + `="` + strconv.Itoa(begins) + `"`)
+			}
+			out.WriteString(raw[end:])
 			if kind == html.StartTagToken {
 				depth(tag.Data, 1)
 			}

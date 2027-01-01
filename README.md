@@ -106,7 +106,7 @@ marginalia serve                 # http://127.0.0.1:8767
 ```
 
 Without settings, it shows the Markdown files at the top and in `docs/` or `doc/`, and all of the source. Press a line number, or the
-`+` beside a paragraph, and write a comment. Then, in another terminal:
+`+` beside a paragraph or a line of a listing, and write a comment. Then, in another terminal:
 
 ```console
 $ marginalia comments pending

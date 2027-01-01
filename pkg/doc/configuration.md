@@ -98,6 +98,8 @@ comments, an outline and links to the source:
 - When the pointer rests on a link to a place, such as `#fig-2-3`, the card shows what is there: the figure, table, listing or paragraph with
   this `id`, or the beginning of the section below a heading.
 - A comment belongs to lines of the file, as in Markdown. A file of one single long line shows all its comments at the end.
+- In a listing (`<pre>`), one can comment on each line, or on several with a drag over their `+`. Such a comment stands below its line. It is the
+  same for code in Markdown.
 
 **Tickets** of docmgr need no collection. Each `ttmp/<date>/<folder>/index.md` with a `Ticket:` in its front matter is one. The page has
 them in `/tickets`, and the steps of their diaries in `/diary`. So call a diary of your own something else than "Diary".

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -57,7 +58,7 @@ func TestBlocks(t *testing.T) {
 		`fills them, see <a href="#s2-2">below</a> and <a href="#ch10">chapter 10</a>.</p>`, html(2))
 	require.Equal(t, "<span>2.1</span> Entries", html(5))
 	require.Contains(t, html(6), `<th colspan="2">Meaning</th>`)
-	require.Equal(t, `<pre><code data-lang="c">map(&amp;all, root,`+"\n    0, 0);</code></pre>", html(7))
+	require.Equal(t, `<pre data-line="19"><code data-lang="c">map(&amp;all, root,`+"\n    0, 0);</code></pre>", html(7))
 	require.Contains(t, html(9), "<p><span>Playground 2.1</span> <b>Walk</b></p>")
 }
 
@@ -77,6 +78,44 @@ func TestSaid(t *testing.T) {
 		require.NotContains(t, s.Text, "A\u00a0B", "words in a drawing cannot be links")
 	}
 	require.Equal(t, []Link{{5, "#s2-2"}, {5, "#ch10"}}, x.Links, "without those of the <nav>")
+}
+
+// Line k of a listing is line data-line + k of the file, wherever the code begins.
+func TestLinesOfCode(t *testing.T) {
+	for _, s := range []string{
+		"<p>a</p>\n<pre><code>one\ntwo</code></pre>",
+		"<figure>\n<figcaption>1</figcaption>\n\n<pre class=a><code class='language-c'><span>one</span>\ntwo</code></pre></figure>",
+		"<pre>\n<code>one\ntwo\n</code></pre>",
+		"<pre><code>\none\ntwo</code></pre>",
+		"<pre>\none\ntwo</pre>",
+		"<pre>\r\none\r\ntwo</pre>",
+		"<pre\n  class=a\n>one\ntwo</pre>",
+		"<pre><code\n  class=a\n  data-first=70 data-line=80>one\ntwo</code></pre>",
+		"<pre><!-- a\nb --><code>one\ntwo</code></pre>",
+		"<pre><!-- a\nb -->one\ntwo</pre>",
+		"<ul><li>a\n<pre><code>one\ntwo</code></pre></ul>",
+	} {
+		blocks, found := Read(s, Options{}).Blocks, false
+		for _, b := range blocks {
+			m := regexp.MustCompile(`(?s)<pre data-line="(\d+)">(.*?)</pre>`).FindStringSubmatch(b.HTML)
+			if m == nil {
+				continue
+			}
+			found = true
+			at, err := strconv.Atoi(m[1])
+			require.NoError(t, err)
+			code := strings.Split(strings.TrimSuffix(regexp.MustCompile(`<[^>]*>`).ReplaceAllString(m[2], ""), "\n"), "\n")
+			lines := strings.Split(strings.ReplaceAll(s, "\r", ""), "\n")
+			require.Contains(t, code, "one")
+			for k, c := range code {
+				require.Contains(t, lines[at-1+k], c, "line %d of %q", at+k, s)
+				if c != "" {
+					require.Regexp(t, `\b`+c+`\b`, lines[at-1+k])
+				}
+			}
+		}
+		require.True(t, found, s)
+	}
 }
 
 func TestPlacesWithoutWords(t *testing.T) {
@@ -252,7 +291,8 @@ func listed(t *testing.T, source, out string) []string {
 			}
 			require.True(t, kept[n.Data] && n.Namespace == "", "%s gave <%s>: %s", source, n.Data, out)
 			for _, a := range n.Attr {
-				require.True(t, attributes[n.Data][a.Key] || n.Data == "code" && a.Key == "data-lang",
+				require.True(t, attributes[n.Data][a.Key] || n.Data == "code" && a.Key == "data-lang" ||
+					n.Data == "pre" && a.Key == mark && number.MatchString(a.Val),
 					"%s gave %s=: %s", source, a.Key, out)
 			}
 		}

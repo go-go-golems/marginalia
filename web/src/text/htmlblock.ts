@@ -1,5 +1,6 @@
 // A block of an HTML text, with our links. The server has written it from its list of
 // elements: each < begins a tag, and all others are &lt;. See pkg/htmltext.
+import { numbered } from './codelines.ts';
 import { highlight, langNamed } from './highlight.ts';
 import { esc, tag } from './html.ts';
 import { linked } from './links.ts';
@@ -19,12 +20,21 @@ const plain = (s: string) =>
 const value = (tag: string, name: string) =>
   plain(new RegExp(` ${name}="([^"]*)"`).exec(tag)?.[1] ?? '');
 
-export function htmlBlock(b: Block, ctx: Context): string {
+// The server says with which line of the file a listing begins.
+const listing = (html: string, first: number) => {
+  const only = /^(<code[^>]*>)((?:(?!<\/?code)[^])*)(<\/code>)$/.exec(html);
+  return only
+    ? only[1]! + numbered(only[2]!, first) + only[3]!
+    : numbered(html, first);
+};
+export function htmlBlock(b: Block, ctx: Context, lines = false): string {
   const old = speaksOfOld(ctx.world, b.text),
     parts = b.html!.split(/(<[^>]*>)/);
   let out = '',
     code = 0,
     pre = false,
+    before = '', // what stands before the listing that we are in
+    first = 0, // and its first line, if they shall have numbers
     formula = false, // in <math>: only what is code there can be a name
     link: string | null = null; // how the link ends that we are in
   parts.forEach((x, i) => {
@@ -65,7 +75,16 @@ export function htmlBlock(b: Block, ctx: Context): string {
       return;
     }
     if (name === 'code') code += end ? -1 : 1;
-    if (name === 'pre') pre = !end;
+    if (name === 'pre') {
+      pre = !end;
+      if (end) out = before + (first ? listing(out, first) : out) + '</pre>';
+      else {
+        before = out + '<pre>';
+        out = '';
+        first = lines ? +value(x, 'data-line') : 0;
+      }
+      return;
+    }
     if (name === 'math') formula = !end;
     if (name === 'table')
       out += end ? '</table></div>' : '<div class="tw"><table>';

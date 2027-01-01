@@ -798,10 +798,56 @@ code {
 }
 .prose pre code {
   font-size: inherit;
+  line-height: inherit;
 }
-.prose pre a {
+.prose pre a:not(.here a) {
   color: inherit;
   text-decoration-color: transparent;
+}
+/* a line of a listing, as wide as the listing, with its button at the left */
+.cl {
+  display: block;
+  position: relative;
+  margin: 0 -16px;
+  padding: 0 16px;
+}
+.cl .on {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 16px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  opacity: 0;
+  user-select: none;
+  touch-action: none;
+}
+.cl .on::before {
+  content: '+';
+}
+.cl:hover > .on {
+  opacity: 0.8;
+}
+.cl.has {
+  box-shadow: inset 2px 0 color-mix(in srgb, var(--gone) 55%, transparent);
+}
+.cl.sel {
+  background: color-mix(in srgb, var(--link) 12%, transparent);
+}
+/* and a comment on it, which stays when the listing is scrolled to the side */
+.here {
+  position: sticky;
+  left: 16px;
+  margin: 6px 0 10px;
+  white-space: normal;
+  font: 400 14px/1.55 var(--sans);
+}
+.prose .here .thread {
+  margin: 0;
 }
 .prose .from {
   display: block;
