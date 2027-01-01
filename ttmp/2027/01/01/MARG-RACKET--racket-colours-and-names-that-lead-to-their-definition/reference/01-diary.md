@@ -359,6 +359,9 @@ One report on both tickets is in the vault go-go-parc, in `Projects/2027/01/01/`
 - A draft said that most of the 42 seconds are spent in two files. It is 16 of them. It also said that most of the 6 seconds of a second run go to files that cannot be expanded.
   I measured this afterwards: 5 of 6.
 
+- Correction: Step 3 and the report said that `interp_exp` is a method of more than 20 classes. It is 19, and there is one plain function with this name, in `interp-Lint.rkt`.
+  The links of the chapter lead to this function. The report had sounded as if there were no link. I saw it when I looked at the running page, and corrected the report and the guide.
+
 ### Remaining requirements and next action
 
 - The branch `task/books` is not pushed.

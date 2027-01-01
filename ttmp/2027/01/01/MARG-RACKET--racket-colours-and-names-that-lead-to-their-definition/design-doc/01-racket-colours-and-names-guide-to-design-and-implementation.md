@@ -195,7 +195,7 @@ writing, and for a library that is not installed.
 | Is the exact program a part of Marginalia, as `use: go` is? | No, an example to copy | It needs Racket, and can be read and changed in the repository that uses it. Python is the same |
 | `interp-Lvar` in a sentence, without backquotes? | No link | The rule of today: outside of code, a name needs its brackets |
 | What `item-price` means, made by `(struct item (price))` | `item`, if the exact program runs | check-syntax itself says that this part of the word is the struct. |
-| A method that several classes have, in a text | No link, unless a function has the name, too | In the book's code, `interp_exp` is a method of more than 20 classes |
+| A method that several classes have, in a text | No link, unless a function has the name, too | In the book's code, `interp_exp` is a method of 19 classes, and one plain function has this name |
 | Scheme, Lisp, Clojure | Not now | Their definitions have other forms. Colours work for what is called `scheme` in a listing |
 
 ## Security
