@@ -2,6 +2,7 @@
 // the studio #p-PICTURE or #r-ROUND. The view may
 // still have to load, so the place is kept until it is there.
 import { flushSync } from 'react-dom';
+import { up } from '../shell/inside.ts';
 import { prefs } from '../state/prefs.ts';
 import type { Thunk } from '../state/store.ts';
 import { lookFor } from '../studio/look.ts';
@@ -9,8 +10,7 @@ import { lookFor } from '../studio/look.ts';
 const goals = new Map<string, string>(); // key of a view -> the place to go to
 export const viewElement = (key: string) =>
   document.querySelector<HTMLElement>(`.dview[data-key="${CSS.escape(key)}"]`);
-export const viewAround = (e: Element | null | undefined) =>
-  e?.closest<HTMLElement>('.dview') ?? null;
+export const viewAround = (e: Element | null | undefined) => up(e, '.dview');
 export const scroller = (view: Element) =>
   view.querySelector<HTMLElement>('.vscroll');
 

@@ -1,0 +1,118 @@
+## What problem this solves
+
+Marginalia already has a useful behavior for ordinary prose: a reference like `` `Draw()` in src/image.go `` is turned into links, and hovering one shows a card with the function’s comment, first line, and location. Pressing it opens the source in a tab beside the text. That behavior lives in `pointer.ts`, which recognizes links carrying `data-in`, `data-id`, or `data-rule`/`data-hint`.
+
+Diagrams bypass this entirely. Mermaid produces ordinary `<a>` links that the browser follows as normal page navigation, so relative paths go to the wrong place and there is no card. Inline SVG is rendered as an `<img>` data URI, which is deliberately inert: no scripts, no loads, no clickable links. The guide wants to preserve that safety while making diagram links and names behave like prose links.
+
+The core approach is:
+
+- Add `drawing.ts` with `link(svg, ctx)` to rewrite author-written anchors and wrap recognized names in new anchors.
+- Pass a `Context` through `Html` to custom diagram elements so they can resolve names.
+- For Mermaid, apply `link()` to the already-rendered SVG.
+- For inline SVG, parse the source, sanitize it into a copy, and put that copy in a shadow root only if it actually contains links. Otherwise keep the original `<img>`.
+- Bridge shadow-DOM pointer events back to `pointer.ts`.
+- Teach `marginalia check` to inspect Mermaid and SVG blocks for links and words.
+
+The security model is the important part: comments can contain arbitrary SVG, so the SVG must not become live page DOM until it has passed an allowlist, URL restrictions, and the existing CSP as a second fence. The shadow root also isolates styles and IDs from the host page.
+
+## Normal use trace
+
+1. A writer puts a Mermaid block in `docs/a.md`, with `click Box href "../src/image.go#L4"` and a label such as `calls Draw()`.
+2. The server sends HTML containing `<mermaid-picture>`.
+3. React’s `Html` renders the block and then assigns `ctx` to the diagram element.
+4. Mermaid renders its SVG. `link(svg, ctx)` runs over it:
+   - The author’s `<a>` is resolved with `target(url, ctx)`. Relative `../src/image.go#L4` becomes an in-app URL with `data-in`.
+   - Text nodes inside labels go through `refs()`. In `calls Draw()`, `Draw()` is recognized and wrapped in `<a data-in data-id="src/image.go/Draw" href="...">`.
+5. The reader moves the pointer from outside the drawing onto `Draw`. At the document, the event target is retargeted to `<svg-picture>`, but the real element is available through `composedPath()[0]`. `pointer.ts` finds the anchor and shows the card.
+6. The reader moves from `Draw` to another name inside the same drawing. The document does not receive a `pointerover` because both internal targets retarget to the same host. `<svg-picture>` catches the internal transition and re-emits it as `inside`.
+7. The reader presses the link. `pointer.ts` sees `data-in` and opens the source in a tab rather than loading the page.
+
+For an inline SVG, the same final steps apply, but `<svg-picture>` first decodes the SVG source from the `<img>`, parses it with `DOMParser`, builds an allowlisted copy, runs `link()`, and only then attaches the shadow root. If the copy has no links, it retains a `<slot>` so the original `<img>` remains visible.
+
+## Failure trace
+
+A dead link is the simplest failure. If the author writes `../src/gone.go` or `javascript:...`, `target()` returns `null`, so `link()` removes the `<a>` and leaves its children as plain text. The reader sees words, not a link.
+
+An attack is handled earlier. If an SVG contains `<script>`, `<foreignObject>`, `onload`, `data-ticket`, or `href="javascript:..."`, those elements or attributes are absent from the allowlisted copy. `<set attributeName="href" to="javascript:...">` is blocked because animations are not allowed to change `href`. A page-level rule such as `p { display: none }` stays inside the shadow root and cannot affect the page.
+
+Malformed XML also fails closed: if `DOMParser` cannot produce a valid document, or if the copy has no links, the original `<img>` remains.
+
+A pointer failure is more subtle: if `pointer.ts` only looks at `event.target` for `pointerover`, then entering the drawing from outside will look like the pointer entered `<svg-picture>`, not the `<a>` inside it. The guide explicitly mentions `composedPath()[0]` for “press, right button” but not for `pointerover` entry. That is a concrete gap I would test first.
+
+## What I would build first
+
+I would follow the guide’s order, but split step 1 more finely:
+
+1. Build `drawing.ts` around a real Mermaid SVG fixture: first author-`href` rewriting, then the label-name rule, with pure tests for the label predicate and the generated SVG anchors.
+2. Add `ctx` plumbing through `Html` and `<mermaid-picture>`, with a narrow browser test that hovers *into* a Mermaid link, moves between two internal elements, and presses it.
+3. Only then build `<svg-picture>`: first the sanitizer and its attack tests as a pure function, then the shadow root and event bridge.
+
+This is the smallest slice that validates the highest-risk assumptions: `target()`, `refs()`, the label rule, the context lifecycle, and the pointer bridge—without the shadow-DOM complexity. I would not start with the checker, because its extraction rules depend on the same DOM shapes and are prone to false positives.
+
+## Where I had to guess or jump ahead
+
+**“`Context` is an object that exists: it says which file the text is in, which files there are, what the names in the text mean, and for which words a script has a rule.”**  
+I interpreted this as a bundle containing the current file path, a repository file index, a symbol/name-resolution table, and script rule lookup. But the guide never gives its fields, who constructs it, or how two contexts are compared. I needed that definition much earlier because `link`, `target`, and `refs` all depend on it.
+
+**“`export function link(svg: Element, ctx: Context): number;`” and “`refs(text, ctx, code, old)`”**  
+The `old` parameter is never explained. I guessed it represents existing links or prior replacements, but I do not know whether `refs` mutates text, returns nodes, replaces an old set of anchors, or needs the original unlinked text. That matters for re-linking when context arrives late.
+
+**“Each diagram keeps what was drawn without our links, and makes them anew when it gets another context.”**  
+I guessed each diagram stores a pristine SVG or source string and rebuilds links from that. The guide does not describe where that pristine copy lives, or how a diagram removes old links before relinking. Without this, calling `link()` twice could wrap names twice.
+
+**“Some pages make a new object with the same content each time they are drawn. So the diagram compares the fields, and does nothing if they are the same.”**  
+I guessed shallow or deep value equality over `Context`. The actual comparison semantics are not specified, so an implementer could either relink constantly or miss a meaningful change.
+
+**“for (const e of box.current!.querySelectorAll<Drawing>(DRAWINGS)) e.context = ctx;”**  
+`Drawing` and `DRAWINGS` appear without definition. I inferred `Drawing` is a custom-element interface with a `context` setter and `DRAWINGS` is a selector for `<mermaid-picture>` and `<svg-picture>`. That contract should be stated before the snippet.
+
+**“A label has no backquotes. The rule is: a label is read as a sentence, unless it is one word that can only be a name, with `_` or a capital letter inside: `map_image`, `showCard`, `DocumentView`. So a box ”Start“ is no link to a function `Start`, and the author writes `Start()` if it is meant.”**  
+I interpreted “capital letter inside” as an internal capital after the first character, so `showCard` and `DocumentView` qualify while `Start` does not. But that is not what the literal words say: `Start` also has a capital letter. I needed the exact predicate or regex.
+
+**“Each piece of text that is in no link goes through `refs`.”**  
+I assumed “label” means an SVG `<text>` or `<tspan>` text node. But Mermaid often renders labels as HTML inside `<foreignObject>`, not as SVG `<text>`. If `link()` only walks `<text>`, Mermaid name links may not work in the default Mermaid configuration. I needed the guide to say which DOM shapes count as labels for Mermaid versus SVG.
+
+**“From it, a new tree is written with elements and attributes from a list.”**  
+The list is not in the guide. I guessed the implementer would derive it from the prose, but security depends on the exact allowlist and on handling cases such as both `href` and `xlink:href` being present. I needed the actual lists and precedence rules.
+
+**“`<svg-picture>` listens itself, and passes such a move on as an event `inside` with the original one. `pointer.ts` treats both in the same way.”**  
+I guessed the event contract: when does `<svg-picture>` emit `inside`? Only for transitions wholly inside the shadow tree, or also for entry from outside? Is the event composed or dispatched directly on the host? How does `pointer.ts` avoid processing both the original `pointerover` and a synthetic `inside` for the same entry? I needed that contract before writing the event bridge.
+
+**“In `<a>`, `target` decides.”**  
+“target” is overloaded: there is the resolver function `target(url, ctx)` and the HTML `target="_blank"` attribute. I had to infer that “`target` decides” means the resolver function, not the element’s `target` attribute. The guide should distinguish them, perhaps as `resolveTarget()` versus `target`.
+
+**“It leaves out everything between ```` ``` ````, because that is an example. Diagrams are none.”**  
+I inferred “Diagrams are none” means “diagrams are not left out” or “diagrams are no exception.” Literally it says the opposite of what the section wants. I needed a clearer sentence such as “ordinary code fences are skipped, but diagram fences are not.”
+
+**“For an HTML text there is one more gap. A link `#ch6` to another file of a book is changed by the server (`Options.Link`), but not in a drawing. `drawing` has to do it for `<a>`, too.”**  
+I could not tell whether `drawing` means the client-side `drawing.ts` or server-side drawing processing. Both are mentioned in the same area, and `Options.Link` is explicitly a server concern. I needed to know where chapter-link resolution belongs and why it is not simply handled by the same `target()` path.
+
+## Contradictions and examples that do not line up
+
+**The `Start` example contradicts the literal label rule.**  
+The rule says a single word is a name if it has “a capital letter inside.” `Start` has an initial capital letter, so by the literal wording it should qualify; the example says it must not. The intended distinction is clearly “a capital letter after the first character,” but the text needs to say that.
+
+**“Cards need no change” conflicts with the later scope.**  
+The guide says “Cards need no change,” then later says `Html` receives `ctx` “in cards,” and also that `pointer.ts` needs `up()` and handling for `inside`. I think the intended meaning is “the card UI itself needs no new rendering logic,” but as written it understates changes to `pointer.ts` and card HTML contexts. It also hides the fact that pointer lookup over shadow DOM must change for entry events.
+
+**The href example looks self-contradictory without the URL convention.**  
+The table says `../src/image.go#L4` from `docs/a.md` resolves to `{ in: "/src/src/image.go#L4" }`, while `data-id` uses `src/image.go/Draw`. I can reconstruct that the app is mounted under `/src/` and the repository path is also `src/image.go`, but the guide never states that base-path convention before the table. At first read, the doubled `src` looks like a typo or a path-resolution bug.
+
+**“If there is no link in the copy, the image stays” is ambiguous relative to “a dead link is words.”**  
+Suppose an SVG contains only `<a href="javascript:...">x</a>` or only a dead relative link. If “no link” is measured after `link()` strips the invalid anchor, the image stays; the invalid anchor never enters the page DOM, which is safe, but the e2e test “a dead link is words” cannot inspect a sanitized text copy because the copy was discarded. If “no link” is measured before stripping, a dead anchor would force the shadow-root copy. The guide needs to specify whether the link count is before or after resolution and stripping.
+
+**The `:root` rewrite sits awkwardly with the earlier rejection of stylesheet rewriting.**  
+The guide rejects putting the copy in the main page because renaming IDs, classes, and selectors “needs a reader for CSS. With each gap, a drawing changes the page.” But the shadow-root proposal still says `:root` is replaced by `:host > svg`, which is also a CSS selector rewrite. It is a smaller rewrite, but it still needs a defined, conservative algorithm and a fallback when it cannot be applied safely.
+
+**“Every other line counts as words” is in tension with the checker’s caution.**  
+Counting every Mermaid line except comments means syntax such as `flowchart TD`, `subgraph`, `classDef`, or `style` is treated as words. The guide says the word rules are careful and that “a false one is worse than none,” but it does not say how Mermaid syntax keywords are filtered out. A repository with a file or symbol named like a Mermaid keyword could produce a false finding.
+
+**The pointer event table leaves the entry and duplicate cases underspecified.**  
+The table says `pointerover` from outside into the drawing “comes,” and internal `pointerover` “does not come.” It does not say that the document sees the host as `event.target` on entry, or whether `<svg-picture>` also emits `inside` on entry. `pointer.ts` is said to treat both the same way, but without a precise rule for which transitions emit `inside`, the card can either fail to appear on entry or be processed twice.
+
+<summary>
+This turn: Reviewed the MARG-DRAWINGS design guide as a new developer, tracing normal and failure paths and flagging gaps.
+Session so far: Single-turn design review; no code changed.
+Issues: Undefined Context/Drawing contracts, ambiguous label rule, shadow-DOM event details, URL/CSS sanitizer gaps, and several contradictory examples.
+Next steps: Clarify the Context and event contracts, then implement the pure link/Mermaid slice first.
+</summary>

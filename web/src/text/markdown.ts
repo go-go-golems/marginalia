@@ -18,8 +18,9 @@ function note(name: string, words: string | undefined, ctx: Context) {
 
 // One line: `code`, **bold**, *italics*, [links](to), files and names. A link's
 // own text gets no links inside it.
+// Code can stand between more than one `, and then have a ` in it.
 const PIECE =
-  /(`[^`]+`)|!?\[((?:`[^`]*`|[^\]`])+)\]\(([^()\s]+)\)|(https?:\/\/[^\s<)`]*[^\s<)`.,:;!?])|\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g;
+  /(?<!`)(`+)(?!`)([^]*?[^`])\1(?!`)|!?\[((?:`[^`]*`|[^\]`])+)\]\(([^()\s]+)\)|(https?:\/\/[^\s<)`]*[^\s<)`.,:;!?])|\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g;
 function inline(s: string, ctx: Context, old: boolean, inLink = false): string {
   const parts: string[] = [],
     keep = (h: string) => '\u0001' + (parts.push(h) - 1) + '\u0002',
@@ -28,9 +29,12 @@ function inline(s: string, ctx: Context, old: boolean, inLink = false): string {
   // what must stay in one piece is cut out first and put back at the end
   const cut = s
     .replace(/[\u0001\u0002]/g, '')
-    .replace(PIECE, (m, code, text, url, bare, name, words) => {
+    .replace(PIECE, (m, _, code, text, url, bare, name, words) => {
       if (name) return keep(note(name, words, ctx));
-      if (code) return keep(`<code>${links(code.slice(1, -1), true)}</code>`);
+      if (code)
+        return keep(
+          `<code>${links(code.replace(/^ ([^]*\S[^]*) $/, '$1'), true)}</code>`,
+        );
       if (bare) return keep(anchor(target(bare, ctx), esc(bare)));
       const shown = m[0] === '!' && picture(url, ctx),
         img = `<img src="${esc(shown)}" alt="${esc(text)}" loading="lazy">`;
@@ -117,13 +121,14 @@ export function blocks(text: string, facets?: string[]): Block[] {
       i++;
       continue;
     }
-    if (l.startsWith('```')) {
+    const fence = /^```+/.exec(l)?.[0]; // one of four can have one of three in it
+    if (fence) {
       i++;
-      while (i < ls.length && !ls[i]!.startsWith('```')) i++;
+      while (i < ls.length && !ls[i]!.startsWith(fence)) i++;
       i++;
       const text = ls.slice(a + 1, i - 1).join('\n');
       i = Math.min(i, ls.length);
-      add('code', a, text, l.slice(3).trim());
+      add('code', a, text, l.slice(fence.length).trim());
       continue;
     }
     const h = /^(#{1,6}) (.*)/.exec(l);
@@ -214,20 +219,31 @@ function tableHTML(text: string, one: One) {
     ),
   );
 }
+// Written into a page, an <svg> needs no xmlns. An image needs it, or it is broken
+function asImage(svg: string) {
+  const head = /^[^]*?<svg\b[^>]*/.exec(svg)?.[0];
+  if (!head) return svg;
+  let more = '';
+  if (!/\sxmlns\s*=/.test(head)) more += ' xmlns="http://www.w3.org/2000/svg"';
+  if (/\sxlink:/.test(svg) && !/\sxmlns:xlink\s*=/.test(head))
+    more += ' xmlns:xlink="http://www.w3.org/1999/xlink"';
+  return svg.replace(/<svg\b/, '<svg' + more);
+}
 // first: the line of the file with which the code begins, to number its lines
 function codeHTML(b: Block, ctx: Context, one: One, first = 0) {
-  // ```mermaid and ```svg are drawn. The words behind that are the caption. As
-  // an image, an SVG cannot run anything, not even one from a comment
+  // ```mermaid and ```svg are drawn. The words behind that are the caption. As an
+  // image, an SVG cannot run anything, not even one from a comment. What takes its
+  // place if there are links in it: svg.ts
   const info = b.info ?? '',
     drawn = /^(mermaid|svg)\b\s*(.*)$/.exec(info);
   if (drawn) {
-    const src = 'data:image/svg+xml,' + encodeURIComponent(b.text),
+    const src = 'data:image/svg+xml,' + encodeURIComponent(asImage(b.text)),
       alt = drawn[2] || 'A drawing';
     return tag(
       'figure.drawn',
       {},
       drawn[1] === 'svg'
-        ? `<img src="${esc(src)}" alt="${esc(alt)}">`
+        ? `<svg-picture><img src="${esc(src)}" alt="${esc(alt)}"></svg-picture>`
         : `<mermaid-picture><pre>${esc(b.text)}</pre></mermaid-picture>`,
       !!drawn[2] && tag('figcaption', {}, one(drawn[2])),
     );

@@ -4,13 +4,14 @@ import { viewAround } from '../navigation/arrive.ts';
 import { openAt } from '../navigation/open.ts';
 import { selectWorld } from '../state/selectors.ts';
 import type { Thunk } from '../state/store.ts';
+import { up } from './inside.ts';
 import { copy, type Item } from './overlay.ts';
 
 export const LINK = 'a[data-in]';
 export const linkItems =
   (target: Element): Thunk<Item[]> =>
   (send, get) => {
-    const link = target.closest(LINK),
+    const link = up(target, LINK),
       w = selectWorld(get()),
       a = link && w && parse(link.getAttribute('href')!, w),
       by = viewAround(target)?.dataset.key ?? get().dock.focus;

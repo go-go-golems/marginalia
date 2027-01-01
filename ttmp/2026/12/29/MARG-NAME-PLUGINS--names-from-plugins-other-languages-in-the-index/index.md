@@ -10,7 +10,7 @@ Intent: long-term
 Owners: []
 RelatedFiles: []
 ExternalSources: []
-Summary: ""
+Summary: 'Programs that know a language say what a name means: clang, Go, SCIP, or a command of the repository'
 LastUpdated: 2026-12-29T15:20:15.688404854-05:00
 WhatFor: ""
 WhenToUse: ""
@@ -20,7 +20,11 @@ WhenToUse: ""
 
 ## Overview
 
-<!-- Provide a brief overview of the ticket, its goals, and current status -->
+Programs that know a language say what a name in the source means: clang for C, Go's type checker, indexers for SCIP such as the one for TypeScript, or a command of the
+repository. They run in the background, and only with the permission of the person at the computer. It is merged, and described in `marginalia help name-sources`.
+
+- `design-doc/`: the guide, with what was decided and why
+- `reference/01-diary.md`: what was done, and what went wrong
 
 ## Key Links
 

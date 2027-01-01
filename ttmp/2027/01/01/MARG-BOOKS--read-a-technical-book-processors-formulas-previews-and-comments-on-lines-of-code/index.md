@@ -1,7 +1,7 @@
 ---
 Title: 'Read a technical book: processors, formulas, previews and comments on lines of code'
 Ticket: MARG-BOOKS
-Status: active
+Status: complete
 Topics:
     - marginalia
     - reader
@@ -32,7 +32,7 @@ Racket, which the book uses, has a ticket of its own: MARG-RACKET.
 
 ## Status
 
-Current status: **active**
+Current status: **complete**
 
 ## Topics
 

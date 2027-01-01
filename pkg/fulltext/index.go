@@ -1,3 +1,5 @@
+// Package fulltext finds the places in texts where some words stand together, with an index
+// on the disk. The index depends on nothing but the files, and can be deleted at any time.
 package fulltext
 
 import (

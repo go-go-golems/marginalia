@@ -10,7 +10,7 @@ Intent: long-term
 Owners: []
 RelatedFiles: []
 ExternalSources: []
-Summary: ""
+Summary: 'The works, pictures and papers of an art direction studio, and comments on a spot in a picture'
 LastUpdated: 2026-12-30T15:41:24.528329182-05:00
 WhatFor: ""
 WhenToUse: ""

@@ -9,9 +9,17 @@ import (
 
 // drawing makes an image of an <svg>. A browser runs nothing in an image and loads nothing
 // for it, so everything in it can stay. It does not see the style of the page either, so it
-// gets a style sheet of its own.
-func drawing(n *html.Node, style string) string {
+// gets a style sheet of its own. If there are links in it, the page makes a copy that has
+// less in it, web/src/text/svg.ts.
+func drawing(n *html.Node, style string, link func(string) string) string {
 	alt, own := attr(n, "aria-label"), copyOf(n)
+	for a := range own.Descendants() {
+		for i, x := range a.Attr {
+			if link != nil && a.Data == "a" && x.Key == "href" {
+				a.Attr[i].Val = link(x.Val)
+			}
+		}
+	}
 	for d := range n.Descendants() {
 		if alt == "" && d.Type == html.ElementNode && d.Data == "title" {
 			alt = strings.Join(strings.Fields(words(d)), " ")

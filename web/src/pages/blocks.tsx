@@ -2,8 +2,8 @@
 // texts are Markdown, so that no script gives HTML to the browser.
 import type { ReactNode } from 'react';
 import type { Group, Line, PageBlock, Shelf } from '../api/types.ts';
-import { Html } from '../shell/Html.tsx';
-import { blockHTML, headingHTML, oneLine, rich } from '../text/markdown.ts';
+import { Html, Rich } from '../shell/Html.tsx';
+import { blockHTML, headingHTML, oneLine } from '../text/markdown.ts';
 import type { Context } from '../text/world.ts';
 import { Row } from './parts.tsx';
 
@@ -47,7 +47,7 @@ function One({ b, ctx, deep = 0, own }: Drawn & { b: PageBlock }) {
   const nothing = <p className="dim">There is nothing in it.</p>;
   switch (b.kind) {
     case 'text':
-      return <Html as="div" className="prose" html={rich(b.text ?? '', ctx)} />;
+      return <Rich className="prose" text={b.text ?? ''} ctx={ctx} />;
     case 'list':
     case 'folders':
       return b.rows?.length || b.folders?.length ? (
@@ -114,7 +114,7 @@ function One({ b, ctx, deep = 0, own }: Drawn & { b: PageBlock }) {
                 </b>
               </p>
             ) : (
-              <Html key={i} as="div" html={blockHTML(x, ctx)} />
+              <Html key={i} as="div" html={blockHTML(x, ctx)} ctx={ctx} />
             ),
           )}
         </div>

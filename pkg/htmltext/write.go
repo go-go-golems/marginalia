@@ -300,7 +300,7 @@ func (p *writer) node(n *html.Node) {
 		return
 	case svg(n):
 		p.picture = true
-		p.out.WriteString(drawing(n, p.o.Style))
+		p.out.WriteString(drawing(n, p.o.Style, p.o.Link))
 		return
 	case math(n):
 		p.formula(n)

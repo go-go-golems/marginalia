@@ -25,7 +25,7 @@ WhenToUse: ""
 
 # List of ideas
 
-Wishes and two mistakes that came up while using Marginalia, to come back to later. Entries 7, 8 and 9 are built, the others are neither decided nor begun. Each entry has the wish in the words of the person who had it, what happens today, and a first thought. "Today" was read in the
+Wishes and two mistakes that came up while using Marginalia, to come back to later. Entries 4, 7, 8, 9 and 10 are built, the others are neither decided nor begun. Each entry has the wish in the words of the person who had it, what happens today, and a first thought. "Today" was read in the
 code at commit `c83e154`. Sizes are estimates: small is one place in the code, medium is server and page, large needs a design first.
 
 The wishes about cards and kinds of documents that need a script are in the ticket MARG-JS.
@@ -35,12 +35,13 @@ The wishes about cards and kinds of documents that need a script are in the tick
 | 1 | Show a file in the file manager | small | |
 | 2 | Write several comments, send them at once | medium | |
 | 3 | Wait for one folder only, with a lock | large | |
-| 4 | A card for every link | medium | |
+| 4 | A card for every link | medium | done, 31 December 2026, in MARG-JS |
 | 5 | What "Explained in" refers to | medium | |
 | 6 | See which words a comment is about | small to medium | |
 | 7 | Mistake: a regular expression with a backquote breaks the colours | small | done, 31 December 2026 |
 | 8 | Mistake: `.cc` files are no links | small | done, 31 December 2026 |
 | 9 | Change the width of the two side columns | small to medium | done, 31 December 2026 |
+| 10 | Copy a Markdown file, or its path | small | done, 31 December 2026 |
 
 ## 1. Show a file in the file manager
 
@@ -94,6 +95,8 @@ what. If two agents wait, both get the same comment, and both answer.
 `Card.tsx` gets these kinds. The table with all of them is in the guide of MARG-JS, section "Cards".
 
 **Relation:** This is the first half of step 7 of MARG-JS. It needs no script and could be made first. Whoever makes it should use the same names for the kinds.
+
+**Built** in MARG-JS, with words for scripts that change the cards: `marginalia help javascript`, "Cards". MARG-BOOKS added places in HTML texts, and MARG-DRAWINGS the links in diagrams.
 
 ## 5. What "Explained in" refers to
 

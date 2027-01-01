@@ -9,7 +9,7 @@ Intent: long-term
 Owners: []
 RelatedFiles: []
 ExternalSources: []
-Summary: ""
+Summary: 'The beginning of Marginalia: the page for the labs of Glimmung OS as one Go program for any repository'
 LastUpdated: 2026-12-29T13:15:45.40653336-05:00
 WhatFor: ""
 WhenToUse: ""
@@ -19,7 +19,11 @@ WhenToUse: ""
 
 ## Overview
 
-<!-- Provide a brief overview of the ticket, its goals, and current status -->
+The beginning of Marginalia. The page on which the labs of Glimmung OS were read became one program in Go, with the page in React inside, that works in any git repository.
+It is merged. The guide still explains the architecture, but newer parts have guides of their own.
+
+- `design-doc/`: the guide, with what was decided and why
+- `reference/01-diary.md`: what was done, and what went wrong
 
 ## Key Links
 

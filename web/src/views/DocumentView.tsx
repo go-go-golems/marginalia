@@ -478,7 +478,7 @@ const PartView = memo(function PartView({
         {p.fold ? (
           <Heading p={p} html={html} shut={shut.has(p.fold)} />
         ) : (
-          <Html as="div" html={html} />
+          <Html as="div" html={html} ctx={ctx} />
         )}
         {p.about && (
           <Html as="p" className="about" html={oneLine(p.about, ctx)} />

@@ -7,6 +7,10 @@
 - `make web` builds the page, `make dev` serves it while it is written, `make lint test test-web` checks everything but the browser, `make build test-browser` that, too.
 - Tests make a repository and a database of their own. Never point one at a `comments.db` that is in use: it is the only copy of what people wrote.
 - How Marginalia is used by an agent: `marginalia help guidebook`.
+- What a user can do is described in `pkg/doc/*.md`, which are the help pages of the program, and in `README.md`. Change them in the same commit as the behaviour. `marginalia check` finds references in them that lead nowhere.
+- `web/src/text/references.json` says where words in a text lead. The page and `pkg/links` both test against it, so a new case belongs there.
+- The words of a `.marginalia.js` are in `pkg/script/grammar.js`. `UPDATE=1 go test ./pkg/script -run TestTypes` writes the expected types anew. Scripts that come with the program are in `pkg/script/packs/`.
+- The pictures in `docs/images/` are made by `web/pictures.mjs`.
 
 ## Build Commands
 

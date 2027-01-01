@@ -921,6 +921,20 @@ mermaid-picture svg {
   height: auto;
   margin: 0 auto 8px;
 }
+/* a link in a diagram: the words say that it is one, and its box when the pointer is there */
+mermaid-picture a :is(text, span),
+mermaid-picture :is(text, span) a {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: 3px;
+}
+mermaid-picture a:hover :is(text, span),
+mermaid-picture :is(text, span) a:hover {
+  text-decoration-color: var(--link);
+}
+mermaid-picture a:hover > :is(rect, circle, ellipse, polygon, path) {
+  stroke: var(--link);
+}
 .prose a:has(> img) {
   display: block;
 }

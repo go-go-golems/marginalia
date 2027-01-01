@@ -23,11 +23,13 @@ comments beside the text. People use the page, and a coding agent uses these com
     marginalia help configuration    which texts there are, and what else can be set
     marginalia help javascript       the same in a script, with pages, links and views of its own
     marginalia help live             scripts that read and answer comments
+    marginalia help name-sources     exact links from names to their definitions, for any language
 
     marginalia config                what is set, and what it finds in this repository
     marginalia texts                 what a reader finds on the page, in order
     marginalia check                 references in the texts that lead nowhere
     marginalia serve                 the page, for as long as this command runs
+    marginalia pack list             rules that come with Marginalia, such as those for tickets
     marginalia run FILE              a script that answers comments, or serves the page in its way`,
 		Version:       version,
 		SilenceUsage:  true,
