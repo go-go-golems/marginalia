@@ -63,7 +63,7 @@ analysis takes 42 seconds, so it needs a memory, and the book writes `_` where i
 
 ### What didn't work
 
-- `support/type-check-Cif.rkt:2:9: collection not found`: nine files need the package `graph`, which is not installed here. These will be searched as
+- `support/type-check-Cif.rkt:2:9: collection not found`: ten files need the package `graph`, which is not installed here. These will be searched as
   text.
 - Files without `#lang`, such as the tests in `support/tests`, are data for the compiler. Expanded, they give nonsense. The program has to leave them out.
 
@@ -184,7 +184,7 @@ compiler that somebody is just writing.
 
 ### What didn't work
 
-- `support/type-check-Cif.rkt:2:9: collection not found`, and the same for eight files that require it or `graph`. They are searched as text.
+- `support/type-check-Cif.rkt:2:9: collection not found`, and the same for nine more that need the package `graph`. Four require a file that is not there. All of them are searched as text.
 - The struct `Var` had no links from other files. Its module exports it with `contract-out`, and the name that arrives is
   `provide/contract-id-Var.1`. In patterns of `match`, nothing arrives at all.
 - One definition differed in kind: in `(define-syntax-rule (define-debug-level name level) …)` the inner list was taken for a definition.
