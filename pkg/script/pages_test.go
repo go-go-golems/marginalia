@@ -82,7 +82,7 @@ func TestPages(t *testing.T) {
 		"lines with own words": {`.list(texts(), x => ({ side: x.words, about: x.about, title: x.collection + ": " + x.title }))
   .list(tickets().take(2), x => ({ to: x.id === "AB-1" ? "https://example.com/" : "/tickets" }))
   .list(texts("Docs"), x => ({ to: tickets && x })));`, `
-- Notes: A | 8 | About A. | /doc/notes/a%20b.md
+- Notes: A | 4 | About A. | /doc/notes/a%20b.md
 - Docs: Z | 2 |  | /doc/docs/z.md
 - About AB-1 | AB-1 |  | https://example.com/
 - About xg-1 | xg-1 |  | /tickets

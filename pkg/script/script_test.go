@@ -105,7 +105,7 @@ func TestSettings(t *testing.T) {
 			f := said.Type().Field(i)
 			if f.Type.Kind() == reflect.Struct {
 				differ(said.Field(i), without.Field(i))
-			} else if f.Tag.Get("yaml") != "-" {
+			} else if f.Name != "Packs" && f.Tag.Get("yaml") != "-" { // a script says .use(docmgr())
 				require.NotEqual(t, without.Field(i).Interface(), said.Field(i).Interface(), f.Name)
 			}
 		}

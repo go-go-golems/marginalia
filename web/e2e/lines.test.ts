@@ -215,10 +215,13 @@ test('a comment stands on its line behind lines that are not shown', async () =>
   await p.keyboard.type('Which one?');
   await p.keyboard.press('Control+Enter');
   await p.locator('.incode', { hasText: 'Which one?' }).first().waitFor();
-  const { threads } = (await v.get('/api/file?path=' + HIDDEN)) as {
-    threads: { at: number; quote: string[] }[];
-  };
-  expect(threads.map(t => [t.at, t.quote])).toEqual([
-    [6, ['three;</code></pre>']],
-  ]);
+  // the page shows it before the server has it
+  await expect
+    .poll(async () => {
+      const { threads } = (await v.get('/api/file?path=' + HIDDEN)) as {
+        threads: { at: number; quote: string[] }[];
+      };
+      return threads.map(t => [t.at, t.quote]);
+    })
+    .toEqual([[6, ['three;</code></pre>']]]);
 });

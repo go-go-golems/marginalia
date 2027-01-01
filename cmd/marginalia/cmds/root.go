@@ -53,7 +53,11 @@ comments beside the text. People use the page, and a coding agent uses these com
 	if err != nil {
 		return nil, err
 	}
-	root.AddCommand(talk, lookup)
+	packs, err := NewPackGroup()
+	if err != nil {
+		return nil, err
+	}
+	root.AddCommand(talk, lookup, packs)
 	if err := common.Add(root, NewServeCommand(), NewConfigCommand(), NewTextsCommand(), NewCheckCommand(), NewDoingCommand(), NewTypesCommand(), NewRunCommand()); err != nil {
 		return nil, err
 	}

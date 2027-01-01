@@ -613,7 +613,7 @@ export const monthName = m => MONTHS[+m - 1];
 
 - One of the files may export a site instead: `export default site("Its name")`. Without that, the title is the name of the folder.
 - Words that can be said once, such as `lead` and `tickets`, may stand in one file only. Otherwise the order of the files would decide.
-- `import` and `require` both work. They load `marginalia` and files of this repository, and nothing else.
+- `import` and `require` both work. They load `marginalia`, the packs that come with it, and files of this repository, and nothing else.
 - Only one of `.marginalia.yaml`, `.marginalia.js` and `.marginalia.d` can be there.
 
 ## Own words
@@ -638,6 +638,76 @@ module.exports = site("Sample")
 ```
 
 `words()` gives all words of the grammar with a sentence about each, for a tool that wants to show them.
+
+## Packs
+
+A **pack** is a set of rules that many repositories can use. One comes with Marginalia, for the tickets of docmgr:
+
+```js
+// .marginalia.d/40-docmgr.js
+import docmgr from "marginalia/docmgr";
+
+export default s => s.use(docmgr());
+```
+
+`docmgr()` is all of it. Each part can also be used alone: `s.use(docmgr.cards, docmgr.diary)`.
+
+| Part | What it does |
+|---|---|
+| `tickets` | tickets in folders by day, and above 30 tickets also by month |
+| `links` | the ID of a ticket in a text opens the ticket. `GOJA-036` finds `GOJA-036-MOVE-JS`, too |
+| `cards` | cards for tickets, and for their tasks, changes, guides and references |
+| `diary` | diaries begin with the newest step, and the others are closed |
+| `files` | titles in place of names in the list of files |
+| `now` | a page "Now": tickets with open tasks, and active ones where nothing is left to do |
+
+**A repository that has tickets and no script uses this pack by itself.** To see tickets without it, write `packs: []` in `.marginalia.yaml`.
+A script has to name the pack, as above.
+
+What the repository says takes the place of what a pack says with the same word. So this one has folders by topic, and everything else from
+the pack. It makes no difference which of the two comes first, or in which file they are:
+
+```js
+import { site, by } from "marginalia";
+import docmgr from "marginalia/docmgr";
+
+export default site("go-go-goja")
+  .use(docmgr())
+  .tickets(t => t.folders(by.topic))
+  .card("ticket", c => c
+    .where(t => t.topics.includes("security"))
+    .text(t => `**${t.title}**: ask before you change it.`));
+```
+
+| Word | If a pack and the repository both have it |
+|---|---|
+| `tickets`, `source`, `lead` and others that are said once | that of the repository counts, as a whole |
+| `page`, `link`, `view`, `search` and `collection`, which have a name | one with the same name counts as a whole, for a page also one with the same address. The others stay |
+| `card`, and the rules in `sidebar` | those of the repository are tried first, and then those of the pack |
+
+If two packs have the same, and the repository does not say it, this is a mistake. `marginalia config` shows which parts of a pack are used, and what
+takes their place.
+
+To change a pack, copy it into the repository. `marginalia pack copy docmgr` writes it to `.marginalia.d/docmgr`, and says what to write in the script.
+A copy stays as it is when Marginalia is updated. `marginalia pack list` shows all parts.
+
+`pack(…)` makes one of your own. Its files belong to the repository, so several repositories can have a copy:
+
+```js
+import { site, pack } from "marginalia";
+
+const house = pack("house", p => p
+  .part("rfc", "RFCs open at their editor", s => s
+    .link("rfc", l => l
+      .match(/\bRFC ?(\d+)\b/)
+      .to(m => "https://www.rfc-editor.org/rfc/rfc" + m[1])))
+  .part("words", "the words of our manual", s => s
+    .glossary("docs/glossary.yaml")));
+
+export default site("Sample").use(house.rfc, house.words);
+```
+
+`part` takes a name, a sentence for those who look for it, and a function that gets the site. `house()` would be both parts.
 
 ## Explanations for the readers
 

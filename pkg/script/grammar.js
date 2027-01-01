@@ -8,7 +8,8 @@ const OURS = /^marginalia\/(grammar|run|live)\.js$/;
 function where() {
   for (const l of new Error().stack.split('\n').slice(1)) {
     const m = /\(?([^\s(]+):(\d+):\d+\(\d+\)\)?$/.exec(l.trim());
-    if (m && !OURS.test(m[1])) return `${m[1]}:${m[2]}`;
+    // a file of a pack has an absolute path
+    if (m && !OURS.test(m[1])) return `${m[1].replace(/^\//, '')}:${m[2]}`;
   }
   return '';
 }
@@ -590,6 +591,20 @@ const KINDS = {
       },
     ],
   },
+  pack: {
+    part: [
+      'one of its parts: a name, a sentence about it, and a function that gets the site',
+      '(name: string, about: string, describe: Part)',
+      (n, name, about, f) => {
+        text(name, 'part');
+        if (n.parts.some(x => x.name === name))
+          fail(`the pack "${n.name}" has two parts "${name}"`);
+        if (!isFunction(f))
+          fail('.part() needs a name, a sentence and a function');
+        n.parts.push({ name, about: text(about, 'part'), describe: f });
+      },
+    ],
+  },
   file: {
     label: [
       'what stands there in place of its name',
@@ -652,14 +667,111 @@ function configure(kind, node, how, parent) {
 }
 function use(b, parts, more) {
   for (const p of parts)
-    if (isFunction(p)) p(b);
+    if (packs.has(p)) below(b, packs.get(p));
+    else if (isFunction(p)) p(b);
     else if (p?.fragment)
       for (const [kind, words] of Object.entries(p.kinds)) {
         if (!Object.hasOwn(KINDS, kind))
           fail(unknown('the grammar', kind, Object.keys(KINDS)));
         Object.assign((more[kind] ??= {}), words);
       }
-    else fail('.use() needs a function or a fragment');
+    else fail('.use() needs a function, a fragment or a pack');
+}
+
+// ---- packs. What one says is kept below what the repository says: in a node of its own,
+// from which whole(…) takes what the repository does not say
+const packs = new WeakMap(), // what .use(…) gets -> the pack, and which of its parts
+  sites = new WeakSet(), // nodes of a site, and of what a pack says about it
+  lower = new WeakMap(); // site -> pack -> { node, used }
+function pack(name, how) {
+  const n = placed({ name: text(name, 'pack'), parts: [] });
+  configure('pack', n, how);
+  if (!n.parts.length) fail(`the pack "${name}" has no part(…)`);
+  const all = () => all,
+    own = Object.fromEntries(n.parts.map(x => [x.name, { pack: name }]));
+  for (const x of n.parts) packs.set(own[x.name], { pack: n, parts: [x] });
+  const names = n.parts.map(x => x.name),
+    given = new Proxy(all, {
+      apply: () => given,
+      get: (_, k) =>
+        quiet(k) || k === '__esModule'
+          ? undefined
+          : (own[k] ?? fail(unknown(`the pack "${name}"`, k, names))),
+    });
+  packs.set(given, { pack: n, parts: n.parts });
+  return given;
+}
+function below(b, { pack, parts }) {
+  const site = nodes.get(b);
+  if (!sites.has(site)) fail('a pack is for the site: s => s.use(…)');
+  const all = lower.get(site) ?? lower.set(site, new Map()).get(site);
+  if (!all.has(pack)) {
+    const node = placed({});
+    sites.add(node);
+    all.set(pack, { node, used: new Set() });
+  }
+  const { node, used } = all.get(pack),
+    before = part;
+  part = `the pack "${pack.name}"`;
+  for (const x of parts) {
+    if (used.has(x)) continue;
+    used.add(x);
+    x.describe(builder('site', node));
+  }
+  part = before;
+}
+const NAMED = {
+  collections: 'collection',
+  pages: 'page',
+  links: 'link',
+  views: 'view',
+  searches: 'search',
+};
+// The repository's own words, and below them those of the packs. What a pack says with a
+// word that counts already is replaced as a whole.
+function whole(site, wrong) {
+  const out = { ...site },
+    owner = new Map(), // what counts -> the pack that has said it
+    report = [];
+  for (const [{ name }, { node, used }] of lower.get(site) ?? []) {
+    const replaced = [];
+    // was: what counts already; x: what the pack says
+    const loses = (word, was, place, x) => {
+      if (!owner.has(was)) return replaced.push(`${word} at ${place}`);
+      wrong.push(
+        `the packs "${owner.get(was)}" and "${name}" both have ${word}. Say it ` +
+          'yourself, or use only some parts of a pack' +
+          (x.at ? `\n  at ${x.at}` : ''),
+      );
+    };
+    for (const [k, x] of Object.entries(whole(node, wrong).site)) {
+      if (k === 'cards') out.cards = [...(out.cards ?? []), ...x];
+      else if (k === 'sidebar')
+        out.sidebar = {
+          rules: [...(out.sidebar?.rules ?? []), ...(x.rules ?? [])],
+        };
+      else if (NAMED[k]) {
+        const same = (a, b) =>
+          a.name === b.name || (k === 'pages' && a.address === b.address);
+        for (const y of x) {
+          const was = out[k]?.find(z => same(z, y));
+          if (was) loses(`.${NAMED[k]}("${was.name}", …)`, was, was.at, y);
+          else {
+            out[k] = [...(out[k] ?? []), y];
+            owner.set(y, name);
+          }
+        }
+      } else if (out[k] === undefined) {
+        out[k] = x;
+        owner.set(k, name);
+      } else {
+        const word = k === 'compile_commands' ? 'compileCommands' : k;
+        loses(`.${word}(…)`, k, said.get(site)?.[word]?.at ?? out[k][0]?.at, x);
+      }
+    }
+    report.push({ name, parts: [...used].map(x => x.name), replaced });
+  }
+  return { site: out, packs: report };
 }
 
 // ---- queries: each describes a list. A word gives a new one and leaves the old one as
@@ -741,7 +853,11 @@ const known = (o, what) =>
       return fail(unknown(what, k, Object.keys(o)));
     },
   });
-exports.site = title => builder('site', { title: text(title, 'site') });
+exports.site = title => {
+  const n = { title: text(title, 'site') };
+  sites.add(n);
+  return builder('site', n);
+};
 exports.tickets = () => made({ of: 'tickets' });
 exports.texts = name =>
   made({ of: 'texts', name: name === undefined ? '' : text(name, 'texts') });
@@ -749,6 +865,7 @@ exports.symbols = files =>
   made({ of: 'symbols', files: text(files, 'symbols') });
 exports.param = param;
 exports.fragment = (name, kinds) => ({ fragment: name, kinds });
+exports.pack = pack;
 const by = {
   year: x => x.date.slice(0, 4),
   month: x => x.date.slice(5, 7),
@@ -796,6 +913,11 @@ const host = {
   known,
   fail: s => fail(s),
   documented,
+  // of a pack, for marginalia pack list
+  parts: x =>
+    JSON.stringify(
+      packs.get(x).parts.map(({ name, about }) => ({ name, about })),
+    ),
   speaks: name => {
     part = name;
   },
@@ -804,6 +926,12 @@ const host = {
     if (!x || typeof x !== 'object' || nodes.has(x)) return x;
     if (Object.getPrototypeOf(x) !== Object.prototype) return x;
     return known(x, file);
+  },
+  // for a repository without a script
+  packed: (all, collections, title) => {
+    const s = exports.site(title);
+    s.use(...all);
+    return described(nodes.get(s), collections);
   },
   // parts: [file, what it exports]. One may give the site, the others get it
   done: (parts, folder, title) => {
@@ -839,27 +967,22 @@ const host = {
 };
 // The settings, with the names of the YAML file, and beside them what only a script can
 // say. Each part has the line where it stands, for the messages.
-function described(site) {
-  const {
-      tickets,
-      pages,
-      links,
-      cards,
-      views,
-      searches,
-      sidebar,
-      ...settings
-    } = site,
+// collections: those of the settings, if they are not in the script
+function described(node, collections) {
+  const wrong = [],
+    { site, packs: report } = whole(node, wrong),
+    { tickets, pages, links, cards, views, searches, sidebar, ...settings } =
+      site,
     { choose, ...source } = settings.source ?? {},
-    lists = [{ of: 'tickets', ...tickets?.list }],
-    wrong = [];
+    lists = [{ of: 'tickets', ...tickets?.list }];
   for (const c of settings.collections ?? []) {
     if (!c.files?.length)
       wrong.push(`collection "${c.name}" has no files(…)\n  at ${c.at}`);
     if (c.list) lists.push({ of: 'collection', name: c.name, ...c.list });
   }
   // without a collection, the settings make one
-  const names = settings.collections?.map(c => c.name) ?? ['Documents'];
+  const names = collections ??
+    settings.collections?.map(c => c.name) ?? ['Documents'];
   for (const q of queries)
     if (q.name && !names.includes(q.name))
       wrong.push(
@@ -941,6 +1064,7 @@ function described(site) {
     sidebar: withLines(sidebar?.rules),
     choose,
     docs,
+    packs: report,
   };
   return JSON.stringify({
     settings,

@@ -1,6 +1,7 @@
 package script
 
 import (
+	"context"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -30,7 +31,15 @@ var generics = map[string]string{
 
 // Types declares the words of a script for an editor. They come from the table in
 // grammar.js, and what the rules get from the Go types that they are made of.
-func Types() (string, error) {
+func Types(ctx context.Context) (string, error) {
+	packs, err := Packs(ctx)
+	if err != nil {
+		return "", err
+	}
+	parts := []string{}
+	for _, x := range packs[0].Parts {
+		parts = append(parts, "'"+x.Name+"'")
+	}
 	vm := goja.New()
 	host, err := ours(vm, "grammar.js", grammar, "exports", vm.NewObject())
 	if err != nil {
@@ -69,8 +78,11 @@ func Types() (string, error) {
 			fmt.Fprintf(builders, "    /** %s */\n    %s%s: %s;\n", w[1], w[0], w[2], gives)
 		}
 		if !own {
-			builders.WriteString("    /** a function that gets this builder, or a fragment */\n" +
-				"    use(...parts: (((b: this) => unknown) | Fragment)[]): this;\n")
+			about, more := "a function that gets this builder, or a fragment", ""
+			if k.Name == "site" {
+				about, more = about+", or a pack or parts of one", " | Pack | PackPart"
+			}
+			fmt.Fprintf(builders, "    /** %s */\n    use(...parts: (((b: this) => unknown) | Fragment%s)[]): this;\n", about, more)
 		}
 		builders.WriteString("  }\n")
 	}
@@ -86,7 +98,8 @@ func Types() (string, error) {
 	}
 	builders.WriteString("  }\n")
 	return strings.NewReplacer("  /*entries*/\n", entries.String(), "  /*builders*/\n", builders.String(),
-		"/*states*/ string", "'"+strings.Join(comments.States, "' | '")+"'").Replace(declarations), nil
+		"/*states*/ string", "'"+strings.Join(comments.States, "' | '")+"'",
+		"/*parts*/ string", strings.Join(parts, " | ")).Replace(declarations), nil
 }
 
 func builderOf(kind string) string { return strings.ToUpper(kind[:1]) + kind[1:] + "Builder" }

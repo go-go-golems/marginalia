@@ -226,6 +226,9 @@ type Config struct {
 	CompileCommands string       `yaml:"compile_commands" json:"-"`
 	Names           []NameSource `yaml:"names" json:"-"`
 	Check           Check        `yaml:"check" json:"-"`
+	// Packs of rules that count if there is no script. Without this line: docmgr, if there are
+	// tickets. An empty list: none.
+	Packs []string `yaml:"packs" json:"-"`
 	// The folder of an art direction studio, with studio.db and gallery/.
 	Studio string `yaml:"studio" json:"-"`
 }

@@ -5,6 +5,8 @@ package project
 
 import (
 	"cmp"
+	"io/fs"
+	"os"
 	"path"
 	"regexp"
 	"slices"
@@ -336,11 +338,11 @@ func outlineOf(f, text string) outline {
 	if config.IsHTML(f) {
 		return outlineOfHTML(text)
 	}
-	o := outline{front: readFront(text), heading: heading(text), about: firstParagraph(text), words: len(strings.Fields(text)), plain: text}
+	o := outline{front: readFront(text), heading: heading(text), about: firstParagraph(text), plain: text}
 	if rest := body(text); len(rest) < len(text) {
 		o.plain = strings.Repeat("\n", strings.Count(text[:len(text)-len(rest)], "\n")) + rest
 	}
-	o.low = strings.ToLower(o.plain)
+	o.low, o.words = strings.ToLower(o.plain), len(strings.Fields(o.plain))
 	switch name := path.Base(f); {
 	case name == "tasks.md":
 		for i, s := range strings.Split(text, "\n") {
@@ -493,6 +495,22 @@ var (
 	taskLine    = regexp.MustCompile(`^\s*- \[([ xX])\] (.*?)\s*(?:<!--.*)?$`)
 	stepLine    = regexp.MustCompile(`^## Step (\d+)[:.] *(.*)`)
 )
+
+// HasTickets looks for the first ticket below the top of a repository.
+func HasTickets(root string) bool {
+	found, top := false, os.DirFS(root)
+	_ = fs.WalkDir(top, "ttmp", func(p string, _ fs.DirEntry, err error) error {
+		if err != nil || !ticketIndex.MatchString(p) {
+			return nil //nolint:nilerr // what cannot be read has no ticket
+		}
+		if b, err := fs.ReadFile(top, p); err == nil && readFront(string(b)).values["Ticket"] != "" {
+			found = true
+			return fs.SkipAll
+		}
+		return nil
+	})
+	return found
+}
 
 func (p *Project) tickets() []Ticket {
 	out, files := []Ticket{}, p.repo.Files("")
