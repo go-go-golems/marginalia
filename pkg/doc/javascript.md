@@ -662,7 +662,7 @@ export default s => s.use(docmgr());
 | `now` | a page "Now": tickets with open tasks, and active ones where nothing is left to do |
 
 **A repository that has tickets and no script uses this pack by itself.** To see tickets without it, write `packs: []` in `.marginalia.yaml`.
-A script has to name the pack, as above.
+A script has to name the pack, as above. If a collection has the address `/now` already, it keeps it, and the page of the pack is left out.
 
 What the repository says takes the place of what a pack says with the same word. So this one has folders by topic, and everything else from
 the pack. It makes no difference which of the two comes first, or in which file they are:

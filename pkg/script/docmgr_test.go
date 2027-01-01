@@ -180,6 +180,23 @@ export default site("x").use(docmgr.tickets, docmgr.now)
 	require.Equal(t, Finding{"pack docmgr", "tickets, now", 0, ".tickets(…) at .marginalia.js:4 takes the place of its own"}, s.Report(context.Background())[0])
 }
 
+// A repository may have an address already that a page of the pack would like to have.
+func TestPackBesideTheSettings(t *testing.T) {
+	t.Parallel()
+	ticket := aTicket("XG-10", "active", "")
+	for name, settings := range map[string]string{
+		"a collection":           "collections:\n  - {name: Now, files: 'docs/*.md'}\n",
+		"a milestone":            "collections:\n  - {name: Labs, files: 'docs/*.md', milestone: now-}\n",
+		"the pack was asked for": "packs: [docmgr]\ncollections:\n  - {name: Now, files: 'docs/*.md'}\n",
+	} {
+		_, s, err := load(t, files{"ttmp/2026/02/03/XG-10--b/index.md": ticket, "docs/a.md": "# A", config.Name: settings})
+		require.NoError(t, err, name)
+		require.Empty(t, s.described().Pages, name)
+		require.NotEmpty(t, s.described().Cards, name)
+		require.Equal(t, []string{"the address /now in the settings"}, s.described().Packs[0].Replaced, name)
+	}
+}
+
 func TestLoadingAPack(t *testing.T) {
 	t.Parallel()
 	_, _, err := load(t, files{Name: `module.exports = require("marginalia").site("x").use(require("marginalia/docmgr")());`})

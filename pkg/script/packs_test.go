@@ -95,6 +95,37 @@ export default s => s.use(street()).lead("mine");`,
 	require.Equal(t, "pack.yaml, mine, Now/street, Later/later, 0 cards", both)
 }
 
+// What two packs in a pack have both can be settled by the repository, or by the pack around them.
+func TestPacksInAPack(t *testing.T) {
+	t.Parallel()
+	three := func(around, end string) files {
+		return files{Name: `const { site, pack } = require("marginalia");
+const a = pack("a", p => p.part("x", "one", s => s.page("Now", p => p.at("/now").text("a")).lead("a"))),
+  b = pack("b", p => p.part("x", "one", s => s.page("Later", p => p.at("/now").text("b")).lead("b"))),
+  c = pack("c", p => p.part("x", "one", s => s.use(a(), b())` + around + `));
+module.exports = site("x").use(c())` + end + `;`}
+	}
+	for name, x := range map[string]struct {
+		around, end, want string
+		replaced          []string
+	}{
+		"by the repository": {"", `.lead("mine").page("Now", p => p.at("/mine").text("mine"))`, ", mine, Now/mine, Later/now, 0 cards",
+			[]string{`.page("Now", …) at .marginalia.js:5`, ".lead(…) at .marginalia.js:5", ".lead(…) at .marginalia.js:5"}},
+		"the other one":   {"", `.lead("mine").page("Later", p => p.at("/mine").text("mine"))`, ", mine, Later/mine, Now/now, 0 cards", nil},
+		"by the pack":     {`.lead("c").page("Third", p => p.at("/now").text("c"))`, "", ", c, Third/now, 0 cards", []string{}},
+		"some of it each": {`.lead("c")`, `.page("Third", p => p.at("/now").text("mine"))`, ", c, Third/now, 0 cards", nil},
+	} {
+		got, s := said(t, three(x.around, x.end))
+		require.Equal(t, x.want, got, name)
+		if x.replaced != nil {
+			require.ElementsMatch(t, x.replaced, s.described().Packs[0].Replaced, name)
+		}
+	}
+	_, _, err := load(t, three("", `.lead("mine")`))
+	require.ErrorContains(t, err, `the packs "a" and "b" both have .page("Now", …). Say it yourself`)
+	require.NotContains(t, err.Error(), ".lead")
+}
+
 func TestMistakesWithPacks(t *testing.T) {
 	t.Parallel()
 	two := `const { site, pack } = require("marginalia");
