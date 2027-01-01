@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/go-go-golems/marginalia/pkg/config"
 	"github.com/go-go-golems/marginalia/pkg/names"
 )
 
@@ -19,7 +20,7 @@ type Finding struct {
 
 // Report runs each rule once, and says what comes out, or what is wrong.
 func (s *Script) Report(ctx context.Context) []Finding {
-	out := []Finding{}
+	out := s.packed()
 	all := s.Folders(ctx)
 	for _, at := range slices.Sorted(maps.Keys(all)) {
 		f, first := all[at], []string{}
@@ -61,6 +62,24 @@ func (s *Script) Report(ctx context.Context) []Finding {
 			note = strings.Join(l.Problems, "\n")
 		}
 		out = append(out, Finding{"sidebar", strings.Join(patterns, ", "), len(l.Names), note})
+	}
+	return out
+}
+
+// packed tells which packs count, and which of their words do not.
+func (s *Script) packed() []Finding {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := []Finding{}
+	for _, p := range s.rules.Packs {
+		note := []string{}
+		if s.rules.unasked {
+			note = append(note, "because there are tickets and no script. Without it: packs: [] in "+config.Name)
+		}
+		for _, w := range p.Replaced {
+			note = append(note, w+" takes the place of its own")
+		}
+		out = append(out, Finding{"pack " + p.Name, strings.Join(p.Parts, ", "), 0, strings.Join(note, "\n")})
 	}
 	return out
 }

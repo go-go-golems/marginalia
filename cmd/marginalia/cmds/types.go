@@ -27,8 +27,8 @@ Then begin .marginalia.js with these two lines:
 	)}
 }
 
-func (c *TypesCommand) Run(context.Context, *values.Values) error {
-	t, err := script.Types()
+func (c *TypesCommand) Run(ctx context.Context, _ *values.Values) error {
+	t, err := script.Types(ctx)
 	if err != nil {
 		return err
 	}

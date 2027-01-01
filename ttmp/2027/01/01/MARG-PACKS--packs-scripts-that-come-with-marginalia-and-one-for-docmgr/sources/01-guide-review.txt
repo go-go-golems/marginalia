@@ -1,0 +1,158 @@
+## What problem this solves
+
+Marginalia already lets a repository customize how its tickets are shown through `.marginalia.js` or `.marginalia.d`. The problem is that useful ticket presentation is expensive to repeat: grouping by month or day, ticket cards, diary ordering, ticket-ID links, readable file labels, and a “Now” page are repository-independent, but today each repository copies and maintains its own script.
+
+A **pack** is a named bundle of those site-description functions shipped with Marginalia, or written locally with the same mechanism. The repository can use the whole pack, selected parts, or its own override for any part. The design keeps customization as script rules rather than hard-coded Go behavior, so every pack rule remains inspectable, replaceable, and copyable.
+
+The central mechanism is layering. A repository script writes into an upper node; each pack writes into its own lower node. At the end, `whole(site)` combines them. Repository rules win for singleton settings, matching named items, and earlier card/sidebar rules; pack rules fill gaps. Two packs are peers, so an unresolved collision between them is an error rather than an accidental file-order decision.
+
+## A normal use, end to end
+
+Suppose a repository has a docmgr ticket under `ttmp/.../index.md` and no `.marginalia.d` script.
+
+1. `origin.load` reads settings. There is no explicit `packs`, so it finds the ticket and selects `[docmgr]`.
+2. It creates a runtime equivalent to `s => s.use(docmgr())`.
+3. `docmgr()` marks all its parts. Each part writes into the pack’s lower node: ticket grouping, link rules, cards, diary behavior, file labels, and the “Now” page.
+4. There is no repository node, so `whole(site)` effectively returns the pack’s node.
+5. `described` validates the merged node and gives it to Go.
+6. The user sees grouped tickets, ticket cards, readable diaries, ticket-ID links, readable file labels, and a “Now” page. `marginalia config` explains that `docmgr` is active.
+
+Now suppose `.marginalia.d/30-tickets.js` exists:
+
+```js
+export default s => s
+  .use(docmgr())
+  .tickets(t => t.folders(by.topic));
+```
+
+The order in the file does not matter. `.use(docmgr())` writes into the pack layer; `.tickets(...)` writes into the repository layer. During `whole`, the repository’s `tickets` setting wins as a complete value. The pack’s folder-by-day/month setting is discarded, not merged field by field. The other parts of `docmgr` still apply.
+
+## A failure, end to end
+
+Two failure paths matter.
+
+First, a rule error inside a pack. Suppose a docmgr card rule encounters an unexpected field and throws. The page should show the error with a location such as `marginalia/docmgr/cards.js:12`, and other rules should continue to count. That is useful because a single bad ticket should not necessarily erase the whole page.
+
+Second, a merge conflict between two packs. Suppose the repository uses `docmgr()` and `house()`, both define a page named “Now”, and the repository defines no such page. `whole` must report that both packs claim the page, name both, and suggest either defining the page in the repository or using selected parts. What is not stated is whether the conflict produces only a page-level diagnostic while the rest renders, or rejects the whole merged description. I would want that specified before implementing diagnostics.
+
+## What I would build first
+
+I would not start with the docmgr rules. I would first freeze the public pack/part contract and then build the merge kernel with toy packs.
+
+Concretely:
+
+1. Write down the exact JavaScript shape of `pack(...)`, the callable pack object, its part properties, what `docmgr()` returns, and what `s.use(...)` accepts. This is needed before the first grammar tests can be meaningful.
+2. Implement the pack marker, repository layer, per-pack layers, deduplication, `whole`, and conflict diagnostics.
+3. Test every row of the merge table with small packs written inside the tests: repository overrides pack, repository adds named items after pack items, cards run repository-first, two packs collide, and using a part twice is harmless.
+4. Add built-in pack loading and virtual error paths with one trivial embedded pack, before writing the real docmgr pack.
+5. Only then implement `docmgr` parts and the auto-detection/YAML integration.
+
+The draft’s step order is broadly right, but “types” in step 2 arrives after step 1 already needs the callable/part shape and deduplication identity.
+
+## Where I had to guess or jump ahead
+
+### What a pack actually is at runtime
+
+> “`house.links` is one part, and `house()` is all of them.”
+
+> “`.use(…)` exists already: it takes functions that describe a part of the site.”
+
+I interpret `house` as a callable object: `house.links` is a part function, and `house()` returns either one composite function, an array of functions, or a marker object that `use` understands. The draft does not say which. That matters for implementation, for whether `use` is variadic, and for how `docmgr.badPart` can produce “Did you mean”. I needed a short API contract before the examples.
+
+### How repeated use is deduplicated
+
+> “A part that is used twice counts once, so `docmgr()` in one file and `docmgr.cards` in another are no mistake.”
+
+> “`pack(…)` gives an object, and the grammar keeps in a `WeakMap` which parts it stands for.”
+
+A `WeakMap` keyed by object identity only deduplicates if repeated calls to `docmgr()` reuse the same part objects, or if deduplication is by pack name plus part name. The draft does not say whether `docmgr()` returns fresh markers each time. I needed the deduplication key stated explicitly.
+
+### Peer-pack collisions beyond the “Now” example
+
+> “Two packs are not above or below each other. If both have a page ‘Now’, and the repository has none, this is a mistake that names both…”
+
+The table only describes repository-versus-pack behavior. It does not say what happens when two packs both define `tickets`, both define a link named `rfc`, both define a card, or define different named items. I assume same-name and same-address collisions between packs are errors, while non-conflicting named items are both kept; but their order is unspecified. I needed the table expanded to pack-versus-pack cases, including what happens to the rest of the site after a conflict.
+
+### Where local and copied packs live and what they may import
+
+> “A pack of your own, for example in a folder that several repositories share”
+
+> “Own packs are files of the repository.”
+
+Those two statements pull in different directions. The example path is `.marginalia.d/lib/house.js`, which is inside one repository, not a folder several repositories share. A shared directory, symlink, or copied folder would need a different loading rule. I needed to know whether “own pack” means a file committed into each repository, a path outside the repository, or both.
+
+Relatedly:
+
+> “A file of a pack can load its neighbours and `marginalia`, and nothing from the repository.”
+
+Does that restriction apply only to embedded built-in packs, or also to a copied pack and a locally written pack? A copied pack now lives under `.marginalia.d/docmgr/`; a local pack lives under `.marginalia.d/lib/`. If the restriction applies to them, they cannot import shared repository helpers. If it does not, the isolation rule needs to distinguish pack kinds. I needed that distinction at the loading section.
+
+### Resolver rules and the “absolute path” assumption
+
+> “A name `marginalia/…` is now looked up among the built-in packs, too.”
+
+> “A path of the repository is never absolute, so the two cannot be confused.”
+
+I understand `/marginalia/docmgr/cards.js` as a virtual module name reserved for embedded files. But JavaScript import specifiers can begin with `/`, and repository files and `node_modules` can contain names beginning with `marginalia/`. The draft does not state precedence: built-in first, repository first, or error on ambiguity? It also does not say whether repository scripts may import internal pack files such as `marginalia/docmgr/cards.js`. I needed the resolution and containment rules before implementing `load.go`.
+
+### Selecting packs from YAML without a script
+
+> “`packs = settings.packs, if it is written there`”
+
+The only concrete YAML example is `packs: []`. It is not shown how to write `packs: [docmgr]`, whether values are names or paths, whether custom packs can be selected there, or how an unknown pack name is diagnosed. I needed the YAML grammar for `packs` before step 4.
+
+### What “changes no settings” means during reload
+
+> “While the server runs. A script that appears later takes the place of the automatic pack at once, if it changes no settings.”
+
+I think this means a new script can replace the automatically selected pack without restart, but a change to `.marginalia.yaml` still requires restart. However, the sentence is attached to the script appearing, and “changes no settings” has no clear subject. The draft also does not say what happens when a script disappears, or when `packs` was explicitly set in YAML and a script later appears. I needed a small state table of pack sources and reload behavior.
+
+### Config output does not demonstrate its stated purpose
+
+> “`marginalia config` says why it is there, and how to switch it off.”
+
+The accompanying example shows only:
+
+```text
+pack docmgr   tickets, links, cards, diary, files, now
+              .tickets(…) at .marginalia.d/30-tickets.js:3 takes the place of its own
+```
+
+That shows an override, not why the pack was enabled automatically or how to disable it. I assume the example is abbreviated and that real output would include something like “automatic: ticket found” and “to disable: `packs: []`”. I needed that confirmed because the “on by itself” decision relies on discoverability.
+
+### Copy equivalence
+
+> “Copy: a repository with a copied pack gives the same description as with the built-in one.”
+
+I interpret “description” as the merged node, not the diagnostics or config output. A copied pack will have a different source path in errors, and possibly a different pack identity if it is named the same. I needed to know whether equivalence means only the resulting site node or also error locations and pack naming.
+
+### Ticket detection details
+
+> “A ticket is there if `ttmp/<date>/<folder>/index.md` exists with a line `Ticket:`. The search stops at the first one.”
+
+I assume it continues past an `index.md` that lacks `Ticket:` and stops at the first qualifying index. “The first one” could instead mean the first `index.md`. This is minor, but worth pinning down because it controls whether the auto pack activates.
+
+## Contradictions and tensions in the draft
+
+1. **Shared folder versus repository-only packs.** “A folder that several repositories share” conflicts with “Own packs are files of the repository.” Pick one, or define a shared/copied/symlinked mechanism.
+
+2. **Pack isolation versus copied/local packs.** “A file of a pack can load … nothing from the repository” cannot apply unchanged to a pack file stored inside the repository under `.marginalia.d/`. Either distinguish embedded, copied, and local packs, or relax the rule for repository-owned packs.
+
+3. **“Each example is a complete file of `.marginalia.d`” versus the helper pack example.** The custom pack example is a module exporting `pack(...)`, not a site-description function of the kind `.marginalia.d` files normally export. The draft needs to say whether the loader scans subdirectories, only top-level files, or treats `.marginalia.d/lib/` as helper modules excluded from automatic execution.
+
+4. **Config promises explanation and disable instructions, but the example shows neither.** The example demonstrates only an override. Add the automatic-reason and disable lines to the example, or soften the promise.
+
+5. **`packs` in settings is named but not specified.** `packs: []` works as a negative example, but enabling a named or local pack from YAML is not described, even though “own packs are files of the repository” implies a way to refer to them.
+
+6. **Peer-pack conflict rules are narrower than the merge model.** The text mentions only two packs claiming a page “Now”. The same question applies to singleton words, named links/views/searches, cards, and sidebar rules. The merge table should state pack-versus-pack behavior for every row.
+
+7. **Conflict outcome is unspecified.** “This is a mistake” does not say whether `whole` rejects the entire description or drops the conflicting item while rendering the rest. That should be explicit because the draft separately says a rule error leaves other rules counting.
+
+The design is coherent once these contracts are filled in. The riskiest part is not the docmgr content; it is the pack object shape, layer merge rules, and module resolution. Those should be made explicit before the first grammar commit.
+
+<summary>
+This turn: Reviewed the draft pack design as a newcomer, tracing normal use and failures, identifying build-first work, ambiguities, and contradictions.
+Session so far: Analyzed the supplied design guide only; no repository changes made.
+Issues: Pack runtime shape, deduplication identity, peer-pack conflicts, local/shared pack location, module isolation, YAML pack selection, and reload semantics are underspecified.
+Next steps: Freeze the pack/part API and merge table, then implement the grammar kernel with toy-pack tests before building docmgr parts.
+</summary>

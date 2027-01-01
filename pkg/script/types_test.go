@@ -1,6 +1,7 @@
 package script
 
 import (
+	"context"
 	"os"
 	"testing"
 
@@ -12,7 +13,7 @@ import (
 func TestTypes(t *testing.T) {
 	t.Parallel()
 	const file = "testdata/marginalia.d.ts"
-	is, err := Types()
+	is, err := Types(context.Background())
 	require.NoError(t, err)
 	if os.Getenv("UPDATE") != "" {
 		require.NoError(t, os.WriteFile(file, []byte(is), 0o600))

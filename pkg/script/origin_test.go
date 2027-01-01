@@ -121,6 +121,12 @@ func TestMistakesInNewRules(t *testing.T) {
 	require.NoError(t, os.Remove(filepath.Join(c.root, ".marginalia.yaml")))
 	require.NoError(t, os.Rename(filepath.Join(c.root, ".marginalia.d"), filepath.Join(c.root, "away")))
 	time.Sleep(often + 20*time.Millisecond)
+	require.Equal(t, "Tue 3 February 2026 /tickets/2026-02-03 1\n  - XG-10--b\n", c.tickets(), "without a script, the pack counts")
+	require.Empty(t, c.s.Problems())
+	was = c.tickets()
+	c.write(".marginalia.yaml", "title: x")
+	wrong("The script is gone", "")
+	c.write(".marginalia.yaml", "packs: []")
 	wrong("The script is gone", "")
 }
 

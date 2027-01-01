@@ -7,6 +7,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -41,6 +42,7 @@ type rules struct {
 	timer   *timer                // of the call that runs now; nil if it has no limit
 	names   *names.Names          // of the source; nil until Attach
 	program context.Context       // of the program that runs now, or nil
+	unasked bool                  // they are those of a pack that nobody has asked for
 	asked   bool                  // whether a rule wants to know them: then its answers depend on them
 	description
 }
@@ -69,10 +71,18 @@ type description struct {
 		Name string `json:"name"`
 	} `json:"cards"`
 	Searches []Search `json:"searches"`
+	Packs    []Used   `json:"packs"`
 	Sidebar  []struct {
 		Files string `json:"files"`
 		At    string `json:"at"` // the line where it stands
 	} `json:"sidebar"`
+}
+
+// Used is a pack that counts below what the repository says itself.
+type Used struct {
+	Name     string   `json:"name"`
+	Parts    []string `json:"parts"`
+	Replaced []string `json:"replaced"` // its words that do not count, and where the others stand
 }
 
 type pageRule struct {
@@ -123,6 +133,40 @@ func (r *rules) describe(ctx context.Context, name string, files []string) (*con
 		return nil, errors.Wrap(err, name)
 	}
 	return r.described(r.from.root, name, said)
+}
+
+// describePacks takes the rules of these packs for a repository that has settings already.
+func (r *rules) describePacks(ctx context.Context, c *config.Config, names []string) error {
+	collections := []any{}
+	for _, k := range c.Collections {
+		collections = append(collections, k.Name)
+	}
+	said, err := r.call(ctx, limit, func(vm *goja.Runtime) (goja.Value, error) {
+		host, err := r.prepare(vm)
+		if err != nil {
+			return nil, err
+		}
+		all := []any{}
+		for _, n := range names {
+			p, err := r.pack(vm, n)
+			if err != nil {
+				return nil, err
+			}
+			all = append(all, p)
+		}
+		taken := func(address string) bool { return c.Taken(address) != "" }
+		return call(host, "packed", vm.NewArray(all...), vm.NewArray(collections...), vm.ToValue(filepath.Base(c.Root)), vm.ToValue(taken))
+	})
+	if err == nil {
+		err = json.Unmarshal([]byte(said), &r.description)
+	}
+	if err == nil {
+		err = r.check(c)
+	}
+	if c.From != "" { // no script says the same
+		r.Settings = json.RawMessage(config.Name)
+	}
+	return errors.Wrap(err, "packs")
 }
 
 // described reads what the grammar has made of a site.
@@ -337,11 +381,18 @@ func (r *rules) require(vm *goja.Runtime, host *goja.Object) func(goja.FunctionC
 		if m, ok := r.modules[n]; ok {
 			return m
 		}
+		if p, ok := strings.CutPrefix(n, module+"/"); ok && slices.Contains(PackNames(), p) {
+			v, err := r.pack(vm, p)
+			if err != nil {
+				panic(thrown(err))
+			}
+			return v
+		}
 		if n == LiveName {
 			return wrong("%q is only for a script that a person starts: marginalia run FILE", n)
 		}
 		if !strings.HasPrefix(n, "./") && !strings.HasPrefix(n, "../") {
-			return wrong("there is no module %q here: a script can load %q and files of the repository, such as %q", n, module, "./lib/months.js")
+			return wrong("there is no module %q here: a script can load %q, %q and files of the repository, such as %q", n, module, module+"/docmgr", "./lib/months.js")
 		}
 		v, err := r.runtime.Require.Require(n)
 		if errors.Is(err, require.InvalidModuleError) {
@@ -393,7 +444,7 @@ func explained(err error) error {
 func at(stack string) string {
 	for _, m := range line.FindAllStringSubmatch(stack, -1) {
 		if !strings.HasPrefix(m[1], module+"/") {
-			return "\n  at " + m[1]
+			return "\n  at " + strings.TrimPrefix(m[1], "/")
 		}
 	}
 	return ""

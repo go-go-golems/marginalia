@@ -210,3 +210,22 @@ test('better links arrive while the page is open', async () => {
   await p.locator('.nm', { hasText: 'add' }).click();
   await p.locator('#card', { hasText: 'sum.moo' }).waitFor();
 });
+
+test('a source file ends at the end of the window, and its last line can be linked', async () => {
+  const p = await w.open('/src/boot/image.c'),
+    last = p.locator(SOURCE + ' .ln[data-n]').last();
+  await last.waitFor();
+  const below = () =>
+    last.evaluate(e => {
+      const sc = e.closest('.vscroll')!;
+      sc.scrollTop = sc.scrollHeight;
+      return (
+        sc.getBoundingClientRect().bottom - e.getBoundingClientRect().bottom
+      );
+    });
+  expect(await below()).toBeLessThan(60);
+  const n = await last.getAttribute('data-n');
+  await p.goto(p.url() + '#L' + n);
+  await p.locator(SOURCE + ' .ln.flash').waitFor();
+  expect(await last.evaluate(e => e.classList.contains('flash'))).toBe(true);
+});

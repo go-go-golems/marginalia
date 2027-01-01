@@ -5,7 +5,8 @@
 // A script only describes. Its result is data: settings, which have the form of
 // .marginalia.yaml, and rules, such as those for folders. The functions in it stay in the
 // runtime, and are called when somebody asks. A script cannot read other files than those
-// of the repository, nor start programs, nor use the network.
+// of the repository, nor start programs, nor use the network. If there are tickets and no
+// script, the rules are those of the pack for docmgr.
 package script
 
 import (
@@ -70,15 +71,11 @@ type made struct {
 }
 
 // Load reads the settings of the repository at root from its script, or from
-// .marginalia.yaml, or takes the usual ones. Without a script, it gives nil for it.
+// .marginalia.yaml, or takes the usual ones. Without rules, it gives nil for the script.
 func Load(ctx context.Context, root string) (*config.Config, *Script, error) {
 	from := &origin{root: root}
 	r, c, err := from.load(ctx)
-	if err != nil {
-		return nil, nil, err
-	}
-	if r == nil {
-		c, err := config.Load(root)
+	if err != nil || r == nil {
 		return c, nil, err
 	}
 	return c, &Script{rules: r, from: from}, nil

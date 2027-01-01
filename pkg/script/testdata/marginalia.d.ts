@@ -19,6 +19,9 @@ declare module 'marginalia' {
   export function param(name: string, how: How<ParamBuilder>): Param;
   /** Words of your own for some builders: .use(…) adds them */
   export function fragment(name: string, kinds: FragmentWords): Fragment;
+  /** Parts of a description that other repositories can use, too. They count where the
+   *  repository says nothing itself */
+  export function pack(name: string, how: How<PackBuilder>): Pack;
   /** Which folder an entry belongs to */
   export const by: {
     year(x: { date: string }): string;
@@ -47,6 +50,13 @@ declare module 'marginalia' {
   export interface Fragment {
     readonly fragment: string;
   }
+  export interface PackPart {
+    readonly pack: string;
+  }
+  /** With () all of it, and each part by its name */
+  export type Pack<Parts extends string = string> = (() => PackPart) & {
+    readonly [P in Parts]: PackPart;
+  };
   export interface Doc {
     /** Markdown */
     text?: string;
@@ -219,8 +229,8 @@ declare module 'marginalia' {
     search<K extends keyof Finds | (string & {})>(kind: K, how: How<SearchBuilder<K extends keyof Finds ? Finds[K] : any>>): this;
     /** how files are named in the list at the left */
     sidebar(how: How<SidebarBuilder>): this;
-    /** a function that gets this builder, or a fragment */
-    use(...parts: (((b: this) => unknown) | Fragment)[]): this;
+    /** a function that gets this builder, or a fragment, or a pack or parts of one */
+    use(...parts: (((b: this) => unknown) | Fragment | Pack | PackPart)[]): this;
   }
   export interface CollectionBuilder<T = Text> {
     /** patterns, in the order that the texts have */
@@ -458,6 +468,12 @@ declare module 'marginalia' {
     /** a function that gets this builder, or a fragment */
     use(...parts: (((b: this) => unknown) | Fragment)[]): this;
   }
+  export interface PackBuilder {
+    /** one of its parts: a name, a sentence about it, and a function that gets the site */
+    part(name: string, about: string, describe: Part): this;
+    /** a function that gets this builder, or a fragment */
+    use(...parts: (((b: this) => unknown) | Fragment)[]): this;
+  }
   export interface FileBuilder {
     /** what stands there in place of its name */
     label(label: string | ((file: File) => unknown)): this;
@@ -494,8 +510,16 @@ declare module 'marginalia' {
     link?: Record<string, (b: LinkBuilder, ...args: any[]) => unknown>;
     param?: Record<string, (b: ParamBuilder, ...args: any[]) => unknown>;
     sidebar?: Record<string, (b: SidebarBuilder, ...args: any[]) => unknown>;
+    pack?: Record<string, (b: PackBuilder, ...args: any[]) => unknown>;
     file?: Record<string, (b: FileBuilder, ...args: any[]) => unknown>;
   }
+}
+
+/** Folders, cards and more for the tickets of docmgr: s => s.use(docmgr()) */
+declare module 'marginalia/docmgr' {
+  import { Pack } from 'marginalia';
+  const docmgr: Pack<'tickets' | 'links' | 'cards' | 'diary' | 'files' | 'now'>;
+  export = docmgr;
 }
 
 /** Only for a script that a person starts: marginalia run FILE */

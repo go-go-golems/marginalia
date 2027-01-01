@@ -18,6 +18,7 @@ import (
 	"github.com/evanw/esbuild/pkg/api"
 	"github.com/go-go-golems/go-go-goja/pkg/tsscript"
 	"github.com/go-go-golems/marginalia/pkg/config"
+	"github.com/go-go-golems/marginalia/pkg/project"
 	"github.com/go-go-golems/marginalia/pkg/repo"
 	"github.com/pkg/errors"
 )
@@ -33,7 +34,8 @@ type origin struct {
 	read  map[string]string // each file that was asked for, also a missing one, and its stamp
 }
 
-// load looks for the script and runs it. Without one, it gives nil for the rules.
+// load looks for the script and runs it. Without one, packs can give the rules. If there are
+// none, it gives nil for them.
 func (o *origin) load(ctx context.Context) (*rules, *config.Config, error) {
 	var err error
 	o.read = map[string]string{}
@@ -44,7 +46,7 @@ func (o *origin) load(ctx context.Context) (*rules, *config.Config, error) {
 	case len(o.found) > 1:
 		return nil, nil, errors.Errorf("%s exist: keep one of them", strings.Join(o.found, " and "))
 	case len(o.found) == 0 || o.found[0] == config.Name:
-		return nil, nil, nil
+		return o.unscripted(ctx)
 	case len(o.parts) == 0:
 		return nil, nil, errors.Errorf("there is no .js file in %s", o.found[0])
 	}
@@ -57,6 +59,37 @@ func (o *origin) load(ctx context.Context) (*rules, *config.Config, error) {
 		r.close()
 		return nil, nil, err
 	}
+	return r, c, nil
+}
+
+// unscripted reads the settings of a repository without a script, and takes the packs that
+// count there.
+func (o *origin) unscripted(ctx context.Context) (*rules, *config.Config, error) {
+	c, err := config.Load(o.root)
+	if err != nil {
+		return nil, nil, err
+	}
+	wanted := c.Packs
+	if wanted == nil && project.HasTickets(o.root) {
+		wanted = []string{"docmgr"}
+	}
+	for _, n := range wanted {
+		if !slices.Contains(PackNames(), n) {
+			return nil, nil, errors.Errorf("%s: there is no pack %q. There is: %s", config.Name, n, strings.Join(PackNames(), ", "))
+		}
+	}
+	if len(wanted) == 0 {
+		return nil, c, nil
+	}
+	r, err := open(o)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := r.describePacks(ctx, c, wanted); err != nil {
+		r.close()
+		return nil, nil, err
+	}
+	r.unasked = c.Packs == nil
 	return r, c, nil
 }
 
@@ -105,6 +138,9 @@ func (o *origin) changed() bool {
 // source reads a file of the repository, and only of that. import and export become
 // require and exports, with a table of the original lines for the messages.
 func (o *origin) source(p string) ([]byte, error) {
+	if strings.HasPrefix(p, "/") {
+		return packFile(p)
+	}
 	// before it is read: a change in between is noticed the next time
 	o.read[p] = repo.StampOf(filepath.Join(o.root, p))
 	if b, ok := o.given[p]; ok {
@@ -180,7 +216,10 @@ func (s *Script) renew(ctx context.Context) {
 				from.read[p] = repo.StampOf(filepath.Join(from.root, p))
 			}
 		}
-	case r == nil:
+	case r == nil || len(from.parts) == 0 && string(r.Settings) != string(s.rules.Settings):
+		if r != nil {
+			r.close()
+		}
 		s.problem = &Problem{"The script is gone. Marginalia goes on without it when it is started again.", ""}
 	case string(r.Settings) != string(s.rules.Settings):
 		r.close()

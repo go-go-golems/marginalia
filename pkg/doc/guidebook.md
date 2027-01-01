@@ -60,6 +60,7 @@ The page has four kinds of things:
   files and open as source or as a picture.
 - **Tickets** are found by themselves: each `ttmp/<date>/<folder>/index.md` of docmgr with a `Ticket:` in its front matter. They have the pages
   `/tickets` and `/diary`, and need no collection. `/diary` shows the steps of the tickets' diaries. A diary elsewhere is a collection like any other.
+  The pack `docmgr` shows them in folders by day, with cards and a page "Now". `packs: []` in the settings turns it off.
 - **Source** is every file that git knows or does not ignore. Names in it have cards and links.
 - **Links** in texts have cards, too: rest on one for half a second. A link to a file shows the lines that it names, one to a text its first
   paragraph, and one to a ticket its status and tasks. `marginalia help javascript` says how a script changes them.

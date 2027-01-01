@@ -78,6 +78,9 @@ Notes to yourself are private. The agent's commands leave them out.
 Tickets, tasks and diaries of [docmgr](https://github.com/go-go-golems/docmgr), commits, and what has changed since. A text about an earlier state
 of the source can link to exactly that state, by a git tag.
 
+The tickets need no settings: they are in folders by day, a card says what is in each of them, and a page "Now" has what is not finished. These rules
+are a script that comes with Marginalia, and a repository can use parts of it or change a copy.
+
 ![The list of tickets, in dark colours](docs/images/tickets.png)
 
 ### One window to find it
@@ -166,6 +169,7 @@ the whole loop, what to do with requests that change something, and how to write
 | `marginalia names find WORD`, `names show NAME` | look up a name, its callers and its uses |
 | `marginalia names allow`, `names check` | show and allow the programs for names, and see what they find |
 | `marginalia config` | shows the settings in force, what they find, and where the page shows it |
+| `marginalia pack list`, `pack copy` | rules for scripts that come with Marginalia, such as those for docmgr |
 | `marginalia texts` | lists the texts and tickets as a reader finds them |
 | `marginalia check` | lists references in the texts to files, lines, headings and names that are gone |
 

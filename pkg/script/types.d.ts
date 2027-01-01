@@ -19,6 +19,9 @@ declare module 'marginalia' {
   export function param(name: string, how: How<ParamBuilder>): Param;
   /** Words of your own for some builders: .use(…) adds them */
   export function fragment(name: string, kinds: FragmentWords): Fragment;
+  /** Parts of a description that other repositories can use, too. They count where the
+   *  repository says nothing itself */
+  export function pack(name: string, how: How<PackBuilder>): Pack;
   /** Which folder an entry belongs to */
   export const by: {
     year(x: { date: string }): string;
@@ -47,6 +50,13 @@ declare module 'marginalia' {
   export interface Fragment {
     readonly fragment: string;
   }
+  export interface PackPart {
+    readonly pack: string;
+  }
+  /** With () all of it, and each part by its name */
+  export type Pack<Parts extends string = string> = (() => PackPart) & {
+    readonly [P in Parts]: PackPart;
+  };
   export interface Doc {
     /** Markdown */
     text?: string;
@@ -113,6 +123,13 @@ declare module 'marginalia' {
 
   // ---- the words
   /*builders*/
+}
+
+/** Folders, cards and more for the tickets of docmgr: s => s.use(docmgr()) */
+declare module 'marginalia/docmgr' {
+  import { Pack } from 'marginalia';
+  const docmgr: Pack</*parts*/ string>;
+  export = docmgr;
 }
 
 /** Only for a script that a person starts: marginalia run FILE */

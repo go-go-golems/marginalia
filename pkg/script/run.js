@@ -160,7 +160,8 @@ const place = e => {
   const at = /([^\s(]+\.js):(\d+):\d+/.exec(
     (e.stack ?? '').replace(/marginalia\/\w+\.js:\S+/g, ''),
   );
-  return at ? `\n  at ${at[1]}:${at[2]}` : '';
+  // a file of a pack has an absolute path
+  return at ? `\n  at ${at[1].replace(/^\//, '')}:${at[2]}` : '';
 };
 const mistake = e => {
   const at = place(e),

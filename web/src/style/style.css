@@ -594,7 +594,7 @@ details[open] > summary::before {
 .lines {
   font: 400 12.5px/1.62 var(--code);
   tab-size: 8;
-  padding: 4px 0 45vh;
+  padding: 4px 0 40px;
   font-variant-ligatures: none;
 }
 /* 80 columns fit into half of a laptop's screen */
