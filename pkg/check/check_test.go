@@ -165,3 +165,46 @@ func TestOwnLinks(t *testing.T) {
 	require.Equal(t, []string{"link docs/a.md:3 X-1: nowhere", "link docs/a.md:3 X-12: nowhere, too"},
 		run(t, map[string]string{"docs/a.md": "# A\n\nX-1, `X-12` and AX-1, X-123. [X](http://example.com/X-1)\n\n```\nx\n```\n"}, Options{Own: own}))
 }
+
+func TestDiagrams(t *testing.T) {
+	svg := `<svg xmlns="http://www.w3.org/2000/svg">
+<a href="../boot/image.c#L40"><text>forty</text></a><a href="../boot/image.c#L1"><text>map() in boot/old.c</text></a>
+<text>unmap() and boot/image.c</text><style>boot/old.c</style></svg>`
+	require.Equal(t, []string{
+		"file docs/a.md:6 boot/old.c: there is no such file",
+		"name docs/a.md:6 unmap: the source has this word no more",
+		"file docs/a.md:9 gone.md: there is no file docs/gone.md",
+		"line docs/a.md:10 ../boot/image.c#L9: boot/image.c has 4 lines",
+		"file docs/a.md:16 boot/old.c: there is no such file",
+		"line docs/a.md:16 ../boot/image.c#L40: boot/image.c has 4 lines",
+		"name docs/a.md:17 unmap: the source has this word no more",
+		"file docs/b.html:3 boot/old.c: there is no such file",
+		"line docs/b.html:3 ../boot/image.c#L40: boot/image.c has 4 lines",
+		"name docs/b.html:4 unmap: the source has this word no more",
+	}, run(t, map[string]string{
+		".marginalia.yaml": "collections:\n  - {name: Docs, files: [\"docs/*.md\", \"docs/*.html\"]}\n",
+		"boot/image.c":     imageC, "before": "int unmap;\n",
+		"docs/a.md": `# A
+
+` + "```mermaid" + ` One picture
+flowchart LR
+  %% unmap() was here
+  A["unmap() in boot/old.c"] --> B[map in boot/image.c]
+  B --> C{done?}
+  click A href "b.html" "A hint for boot/old.c"
+  click B "gone.md"
+  link C "../boot/image.c#L9"
+  click D call unfold()
+` + "```" + `
+
+` + "```svg" + `
+` + svg + `
+` + "```" + `
+
+` + "```c" + `
+unmap();
+` + "```" + `
+`,
+		"docs/b.html": "<h1>B</h1>\n" + svg,
+	}, Options{Paths: []string{"docs"}}))
+}

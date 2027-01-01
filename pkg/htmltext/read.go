@@ -42,6 +42,7 @@ type Text struct {
 	Words  int
 	Blocks []Block
 	Said   []Said
+	Drawn  []Said // the labels of drawings
 	Links  []Link
 }
 
@@ -122,14 +123,19 @@ func (t *Text) describe(root *html.Node) {
 func (t *Text) scan(source string) string {
 	z, out, line := html.NewTokenizer(strings.NewReader(source)), strings.Builder{}, 1
 	code, pre, away, at := 0, 0, 0, 0
-	moved := false // in a <pre>: lines went by that are not shown
+	drawn, label := 0, 0 // in an <svg>, and in a <text> there
+	moved := false       // in a <pre>: lines went by that are not shown
 	depth := func(name string, by int) {
 		switch {
 		case name == "code":
 			code = max(0, code+by)
 		case name == "pre":
 			pre = max(0, pre+by)
-		case (removed[name] && !void[name]) || again[name] || name == "svg":
+		case name == "svg":
+			drawn = max(0, drawn+by)
+		case drawn > 0 && name == "text":
+			label = max(0, label+by)
+		case (removed[name] && !void[name]) || again[name] || drawn > 0 && (name == "title" || name == "desc"):
 			away = max(0, away+by)
 		}
 	}
@@ -138,11 +144,11 @@ func (t *Text) scan(source string) string {
 		raw := string(z.Raw())
 		at += len(raw)
 		next := line + strings.Count(raw, "\n")
-		if pre > 0 && next > line && (kind != html.TextToken || away > 0) {
+		if pre > 0 && next > line && (kind != html.TextToken || away+drawn > 0) {
 			moved = true
 		}
 		say := func() {
-			if pre > 0 && away == 0 && moved {
+			if pre > 0 && away+drawn == 0 && moved {
 				out.WriteString(here(next))
 				moved = false
 			}
@@ -171,7 +177,8 @@ func (t *Text) scan(source string) string {
 				depth(tag.Data, 1)
 			}
 			for _, a := range tag.Attr {
-				if away == 0 && (tag.Data == "a" && a.Key == "href" || tag.Data == "img" && a.Key == "src") {
+				href := a.Key == "href" || drawn > 0 && a.Key == "xlink:href"
+				if away == 0 && (tag.Data == "a" && href || drawn == 0 && tag.Data == "img" && a.Key == "src") {
 					t.Links = append(t.Links, Link{line, a.Val})
 				}
 			}
@@ -183,12 +190,16 @@ func (t *Text) scan(source string) string {
 			say()
 		case html.TextToken:
 			out.WriteString(raw)
-			if away > 0 {
+			if away > 0 || drawn > 0 && label == 0 {
 				break
 			}
 			for i, s := range strings.Split(raw, "\n") {
 				if s = html.UnescapeString(s); strings.TrimSpace(s) != "" {
-					t.Said = append(t.Said, Said{line + i, s, code > 0, pre > 0})
+					if said := (Said{line + i, s, code > 0, pre > 0}); drawn > 0 {
+						t.Drawn = append(t.Drawn, said)
+					} else {
+						t.Said = append(t.Said, said)
+					}
 				}
 			}
 		case html.CommentToken, html.DoctypeToken:

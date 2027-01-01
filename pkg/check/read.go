@@ -45,10 +45,7 @@ func read(f, text string) ([]said, map[string]bool) {
 				out = append(out, said{line: s.Line, text: s.Text, code: s.Code, near: s.Text})
 			}
 		}
-		for _, l := range t.Links {
-			out = append(out, said{line: l.Line, text: l.URL, url: true})
-		}
-		return out, places
+		return append(out, drawn(t, 0)...), places
 	}
 	blank := func(s string) string { return strings.Repeat("\n", strings.Count(s, "\n")) }
 	lines := strings.Split(comment.ReplaceAllStringFunc(text, blank), "\n")
@@ -65,6 +62,7 @@ func read(f, text string) ([]said, map[string]bool) {
 		}
 	}
 	from, chunk := begin, []string{}
+	drawing, kind := 0, "" // a diagram begins behind this line. Other ``` are examples
 	flush := func() {
 		out = append(out, pieces(strings.Join(chunk, "\n"), from+1)...)
 		chunk = nil
@@ -76,12 +74,20 @@ func read(f, text string) ([]said, map[string]bool) {
 			case inside == "":
 				flush()
 				inside = m[1]
+				kind, _, _ = strings.Cut(m[2], " ")
+				drawing = i + 1
 				// ```c boot/image.c:90 names the place of what follows
 				if _, more, ok := strings.Cut(m[2], " "); ok {
 					out = append(out, said{line: i + 1, text: more, near: more})
 				}
 			case m[1][0] == inside[0] && len(m[1]) >= len(inside) && m[2] == "":
 				inside = ""
+				switch s := strings.Join(lines[drawing:i], "\n"); kind {
+				case "mermaid":
+					out = append(out, mermaid(s, drawing+1)...)
+				case "svg":
+					out = append(out, drawn(htmltext.Read(s, htmltext.Options{}), drawing)...)
+				}
 			}
 			from = i + 1
 			continue
@@ -102,6 +108,41 @@ func read(f, text string) ([]said, map[string]bool) {
 		flush()
 	}
 	return out, places
+}
+
+// drawn gives the labels and links of the SVG drawings in an HTML text, and its other links.
+// It begins behind a line of a longer text.
+func drawn(t htmltext.Text, line int) []said {
+	out, near := []said{}, strings.Builder{}
+	for _, s := range t.Drawn {
+		near.WriteString(s.Text + "\n")
+	}
+	for _, s := range t.Drawn {
+		out = append(out, said{line: line + s.Line, text: s.Text, near: near.String()})
+	}
+	for _, l := range t.Links {
+		out = append(out, said{line: line + l.Line, text: l.URL, url: true})
+	}
+	return out
+}
+
+// click A href "docs/a.md", click A "docs/a.md" and, for a class, link A "docs/a.md"
+var clicked = regexp.MustCompile(`^\s*(?:click|link)\s+\S+\s+(?:href\s+)?"([^"]*)"`)
+
+// mermaid gives the links of a diagram, and every other line as words.
+func mermaid(s string, line int) []said {
+	out := []said{}
+	for i, l := range strings.Split(s, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(l), "%%") { // a comment
+			continue
+		}
+		if m := clicked.FindStringSubmatch(l); m != nil {
+			out = append(out, said{line: line + i, text: m[1], url: true})
+		} else {
+			out = append(out, said{line: line + i, text: l, near: s})
+		}
+	}
+	return out
 }
 
 func pieces(s string, line int) []said {

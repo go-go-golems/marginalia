@@ -203,6 +203,26 @@ func TestDrawing(t *testing.T) {
 	wellFormed(t, s)
 }
 
+func TestLinksInADrawing(t *testing.T) {
+	x := Read(`<h1>A</h1>
+<p>Before <a href="a.md">a</a>.</p>
+<svg viewBox="0 0 9 9"><title>Draw()</title><style>.a { fill: url(#b) }</style>
+<text>one() <tspan>and
+  two()</tspan><title>a hint</title></text><desc>three()</desc>
+<a href="#ch6"><text>six</text></a><a xlink:href="#ch7"><rect/></a><image href="x.png"/></svg>
+<p>After.</p>`, Options{Link: func(u string) string { return "ch.html" + u }})
+	require.Equal(t, []Said{{4, "one() ", false, false}, {4, "and", false, false}, {5, "  two()", false, false}, {6, "six", false, false}}, x.Drawn)
+	require.Equal(t, []Link{{2, "a.md"}, {6, "#ch6"}, {6, "#ch7"}}, x.Links)
+	require.Equal(t, []string{"A", "Before ", "a", ".", "After."}, func() (out []string) {
+		for _, s := range x.Said {
+			out = append(out, s.Text)
+		}
+		return out
+	}())
+	require.Contains(t, x.Blocks[2].HTML, url.PathEscape(`<a href="ch.html#ch6">`))
+	require.Contains(t, x.Blocks[2].HTML, url.PathEscape(`<a xlink:href="ch.html#ch7">`))
+}
+
 func wellFormed(t *testing.T, s string) {
 	d := xml.NewDecoder(strings.NewReader(s))
 	for {
