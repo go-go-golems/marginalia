@@ -106,6 +106,29 @@ test('the list at the left has the same folders', async () => {
   await old.getByText('OLD-1').waitFor({ state: 'detached' });
 });
 
+test('at the left, each of two tickets with one name has its own card', async () => {
+  const p = await w.open('/tickets'),
+    list = p.locator('#files'),
+    open = (name: string) =>
+      list.locator('summary', { hasText: name }).last().click();
+  await open('Tickets');
+  for (const name of ['2026', 'February', 'a/b']) await open(name);
+  const both = list.locator('summary', { hasText: 'NEW-2' });
+  expect(await both.count()).toBe(2);
+  const link = p.locator('#card dl a', { hasText: 'NEW-2' }),
+    leads = async () => {
+      await link.waitFor();
+      return link.getAttribute('href');
+    };
+  // the page of a ticket is that of the first one
+  await both.first().hover();
+  expect(await leads()).toBe('/ticket/NEW-2');
+  await p.mouse.move(900, 20);
+  await link.waitFor({ state: 'detached' });
+  await both.last().hover();
+  expect(await leads()).toBe('/doc/ttmp/2026/02/05/NEW-2--x/index.md');
+});
+
 test('a key with a slash, and two tickets of one name', async () => {
   const p = await w.open('/tickets/2026/02/a%2Fb'),
     page = p.locator(SHOWN);

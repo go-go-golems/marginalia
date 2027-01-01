@@ -159,7 +159,7 @@ function Closed({
   name: string;
   n?: number; // how many are in it
   inside: boolean; // the file in use is, so it is open by itself
-  ticket?: string; // whose folder it is: its card appears beside it, pointer.ts
+  ticket?: string; // the index.md, if it is the folder of a ticket: its card appears beside it, pointer.ts
   children: () => ReactNode;
 }) {
   const send = useSend(),
@@ -320,7 +320,8 @@ function Everything() {
   const work = useApp(selectWork),
     collections = work?.collections ?? [],
     problems = work?.labels.problems ?? [],
-    ids = new Map(work?.tickets.map(t => [dirOf(t.index), t.id])),
+    // two tickets can have the same ID
+    indexes = new Map(work?.tickets.map(t => [dirOf(t.index), t.index])),
     groups = work?.folders['/tickets'],
     tickets = [
       ...new Set(
@@ -335,7 +336,7 @@ function Everything() {
         prefix={d}
         paths={within(files, d)}
         name={short(d).slice(0, -1)}
-        ticket={ids.get(d)}
+        ticket={indexes.get(d)}
       />
     );
   return (
@@ -366,7 +367,7 @@ function Everything() {
               <>
                 <Grouped f={groups} draw={ticket} />
                 {/* those without an index.md are on no page */}
-                {tickets.filter(d => !ids.has(d)).map(ticket)}
+                {tickets.filter(d => !indexes.has(d)).map(ticket)}
               </>
             ) : (
               tickets.map(ticket)

@@ -99,6 +99,21 @@ func TestOwnCards(t *testing.T) {
 	}
 }
 
+func TestCardsOfTwoTicketsWithOneID(t *testing.T) {
+	f := startFrom(t, script.Name, `const { site } = require("marginalia");
+module.exports = site("Sample").card("ticket", c => c.own().text(t => t.date));`).withTexts()
+	older := "ttmp/2026/12/29/A-1--older one/index.md"
+	f.write(older, "---\nTitle: The older\nTicket: A-1\nStatus: done\n---\n")
+	for id, is := range map[string]string{
+		"A-1":                                 "**The first**|Why it is there.|Ticket=[A-1](/ticket/A-1);Status=active;Tasks=1 of 2 done;|2026-12-30",
+		"ttmp/2026/12/30/A-1--first/index.md": "**The first**|Why it is there.|Ticket=[A-1](/ticket/A-1);Status=active;Tasks=1 of 2 done;|2026-12-30",
+		older:                                 "**The older**||Ticket=[A-1](/doc/ttmp/2026/12/29/A-1--older%20one/index.md);Status=done;|2026-12-29",
+	} {
+		a := f.card("kind=ticket&id=" + id)
+		require.Equal(t, is, drawn(a.Blocks), id)
+	}
+}
+
 func TestCardOfAPlaceInHTML(t *testing.T) {
 	f := startWith(t, `
 collections: [{name: Book, files: "book/*.html"}]
