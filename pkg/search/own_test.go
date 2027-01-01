@@ -205,6 +205,22 @@ func TestMistakesWhileSearching(t *testing.T) {
 	}
 }
 
+// where and rank count for what is answered, too.
+func TestAnswersThatDoNotCount(t *testing.T) {
+	t.Parallel()
+	s := with(t, `import { texts } from "marginalia";
+export default s => s
+  .search("A", f => f.answer(s => [{ title: s + " one", to: "/a" }, { title: s + " two", to: "/b" }]).where(x => x.to !== "/a"))
+  .search("B", f => f.answer((s, c) => c.get(texts("Journal"))).where(x => x.title.includes("sleep")))
+  .search("C", f => f.answer(s => ({ title: s + " three", to: "/c" })).rank(() => 0));`)
+	require.Equal(t, []string{"A: zzz two"}, titles(t, s, "zzz", "A"))
+	require.Equal(t, []string{"A: zzz two"}, titles(t, s, "zzz", "")[:1])
+	for _, x := range titles(t, s, "zzz", "B") {
+		require.Contains(t, x, "sleep")
+	}
+	require.Empty(t, titles(t, s, "zzz", "C"))
+}
+
 // One letter waits for a slow answer, and the next ones do not.
 func TestSlowAnswers(t *testing.T) {
 	t.Parallel()

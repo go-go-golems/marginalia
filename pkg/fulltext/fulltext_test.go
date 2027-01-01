@@ -67,6 +67,8 @@ func TestPlace(t *testing.T) {
 		{[]string{"starting"}, 8, near}, // the same stem
 		{[]string{"sleeping"}, 17, inHeading},
 		{[]string{"potato"}, 0, 0},
+		{[]string{"start again", "water"}, 8, spread}, // only words in quotes have to stand together
+		{[]string{"again water"}, 0, 0},
 	} {
 		line, value := find(low, "notes on power", c.words, false)
 		require.Equal(t, c.value, value, c.words)

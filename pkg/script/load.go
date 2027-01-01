@@ -173,7 +173,8 @@ func (r *rules) describePacks(ctx context.Context, c *config.Config, names []str
 			}
 			all = append(all, p)
 		}
-		return call(host, "packed", vm.NewArray(all...), vm.NewArray(collections...), vm.ToValue(filepath.Base(c.Root)))
+		taken := func(address string) bool { return c.Taken(address) != "" }
+		return call(host, "packed", vm.NewArray(all...), vm.NewArray(collections...), vm.ToValue(filepath.Base(c.Root)), vm.ToValue(taken))
 	})
 	if err == nil {
 		err = json.Unmarshal([]byte(said), &r.description)

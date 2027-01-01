@@ -94,6 +94,20 @@ func TestFieldsInTheSearch(t *testing.T) {
 	require.Contains(t, s.Kinds(ctx), "Tasks")
 }
 
+// What one kind leaves out, another can still have: the values of the fields are known all the same.
+func TestFieldsOfWhatARuleLeavesOut(t *testing.T) {
+	t.Parallel()
+	s := with(t, `export default s => s
+  .field("sort", "text", d => d.path.startsWith("docs/") ? "plan" : "other")
+  .field("subject", "ticket", t => /fan/.test(t.title) ? "noise" : null)
+  .search("passage", f => f.where(() => false))
+  .search("ticket", f => f.where(() => false));`)
+	require.Equal(t, []string{"text: Build", "text: Scheduler"}, titles(t, s, "sort:plan", "text"))
+	require.Empty(t, titles(t, s, "queue sort:plan", "passage"))
+	require.Equal(t, []string{"text: tasks.md"}, titles(t, s, "subject:noise", "text"))
+	require.Empty(t, titles(t, s, "subject:noise", "ticket"))
+}
+
 func TestHelpWithFields(t *testing.T) {
 	t.Parallel()
 	s := with(t, knows)

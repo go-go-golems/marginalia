@@ -776,34 +776,38 @@ const NAMED = {
   views: 'view',
   searches: 'search',
 };
-// The repository's own words, and below them those of the packs. What a pack says with a
-// word that counts already is replaced as a whole.
-function whole(site, wrong) {
+// The repository's own words, and below them those of the packs. A pack that uses others has
+// them below its own words. What is said above takes the place of what is said below with the
+// same word, as a whole. taken: whether an address belongs to the settings already.
+function whole(site, wrong, taken = () => false) {
   const out = { ...site },
-    owner = new Map(), // what counts -> the pack that has said it
+    owner = new Map(), // what counts -> the names of the pack and of those around it
     report = [];
-  for (const [{ name }, { node, used }] of lower.get(site) ?? []) {
-    const replaced = [];
-    // was: what counts already; x: what the pack says
-    const loses = (word, was, place, x) => {
-      if (!owner.has(was)) return replaced.push(`${word} at ${place}`);
+  const recordsOf = node => [
+    ...(node.records ?? []),
+    ...[...(lower.get(node)?.values() ?? [])].flatMap(x => recordsOf(x.node)),
+  ];
+  // above: the nodes of what uses this pack, the site first; gone: names of records
+  const take = (node, above, names, replaced, gone = []) => {
+    // where others have taken the place of records, rules that read them make no sense
+    for (const x of recordsOf(node))
+      if (above.at(-1).records?.some(y => y.name === x.name))
+        gone = [...gone, x.name];
+    // was: what counts already; x: what this pack says
+    const clash = (word, was, x) => {
+      // the two that the same one uses
+      const a = owner.get(was),
+        i = Math.max(
+          0,
+          a.findIndex((name, i) => name !== names[i]),
+        );
       wrong.push(
-        `the packs "${owner.get(was)}" and "${name}" both have ${word}. Say it ` +
-          'yourself, or use only some parts of a pack' +
+        `the packs "${a[i]}" and "${names[i] ?? names.at(-1)}" both have ${word}. ` +
+          'Say it yourself, or use only some parts of a pack' +
           (x.at ? `\n  at ${x.at}` : ''),
       );
     };
-    const own = whole(node, wrong).site,
-      // with records of the repository, rules that read those of the pack make no sense
-      gone = (own.records ?? []).filter(x =>
-        site.records?.some(y => y.name === x.name),
-      );
-    own.fields = own.fields?.filter(x => !gone.some(y => y.name === x.of));
-    own.searches = own.searches?.filter(
-      x => !gone.some(y => y.name === x.name),
-    );
-    for (const [k, x] of Object.entries(own)) {
-      if (x === undefined) continue;
+    for (const [k, x] of Object.entries(node)) {
       if (k === 'cards') out.cards = [...(out.cards ?? []), ...x];
       else if (k === 'sidebar')
         out.sidebar = {
@@ -811,25 +815,45 @@ function whole(site, wrong) {
         };
       else if (NAMED[k]) {
         const same = (a, b) =>
-          k === 'fields'
-            ? sameField(a, b)
-            : a.name === b.name || (k === 'pages' && a.address === b.address);
+            k === 'fields'
+              ? sameField(a, b)
+              : a.name === b.name || (k === 'pages' && a.address === b.address),
+          say = y => `.${NAMED[k]}("${y.name}", …)`;
         for (const y of x) {
-          const was = out[k]?.find(z => same(z, y));
-          if (was) loses(`.${NAMED[k]}("${was.name}", …)`, was, was.at, y);
+          if (gone.includes({ fields: y.of, searches: y.name }[k])) continue;
+          const instead = above.flatMap(n => n[k] ?? []).find(z => same(z, y)),
+            was = out[k]?.find(z => same(z, y));
+          if (instead) {
+            if (site[k]?.includes(instead))
+              replaced.push(`${say(instead)} at ${instead.at}`);
+          } else if (k === 'pages' && taken(y.address))
+            replaced.push(`the address ${y.address} in the settings`);
+          else if (was) clash(say(was), was, y);
           else {
             out[k] = [...(out[k] ?? []), y];
-            owner.set(y, name);
+            owner.set(y, names);
           }
         }
-      } else if (out[k] === undefined) {
-        out[k] = x;
-        owner.set(k, name);
       } else {
         const word = k === 'compile_commands' ? 'compileCommands' : k;
-        loses(`.${word}(…)`, k, said.get(site)?.[word]?.at ?? out[k][0]?.at, x);
+        if (site[k] !== undefined)
+          replaced.push(
+            `.${word}(…) at ${said.get(site)?.[word]?.at ?? site[k][0]?.at}`,
+          );
+        else if (above.some(n => n[k] !== undefined)) continue;
+        else if (out[k] !== undefined) clash(`.${word}(…)`, k, x);
+        else {
+          out[k] = x;
+          owner.set(k, names);
+        }
       }
     }
+    for (const [{ name }, { node: n }] of lower.get(node) ?? [])
+      take(n, [...above, node], [...names, name], replaced, gone);
+  };
+  for (const [{ name }, { node, used }] of lower.get(site) ?? []) {
+    const replaced = [];
+    take(node, [site], [name], replaced);
     report.push({ name, parts: [...used].map(x => x.name), replaced });
   }
   return { site: out, packs: report };
@@ -993,10 +1017,10 @@ const host = {
     return known(x, file);
   },
   // for a repository without a script
-  packed: (all, collections, title) => {
+  packed: (all, collections, title, taken) => {
     const s = exports.site(title);
     s.use(...all);
-    return described(nodes.get(s), collections);
+    return described(nodes.get(s), collections, taken);
   },
   // parts: [file, what it exports]. One may give the site, the others get it
   done: (parts, folder, title) => {
@@ -1037,10 +1061,10 @@ function noRecords(name, all) {
 }
 // The settings, with the names of the YAML file, and beside them what only a script can
 // say. Each part has the line where it stands, for the messages.
-// collections: those of the settings, if they are not in the script
-function described(node, collections) {
+// collections: those of the settings, if they are not in the script; taken: as in whole(…)
+function described(node, collections, taken) {
   const wrong = [],
-    { site, packs: report } = whole(node, wrong),
+    { site, packs: report } = whole(node, wrong, taken),
     {
       tickets,
       pages,
