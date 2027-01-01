@@ -113,10 +113,11 @@ const spotOf = (p: Page, text: string) =>
 
 test('where the other points, and what is selected there', async () => {
   const [a, b] = [await enter(1300), await enter(700)];
-  // whoever was here in the test before may take a while to be gone
+  // whoever was here in the test before may take a while to be gone. They have names, so
+  // first this one has to be there: otherwise two can be somebody else
   const faces = a.locator('#people .face');
+  await a.locator('#people .face[title^="Guest is reading 02-phys"]').waitFor();
   await expect.poll(() => faces.count(), { timeout: 20000 }).toBe(2);
-  await a.locator('#people .face[title*="is reading 02-physical"]').waitFor();
   const from = await spotOf(b, 'owners');
   await b.mouse.move(from.x + 1, from.y + from.h / 2);
   const flag = a.locator('.flag');
