@@ -70,7 +70,7 @@ func TestOwnCards(t *testing.T) {
 		"kind=text&id=labs/02-more.md":                "**Lab 2: More**|The first paragraph.|File=labs/02-more.md;Words=22;",
 		"kind=text&id=labs/02-more.md&place=a-part":   "**A part**|\nWhat it says.\n\n```\n# no heading\n```\n|In=Lab 2: More;",
 		"kind=text&id=labs/02-more.md&place=nowhere":  "**Lab 2: More**|The first paragraph.|File=labs/02-more.md;Words=22;",
-		"kind=ticket&id=A-1":                          "**The first**|Why it is there.|Ticket=A-1;Status=active;Tasks=1 of 2 done;",
+		"kind=ticket&id=A-1":                          "**The first**|Why it is there.|Ticket=[A-1](/ticket/A-1);Status=active;Tasks=1 of 2 done;",
 		"kind=file&id=long.c":                         "**long.c**|What this file\nis for.|Lines=55;",
 		"kind=file&id=code.go":                        "**code.go**|Lines=6;",
 		"kind=file&id=tool.sh":                        "**tool.sh**|Counts the lines.\n\nTwice.|Lines=5;",
@@ -136,7 +136,7 @@ module.exports = site("Sample")
   .card("symbol", c => c.own().text(x => x.kind + " " + x.path + ":" + x.line))
   .card("word", c => c.where(x => { for (;;); }).text("never"))
   .card("commit", c => c.text(x => x.subject + ", " + x.files));`).withTexts()
-	own := "**The first**|Why it is there.|Ticket=A-1;Status=active;Tasks=1 of 2 done;"
+	own := "**The first**|Why it is there.|Ticket=[A-1](/ticket/A-1);Status=active;Tasks=1 of 2 done;"
 	for of, is := range map[string]string{
 		"kind=ticket&id=A-1&from=labs/01-start.md":                 "The first of 1 from labs/01-start.md|" + own + "|More(active)",
 		"kind=ticket&id=A-1&rule=A&word=A-2&to=/ticket/A-1":        "A-2 leads to /ticket/A-1",

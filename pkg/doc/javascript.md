@@ -295,7 +295,7 @@ When the pointer rests on a link for half a second, a card says what is there. M
 | `word` | what the glossary says |
 | `file` | the lines that the link names, or the comment at the beginning of the file |
 | `text` | title, first paragraph and number of words; for a link to a heading, the beginning of this section; in an HTML text also a figure or a paragraph with an `id` |
-| `ticket` | title, summary, status and tasks |
+| `ticket` | title, summary, status and tasks; also when the pointer rests on a ticket in the list of files at the left |
 | `commit` | subject, date and number of files |
 
 A script can add something, or show something else:
@@ -337,7 +337,7 @@ What the functions get:
 | `commit` | `id`, `subject`, `date`, `about` and `files`, a number |
 | the name of a `link` | `word`, as it stands in the text, and `to` |
 
-- `c.from` in the context is the path of the text with the link.
+- `c.from` in the context is the path of the text with the link. It is `""` for a ticket in the list of files.
 - The name of a `link` works like a kind, as does that of a `view` further below: `card("standard", …)` is for the links of the rule `standard`, also if they lead to another server. It
   counts before the card of the kind.
 - The `hint` of a link is the first line of its card.

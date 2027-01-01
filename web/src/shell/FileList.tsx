@@ -146,10 +146,12 @@ function Folder({
   prefix,
   paths,
   name,
+  ticket,
 }: {
   prefix: string;
   paths: string[];
   name: string;
+  ticket?: string; // whose folder it is: its card appears beside it, pointer.ts
 }) {
   const send = useSend(),
     chosen = useApp(s => s.prefs.folders.includes(prefix)),
@@ -159,6 +161,7 @@ function Folder({
   return (
     <details open={open}>
       <summary
+        data-ticket={ticket}
         onClick={e => {
           e.preventDefault();
           setShut(open);
@@ -259,6 +262,9 @@ function Everything() {
   const work = useApp(selectWork),
     collections = work?.collections ?? [],
     problems = work?.labels.problems ?? [],
+    ids = new Map(
+      work?.tickets.map(t => [t.index.replace(/[^/]*$/, ''), t.id]),
+    ),
     tickets = [
       ...new Set(
         within(files, 'ttmp/').flatMap(
@@ -296,6 +302,7 @@ function Everything() {
                 prefix={d}
                 paths={within(files, d)}
                 name={short(d).slice(0, -1)}
+                ticket={ids.get(d)}
               />
             ))
           }

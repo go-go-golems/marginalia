@@ -107,6 +107,45 @@ test('a card appears beside a link', async () => {
   await w.picture(p, 'card-lines');
 });
 
+test('a ticket in the list of files has the same card, beside the list', async () => {
+  const p = await w.open('/doc/notes/rules.md'),
+    list = p.locator('#files'),
+    card = p.locator('#card'),
+    row = (id: string) =>
+      list.locator('summary', { hasText: new RegExp(`^${id}$`) });
+  await list.locator('summary', { hasText: 'Tickets' }).click();
+  await row('T-1').hover();
+  expect(await card.innerText()).toMatch(
+    /^About T-1, read in notes\s+Status\s+active\s+\d tickets, from$/,
+  );
+  const at = (await card.boundingBox())!,
+    left = (await list.boundingBox())!,
+    line = (await row('T-1').boundingBox())!;
+  expect(at.x).toBeGreaterThanOrEqual(left.x + left.width);
+  expect(Math.abs(at.y - line.y)).toBeLessThan(2);
+  await w.picture(p, 'card-ticket-left');
+
+  // the script says nothing about this one: what Marginalia knows, and the way to its page
+  await row('T-12').hover();
+  await card.getByText('1 of 3 done').waitFor();
+  // who opens the folder wants to see its files
+  await row('T-12').click();
+  await card.waitFor({ state: 'detached' });
+  await list.locator('a[title$="T-12--x/tasks.md"]').waitFor();
+  await p.waitForTimeout(700);
+  expect(await card.count()).toBe(0);
+
+  await row('T-1').hover();
+  await card.waitFor();
+  await row('T-12').hover();
+  await card.locator('dl').getByRole('link', { name: 'T-12' }).click();
+  await p.waitForURL('**/ticket/T-12');
+  // a file has no card, only its path
+  await list.locator('a[title$="T-12--x/tasks.md"]').hover();
+  await p.waitForTimeout(900);
+  expect(await card.count()).toBe(0);
+});
+
 test('without a card, a hint or a place of ours, nothing appears', async () => {
   const p = await w.open('/doc/notes/rules.md'),
     asked: string[] = [];

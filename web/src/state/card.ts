@@ -20,6 +20,7 @@ export interface Card {
   top: number; // of the link, in pixels
   bottom: number;
   left: number;
+  beside: boolean; // the card is to begin there and at the top, and not below the link
 }
 const slice = createSlice({
   name: 'card',

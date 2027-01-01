@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -139,7 +140,7 @@ func (s *Server) ownCard(l *script.Rest, id, place, at, facet string) ([]script.
 		if len(t.Tasks) > 0 {
 			tasks = fmt.Sprintf("%d of %d done", done, len(t.Tasks))
 		}
-		return []script.Block{title(t.Title), text(t.About), facts("Ticket", t.ID, "Status", t.Status, "Tasks", tasks)}, t.Index, nil
+		return []script.Block{title(t.Title), text(t.About), facts("Ticket", "["+plain(t.ID)+"](/ticket/"+url.PathEscape(t.ID)+")", "Status", t.Status, "Tasks", tasks)}, t.Index, nil
 	case "text", "file":
 		if !s.repo.Known(id, at) {
 			return nil, "", none

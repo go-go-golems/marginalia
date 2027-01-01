@@ -21,9 +21,9 @@ import { isOld, type World } from '../text/world.ts';
 import { LINK, linkItems } from './linkItems.ts';
 import { showMenu } from './overlay.ts';
 
-// links with a card. The place above some code has none: the code is there already
+// links with a card, and the tickets in the list of files. The place above some code has none: the code is there already
 const RESTS =
-  '[data-id]:is(a, .nm), .reg, a[data-in]:not(.from), a[data-rule], .why';
+  '[data-id]:is(a, .nm), .reg, a[data-in]:not(.from), a[data-rule], .why, [data-ticket]';
 const REST = 550, // milliseconds until the card appears
   LEAVE = 350, // and until it goes away again
   WIDE = 1100; // px; there, source opens beside the first text
@@ -43,8 +43,9 @@ const KIND: Partial<Record<Address['kind'], CardKind>> = {
 };
 // what a link is about, or null if there is nothing to say
 function aboutOf(link: HTMLElement, w: World, from: Address | null) {
-  const { id, reg, rule, doc } = link.dataset,
+  const { id, reg, rule, doc, ticket } = link.dataset,
     none = { place: '', at: '' };
+  if (ticket) return { ...none, kind: 'ticket' as const, id: ticket };
   if (doc) return { ...none, kind: 'doc' as const, id: doc };
   if (reg) return { ...none, kind: 'word' as const, id: reg };
   if (id) {
@@ -70,7 +71,8 @@ const showCard =
       from = w && view ? parse(view, w) : null,
       about = w && aboutOf(link, w, from),
       { rule, hint = '' } = link.dataset,
-      { top, bottom, left } = link.getBoundingClientRect();
+      { top, bottom, left } = link.getBoundingClientRect(),
+      list = link.closest('#files')?.getBoundingClientRect();
     if (!about) return;
     send(
       card.shown({
@@ -87,7 +89,8 @@ const showCard =
         from: pathOf(from) ?? '',
         top,
         bottom,
-        left,
+        left: list ? list.right + 6 : left,
+        beside: !!list,
       }),
     );
   };
@@ -145,6 +148,8 @@ export function usePointer() {
         special = e.ctrlKey || e.metaKey || e.shiftKey || e.button,
         word = t?.closest<HTMLElement>('.lines :is(.nm, .reg), .why'),
         link = t?.closest<HTMLElement>(LINK + ', .nm');
+      // who opens a ticket in the list wants to see its files
+      if (t?.closest('[data-ticket]')) hide();
       if (!t || e.defaultPrevented) return;
       if (!link && !word) {
         if (!inCard(t) && store.getState().card) send(card.hidden());
@@ -174,7 +179,7 @@ export function usePointer() {
       clearTimeout(timer);
       if (inCard(t)) return;
       const word = t.closest<HTMLElement>(RESTS),
-        here = word?.closest('.prose, .lines, .why');
+        here = word?.closest('.prose, .lines, .why, [data-ticket]');
       if (here && e.pointerType === 'mouse' && !e.buttons)
         timer = setTimeout(() => {
           resting = true;

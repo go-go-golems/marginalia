@@ -1383,7 +1383,7 @@ a.row:hover b {
   border-radius: 6px;
   box-shadow: 0 6px 28px rgb(0 0 0 / 0.14);
 }
-#card p a {
+#card :is(p, dd) a {
   color: var(--link);
 }
 #card h3,
