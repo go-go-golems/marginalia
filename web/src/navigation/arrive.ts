@@ -67,6 +67,15 @@ function find(view: Element, hash: string): Goal | null {
     // a few lines above it as well: the comment that explains it is there
     return some[0] ? { scroll: some[0], room: 110, flash: some } : null;
   }
+  // a line of a listing, or else the paragraph with it
+  const a = +(lines?.[1] ?? 0),
+    b = Math.min(+(lines?.[2] ?? a), a + 400),
+    code = lines
+      ? all<HTMLElement>('.cl').filter(
+          x => +x.dataset.n! >= a && +x.dataset.n! <= b,
+        )
+      : [];
+  if (code[0]) return { scroll: code[0], room: 110, flash: code };
   const e = lines
     ? // a view can change the order of the sections
       all<HTMLElement>('.blk')

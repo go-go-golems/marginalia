@@ -3,11 +3,13 @@ package script
 import (
 	"regexp"
 	"strings"
+
+	"github.com/go-go-golems/marginalia/pkg/htmltext"
 )
 
 // Block is a part of a page. A script gives data and no HTML: the page draws it.
 type Block struct {
-	Kind string `json:"kind"` // text, list, table, folders, section, facts, mistake or own
+	Kind string `json:"kind"` // text, list, table, folders, section, facts, mistake, own or part
 
 	Text   string      `json:"text,omitempty"`  // Markdown, or the message of a mistake
 	Title  string      `json:"title,omitempty"` // of a section
@@ -15,6 +17,8 @@ type Block struct {
 	Facts  [][2]string `json:"facts,omitempty"`
 	Head   []string    `json:"head,omitempty"` // of a table
 	Body   [][]string  `json:"body,omitempty"`
+	// Of an HTML text. Only the server makes these: a script has no word for them.
+	Parts []htmltext.Block `json:"parts,omitempty"`
 	Shelf
 }
 
@@ -72,6 +76,9 @@ func Words(blocks []Block) string {
 		}
 		for _, r := range b.Body {
 			out.WriteString(strings.Join(r, "\n") + "\n")
+		}
+		for _, p := range b.Parts {
+			out.WriteString(p.Text + "\n")
 		}
 		b.words(&out)
 	}

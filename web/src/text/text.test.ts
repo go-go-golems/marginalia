@@ -167,6 +167,16 @@ describe('HTML that the server has written', () => {
     );
     expect(html('<p><a href="javascript:x()">y</a></p>')).toBe('<p>y</p>');
   });
+  it('looks for names in the code of a formula only', () => {
+    const math = (s: string) => html(`<p><math><mtext>${s}</mtext></math></p>`);
+    expect(math('boot/image.c')).toBe(
+      '<p><math><mtext>boot/image.c</mtext></math></p>',
+    );
+    expect(math('<code>boot/image.c</code>')).toContain('<code><a ');
+    expect(html('<p><math><mi>x</mi></math> boot/image.c</p>')).toContain(
+      '<a ',
+    );
+  });
   it('shows pictures of the repository and drawings only', () => {
     expect(
       html('<p><img src="https://a.example/x.png" alt="a &#34;b&#34;"></p>'),
@@ -318,6 +328,16 @@ describe('the colours of source', () => {
       'p:#include &lt;map&gt; k:constexpr t:auto n:1\'000 c:// a s:R"x(a")" )x" s:"b"',
     );
   });
+  it.each([
+    ['(define (f-1 x) 1/2) ; a "b"', 'k:define n:1/2 c:; a "b"'],
+    ["(for/list ([x '(a 'b)]) (1+ -3.5))", "k:for/list s:'b n:-3.5"],
+    ['#| a #| b |# c |# 1 #| d', 'c:#| a #| b |# c |# n:1 c:#| d'],
+    [
+      '#lang racket\n(f #:key #t #\\( #rx"(" x.1)',
+      'p:#lang racket p:#:key n:#t s:#\\( s:#rx"("',
+    ],
+    ['(let-values (if? not-if) "a\n")', 'k:let-values s:"a s:"'],
+  ])('Racket: %s', (s, is) => expect(colours(s, 'racket')).toBe(is));
 });
 
 const map: Brief = {
@@ -385,6 +405,47 @@ describe('files, lines and names become links', () => {
     expect(to('```c boot/image.h:5\nmap(1);\n```', lab)).toBe(
       'boot/image.h:5 /src/boot/image.h?at=lab-01#L5 | map /src/boot/image.c?at=lab-01#L91',
     );
+  });
+  it('names of Racket, which have most signs in them', () => {
+    const rkt = (name: string, kind: Brief['kind']): Brief => ({
+        ...map,
+        id: 'a.rkt/' + name,
+        path: 'a.rkt',
+        name,
+        kind,
+      }),
+      meaning = {
+        map,
+        'map-all': rkt('map-all', 'function'),
+        map_two: rkt('map-two', 'function'),
+        'empty?': rkt('empty?', 'variable'),
+        cart: rkt('cart', 'variable'),
+      },
+      names = (s: string) =>
+        to(s, { ...lab, meaning })
+          .split(' | ')
+          .map(x => x.split(' ')[0]);
+    expect(names('`(map-all (map_two x) cart)` and `map-all`')).toEqual([
+      'map-all',
+      'map_two',
+      'map-all',
+    ]);
+    // a word alone, a name in C that is not called there, and no code at all
+    expect(names('`cart`, `empty?`, `(map x)`, (map-all x)')).toEqual(['']);
+    expect(
+      names('```racket\n(map-all map_two x-map-all)\n(cart)\n```'),
+    ).toEqual(['map-all', 'map_two', 'cart']);
+  });
+  it('a name that is a part of a word in Racket', () => {
+    const h = (lang: string) =>
+      highlight(
+        '(c:map 1 x)',
+        lang,
+        { world, path: 'a.rkt' },
+        { links: [[1, 4, 0, 0]], names: [map] },
+      )[0]!.replace(/<a [^>]*>/g, '<a>');
+    expect(h('racket')).toBe('(<a>c:map</a> <span class="n">1</span> x)');
+    expect(h('c')).toContain('c:<a>map</a>');
   });
   it('the earlier project, if the text speaks of it', () => {
     // two of our files are called main.c: then no guess, but devloop has only one

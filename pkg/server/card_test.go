@@ -20,6 +20,9 @@ func drawn(blocks []script.Block) string {
 		for _, x := range b.Facts {
 			s += x[0] + "=" + x[1] + ";"
 		}
+		for _, x := range b.Parts {
+			s += "<" + x.Kind + ">" + x.Text
+		}
 		if b.Kind == "own" || b.Kind == "mistake" {
 			s = "<" + b.Kind + ">" + s
 		}
@@ -92,6 +95,30 @@ func TestOwnCards(t *testing.T) {
 	} {
 		require.Equal(t, code, f.do(request{path: "/api/card?" + of}).Code, of)
 	}
+}
+
+func TestCardOfAPlaceInHTML(t *testing.T) {
+	f := startWith(t, `
+collections: [{name: Book, files: "book/*.html"}]
+facets: [{id: x86, label: x86}, {id: arm, label: Arm}]
+`)
+	f.write("book/ch1.html", `<h1 id="ch1">Start</h1><p>It begins.</p><p><a href="#fig">Figure 1</a></p>`)
+	f.write("book/ch2.html", `<h1>Registers</h1><p>About them.</p>
+<figure id="fig"><pre><code class="language-py">start()</code></pre><img src="../a.png" alt="A"><figcaption>See <a href="#ch1">1</a>.</figcaption></figure>
+<h2 id="where">Where</h2><!-- x86 --><p>rax</p><!-- arm --><p>x0</p>`)
+	for of, is := range map[string]string{
+		"":                       "**Registers**|About them.|File=book/ch2.html;Words=9;",
+		"&place=none":            "**Registers**|About them.|File=book/ch2.html;Words=9;",
+		"&place=fig":             "<figure>start() See 1.|In=Registers;",
+		"&place=where":           "<h2>Where<p>rax<p>x0|In=Registers;",
+		"&place=where&facet=arm": "<h2>Where<p>x0|In=Registers;",
+	} {
+		require.Equal(t, is, drawn(f.card("kind=text&id=book/ch2.html"+of).Blocks), of)
+	}
+	a := f.card("kind=text&id=book/ch2.html&place=fig&from=book/ch1.html")
+	require.Equal(t, "book/ch2.html", a.Path, "its picture is beside this file")
+	require.Contains(t, a.Meaning, "start", "its words are links, too")
+	require.Contains(t, a.Blocks[0].Parts[0].HTML, `<a href="ch1.html#ch1">`)
 }
 
 func TestCardsOfAScript(t *testing.T) {

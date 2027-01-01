@@ -24,7 +24,7 @@ var (
 		details summary img`)
 	// These go with everything in them.
 	removed = set(`script style template noscript iframe object embed head nav button input select textarea canvas
-		video audio noembed noframes frameset frame applet map math link meta base`)
+		video audio noembed noframes frameset frame applet map link meta base`)
 	// Without an end tag.
 	void = set("br hr img input embed link meta base frame")
 	// One block each. Another element with a block inside is none itself.
@@ -71,7 +71,12 @@ func words(n *html.Node) string {
 	switch {
 	case n.Type == html.TextNode:
 		return n.Data
-	case element(n, removed) || svg(n):
+	case element(n, removed) || svg(n) || math(n) && again[n.Data]:
+		return ""
+	case math(n) && n.Data == "semantics":
+		if c := firstElement(n); c != nil && math(c) {
+			return words(c)
+		}
 		return ""
 	}
 	out := strings.Builder{}
@@ -90,6 +95,16 @@ type walker struct {
 	ids  []string     // of elements that are no block: they belong to the next one
 	run  []*html.Node // words and inline elements between two blocks
 	from int          // and where they begin
+	only string       // the facet of the part that we are in
+}
+
+// facet reads a mark: <!-- arm --> begins a part for one facet, and <!-- both --> ends it.
+func (w *walker) facet(comment string) (string, bool) {
+	id := strings.TrimSpace(comment)
+	if id == "both" {
+		return "", true
+	}
+	return id, slices.Contains(w.o.Facets, id)
 }
 
 // lineOf gives the line of an element. One that the parser has added has no mark.
@@ -107,7 +122,14 @@ func (w *walker) lineOf(n *html.Node) int {
 
 func (w *walker) walk(n *html.Node) {
 	switch {
-	case n.Type == html.CommentNode || n.Type == html.DoctypeNode || element(n, removed):
+	case n.Type == html.CommentNode:
+		if only, ok := w.facet(n.Data); ok {
+			w.loose()
+			w.only = only
+		}
+		w.line += strings.Count(n.Data, "\n")
+		return
+	case n.Type == html.DoctypeNode || element(n, removed):
 		return
 	case n.Type == html.TextNode:
 		w.inline(n)
@@ -124,9 +146,13 @@ func (w *walker) walk(n *html.Node) {
 		if l := w.lineOf(n); l > w.line {
 			w.line = l
 		}
-		if element(n, single) {
+		if element(n, single) || display(n) {
 			w.loose()
 			w.block(n)
+			return
+		}
+		if math(n) {
+			w.inline(n)
 			return
 		}
 		if !element(n, box) && !has(n, single) {
@@ -198,6 +224,10 @@ func (w *walker) block(n *html.Node) {
 		b.Kind = "code"
 	case "blockquote":
 		b.Kind = "quote"
+	case "math":
+		p.node(n)
+		w.add(b, "<p>", p, "</p>")
+		return
 	}
 	if b.Kind[0] == 'h' && b.Kind != "hr" {
 		p.heading = true
@@ -224,6 +254,7 @@ func (w *walker) add(b Block, before string, p writer, after string) {
 		return // its ids wait for the next block
 	}
 	b.HTML, b.IDs, w.ids = before+strings.TrimSpace(p.out.String())+after, w.ids, nil
+	b.Only = w.only
 	if n := len(w.out); n > 0 {
 		b.A = max(b.A, w.out[n-1].A)
 	}
@@ -240,6 +271,10 @@ type writer struct {
 	picture bool
 	heading bool
 	code    int
+	// in a <pre>
+	line   int   // of the source, where we are
+	rows   []int // and those on which the lines of the listing begin
+	within bool  // the last one has not ended
 }
 
 func (p *writer) children(n *html.Node) {
@@ -254,12 +289,21 @@ func (p *writer) node(n *html.Node) {
 	case n.Type == html.TextNode:
 		p.out.WriteString(html.EscapeString(n.Data))
 		p.text.WriteString(n.Data)
+		p.lines(n.Data)
+		return
+	case n.Type == html.CommentNode:
+		if l, err := strconv.Atoi(strings.TrimPrefix(n.Data, mark+" ")); err == nil {
+			p.line = l
+		}
 		return
 	case n.Type != html.ElementNode || element(n, removed):
 		return
 	case svg(n):
 		p.picture = true
 		p.out.WriteString(drawing(n, p.o.Style))
+		return
+	case math(n):
+		p.formula(n)
 		return
 	case n.Namespace != "": // of a kind that we do not know
 		return
@@ -303,6 +347,10 @@ func (p *writer) node(n *html.Node) {
 			p.out.WriteString(` data-lang="` + m[1] + `"`)
 		}
 	}
+	at := p.out.Len()
+	if name == "pre" {
+		p.begin(n)
+	}
 	p.out.WriteString(">")
 	if name == "img" {
 		p.picture = true
@@ -328,6 +376,11 @@ func (p *writer) node(n *html.Node) {
 		p.code--
 	}
 	p.out.WriteString("</" + name + ">")
+	if name == "pre" {
+		s := p.out.String()
+		p.out.Reset()
+		p.out.WriteString(s[:at] + " " + mark + `="` + p.numbers() + `"` + s[at:])
+	}
 	switch {
 	case single[name] || name == "td" || name == "th" || name == "li" || name == "dt" || name == "dd" ||
 		name == "figcaption" || name == "caption" || name == "summary":
@@ -336,6 +389,39 @@ func (p *writer) node(n *html.Node) {
 		p.out.WriteString(" ")
 		p.text.WriteString(" ")
 	}
+}
+
+// begin is at the start of a <pre>. Its first line is that of its words.
+func (p *writer) begin(n *html.Node) {
+	p.line, _ = strconv.Atoi(attr(n, first))
+	p.rows, p.within = nil, false
+}
+
+// lines keeps on which line of the source each line of a <pre> begins.
+func (p *writer) lines(words string) {
+	for s := range strings.Lines(words) {
+		if !p.within {
+			p.rows = append(p.rows, p.line)
+		}
+		if p.within = !strings.HasSuffix(s, "\n"); !p.within {
+			p.line++
+		}
+	}
+}
+
+// numbers is what the page needs of them: the first one, or all if one does not follow.
+func (p *writer) numbers() string {
+	if len(p.rows) == 0 {
+		return strconv.Itoa(p.line)
+	}
+	all, follow := make([]string, len(p.rows)), true
+	for i, n := range p.rows {
+		all[i], follow = strconv.Itoa(n), follow && n == p.rows[0]+i
+	}
+	if follow {
+		return all[0]
+	}
+	return strings.Join(all, " ")
 }
 
 // touches: a style can put space behind a <span>, as in <span>5.1</span>Why. We do not have

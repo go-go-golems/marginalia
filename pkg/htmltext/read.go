@@ -16,9 +16,10 @@ type Block struct {
 	Kind string   `json:"kind"` // h1 to h4, table, code, figure, or p for the rest
 	A    int      `json:"a"`    // its first and last line
 	B    int      `json:"b"`
-	Text string   `json:"text"`          // only its words
-	HTML string   `json:"html"`          // of a heading, what is inside
-	IDs  []string `json:"ids,omitempty"` // places in it to which a link can lead
+	Text string   `json:"text"`           // only its words
+	HTML string   `json:"html"`           // of a heading, what is inside
+	IDs  []string `json:"ids,omitempty"`  // places in it to which a link can lead
+	Only string   `json:"only,omitempty"` // the facet that it is for
 }
 
 // Said are words of one line, for finding names and files.
@@ -45,13 +46,21 @@ type Text struct {
 }
 
 type Options struct {
-	Style string                  // a style sheet for the drawings
-	Link  func(url string) string // may give another address, or nil
+	Style  string                  // a style sheet for the drawings
+	Link   func(url string) string // may give another address, or nil
+	Facets []string                // the ids for which <!-- id --> begins a part
 }
 
 // mark is the name of the attribute with the line of an element. The parser does not say
 // where an element was.
 const mark = "data-line"
+
+// first is one for <pre>: the line on which its content begins.
+const first = "data-first"
+
+// In a <pre>, a comment <!--data-line 7--> says on which line of the source we are behind
+// something that has lines and is not shown, such as a comment or a long tag.
+func here(line int) string { return "<!--" + mark + " " + strconv.Itoa(line) + "-->" }
 
 func Read(source string, o Options) Text {
 	t := Text{}
@@ -71,13 +80,19 @@ func Read(source string, o Options) Text {
 		if i+1 < len(t.Blocks) {
 			end = t.Blocks[i+1].A - 1
 		}
-		for end > b.A && strings.TrimSpace(lines[end-1]) == "" {
+		for end > b.A && nothing(lines[end-1]) {
 			end--
 		}
 		b.B = max(b.A, end)
 	}
 	t.describe(root)
 	return t
+}
+
+// nothing says whether a line is empty, or only a mark for what follows.
+func nothing(line string) bool {
+	s := strings.TrimSpace(line)
+	return s == "" || strings.HasPrefix(s, "<!--") && strings.Index(s, "-->") == len(s)-len("-->")
 }
 
 // describe finds what the lists show.
@@ -106,20 +121,32 @@ func (t *Text) describe(root *html.Node) {
 // mark in each start tag, and keeps what is said on which line.
 func (t *Text) scan(source string) string {
 	z, out, line := html.NewTokenizer(strings.NewReader(source)), strings.Builder{}, 1
-	code, pre, away := 0, 0, 0
+	code, pre, away, at := 0, 0, 0, 0
+	moved := false // in a <pre>: lines went by that are not shown
 	depth := func(name string, by int) {
 		switch {
 		case name == "code":
 			code = max(0, code+by)
 		case name == "pre":
 			pre = max(0, pre+by)
-		case (removed[name] && !void[name]) || name == "svg":
+		case (removed[name] && !void[name]) || again[name] || name == "svg":
 			away = max(0, away+by)
 		}
 	}
 	for {
 		kind := z.Next()
 		raw := string(z.Raw())
+		at += len(raw)
+		next := line + strings.Count(raw, "\n")
+		if pre > 0 && next > line && (kind != html.TextToken || away > 0) {
+			moved = true
+		}
+		say := func() {
+			if pre > 0 && away == 0 && moved {
+				out.WriteString(here(next))
+				moved = false
+			}
+		}
 		switch kind {
 		case html.ErrorToken:
 			out.WriteString(raw)
@@ -129,8 +156,17 @@ func (t *Text) scan(source string) string {
 			for end < len(raw) && !strings.ContainsRune(" \t\r\n\f/>", rune(raw[end])) {
 				end++
 			}
-			out.WriteString(raw[:end] + " " + mark + `="` + strconv.Itoa(line) + `"` + raw[end:])
+			say() // before the tag, because behind one like <title> it would be words
+			out.WriteString(raw[:end] + " " + mark + `="` + strconv.Itoa(line) + `"`)
 			tag := z.Token()
+			if tag.Data == "pre" {
+				begins := next
+				if rest := strings.TrimPrefix(source[min(at, len(source)):], "\r"); strings.HasPrefix(rest, "\n") {
+					begins++ // a line break right behind <pre> does not count
+				}
+				out.WriteString(" " + first + `="` + strconv.Itoa(begins) + `"`)
+			}
+			out.WriteString(raw[end:])
 			if kind == html.StartTagToken {
 				depth(tag.Data, 1)
 			}
@@ -141,7 +177,10 @@ func (t *Text) scan(source string) string {
 			}
 		case html.EndTagToken:
 			out.WriteString(raw)
-			depth(z.Token().Data, -1)
+			name := z.Token().Data
+			depth(name, -1)
+			moved = moved || pre > 0 && name == "math" // its words are not in lines
+			say()
 		case html.TextToken:
 			out.WriteString(raw)
 			if away > 0 {
@@ -153,8 +192,11 @@ func (t *Text) scan(source string) string {
 				}
 			}
 		case html.CommentToken, html.DoctypeToken:
-			out.WriteString(raw)
+			if !strings.HasPrefix(raw, "<!--"+mark) { // only we say this
+				out.WriteString(raw)
+			}
+			say()
 		}
-		line += strings.Count(raw, "\n")
+		line = next
 	}
 }

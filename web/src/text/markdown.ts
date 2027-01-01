@@ -1,4 +1,5 @@
 // Markdown as HTML: the part of it that documents and comments use.
+import { numbered } from './codelines.ts';
 import { langNamed, highlight } from './highlight.ts';
 import { esc, slug, tag } from './html.ts';
 import { htmlBlock } from './htmlblock.ts';
@@ -213,7 +214,8 @@ function tableHTML(text: string, one: One) {
     ),
   );
 }
-function codeHTML(b: Block, ctx: Context, one: One) {
+// first: the line of the file with which the code begins, to number its lines
+function codeHTML(b: Block, ctx: Context, one: One, first = 0) {
   // ```mermaid and ```svg are drawn. The words behind that are the caption. As
   // an image, an SVG cannot run anything, not even one from a comment
   const info = b.info ?? '',
@@ -238,15 +240,20 @@ function codeHTML(b: Block, ctx: Context, one: One) {
     url = path && srcURL(ctx.world, path, m[2], m[3], ctx.at);
   return (
     (url ? tag('a.from', { 'data-in': true, href: url }, esc(from)) : '') +
-    `<pre><code>${body}</code></pre>`
+    `<pre><code>${first ? numbered(body, first) : body}</code></pre>`
   );
 }
-function partHTML(b: Block, ctx: Context, join: boolean): string {
+function partHTML(
+  b: Block,
+  ctx: Context,
+  join: boolean,
+  lines = false,
+): string {
   const old = speaksOfOld(ctx.world, b.text),
     one: One = s => inline(join ? s.replace(/\s*\n\s*/g, ' ') : s, ctx, old);
   switch (b.kind) {
     case 'code':
-      return codeHTML(b, ctx, one);
+      return codeHTML(b, ctx, one, lines ? b.a + 1 : 0);
     case 'hr':
       return '<hr>';
     case 'ul':
@@ -282,9 +289,12 @@ function partHTML(b: Block, ctx: Context, join: boolean): string {
     );
   return `<${b.kind}>${one(b.text)}</${b.kind}>`;
 }
-export const blockHTML = (b: Block, ctx: Context) => {
-  if (b.html === undefined) return partHTML(b, ctx, true);
-  return b.kind === 'h1' ? `<h1>${htmlBlock(b, ctx)}</h1>` : htmlBlock(b, ctx);
+// lines: those of a listing get their numbers, for comments on them
+export const blockHTML = (b: Block, ctx: Context, lines = false) => {
+  if (b.html === undefined) return partHTML(b, ctx, true, lines);
+  return b.kind === 'h1'
+    ? `<h1>${htmlBlock(b, ctx)}</h1>`
+    : htmlBlock(b, ctx, lines);
 };
 // what is inside a heading: the page adds an arrow for folding
 export const headingHTML = (b: Block, ctx: Context) =>

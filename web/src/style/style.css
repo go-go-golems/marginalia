@@ -21,6 +21,7 @@ body {
   background: var(--paper);
   color: var(--ink);
   font: 400 13px/1.5 var(--sans);
+  font-variant-ligatures: no-contextual; /* the font writes "2 x86" as 2 ×86 */
 }
 #root {
   display: flex;
@@ -301,6 +302,7 @@ details[open] > summary::before {
 }
 .fn {
   font: 400 12px/1.5 var(--code);
+  font-variant-ligatures: none;
 }
 
 /* ---- for one facet only: each has its colour, here and in the switch ---- */
@@ -341,7 +343,7 @@ details[open] > summary::before {
 #dock {
   flex: 1;
   position: relative;
-  overflow: clip;
+  overflow: visible;
 }
 .dstrip {
   position: absolute;
@@ -506,6 +508,7 @@ details[open] > summary::before {
   margin: 0;
   overflow: hidden;
   font: 500 12.5px/1.5 var(--code);
+  font-variant-ligatures: none;
   white-space: nowrap;
 }
 .head h1 small {
@@ -797,16 +800,67 @@ code {
   tab-size: 8;
 }
 .prose pre code {
+  padding: 0; /* also within a table or a list: its lines are blocks */
   font-size: inherit;
+  line-height: inherit;
 }
-.prose pre a {
+.prose :is(td, th) > pre:last-child {
+  margin-bottom: 0;
+}
+.prose pre a:not(.incode a) {
   color: inherit;
   text-decoration-color: transparent;
+}
+/* a line of a listing, as wide as the listing, with its button at the left */
+.cl {
+  display: block;
+  position: relative;
+  margin: 0 -16px;
+  padding: 0 16px;
+}
+.cl .on {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 16px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  opacity: 0;
+  user-select: none;
+  touch-action: none;
+}
+.cl .on::before {
+  content: '+';
+}
+.cl:hover > .on {
+  opacity: 0.8;
+}
+.cl.has {
+  box-shadow: inset 2px 0 color-mix(in srgb, var(--gone) 55%, transparent);
+}
+.cl.sel {
+  background: color-mix(in srgb, var(--link) 12%, transparent);
+}
+/* and a comment on it, which stays when the listing is scrolled to the side */
+.incode {
+  position: sticky;
+  left: 16px;
+  margin: 6px 0 10px;
+  white-space: normal;
+  font: 400 14px/1.55 var(--sans);
+}
+.prose .incode .thread {
+  margin: 0;
 }
 .prose .from {
   display: block;
   margin-bottom: 5px;
   font: 400 12px var(--code);
+  font-variant-ligatures: none;
 }
 .prose blockquote {
   margin: 0 0 18px;
@@ -861,6 +915,32 @@ mermaid-picture svg {
 .prose figcaption {
   color: var(--quiet);
   font-size: 13.5px;
+}
+.prose math {
+  font-family: 'Latin Modern Math', 'STIX Two Math', 'Cambria Math', math;
+  font-size: 1.08em;
+  /* whatever the file says about sizes, a formula stays in its place */
+  overflow: clip;
+  overflow-clip-margin: 0.5em;
+}
+.prose math code {
+  padding: 0;
+  background: none;
+  font-size: 0.82em;
+}
+.prose mtd[data-align='left'] {
+  text-align: left;
+}
+.prose mtd[data-align='right'] {
+  text-align: right;
+}
+.prose [data-quiet] {
+  color: var(--quiet);
+}
+.prose :is(p, figure):has(> math[display='block']) {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
 }
 .tw {
   overflow-x: auto;
@@ -1236,6 +1316,7 @@ a.row:hover b {
   margin: 0;
   padding: 3px 0;
   font: 400 12.5px/1.5 var(--code);
+  font-variant-ligatures: none;
 }
 .touched a:hover {
   color: var(--link);
@@ -1268,6 +1349,7 @@ a.row:hover b {
   margin: 0;
   overflow-x: auto;
   font: 400 12px/1.55 var(--code);
+  font-variant-ligatures: none;
 }
 .diff > * {
   display: block;
@@ -1308,6 +1390,7 @@ a.row:hover b {
 .name h3 {
   margin: 0 0 8px;
   font: 600 15px/1.4 var(--code);
+  font-variant-ligatures: none;
 }
 .name h3 {
   font-size: 24px;
@@ -1335,6 +1418,7 @@ a.row:hover b {
   background: var(--panel);
   border-radius: 4px;
   font: 400 12px/1.55 var(--code);
+  font-variant-ligatures: none;
 }
 .name .code-of {
   max-height: none;
@@ -1361,6 +1445,18 @@ dd a:hover {
 }
 dd .nm {
   font: 400 12.5px/1.6 var(--code);
+  font-variant-ligatures: none;
+}
+/* in a text, a term can be long, and what it means has whole sentences */
+.prose dl {
+  display: block;
+}
+.prose dt {
+  color: inherit;
+}
+.prose dd {
+  display: block;
+  margin: 2px 0 10px 24px;
 }
 .uses {
   border-collapse: collapse;
@@ -1369,6 +1465,7 @@ dd .nm {
 .name h4 {
   margin: 16px 0 4px;
   font: 500 12.5px var(--code);
+  font-variant-ligatures: none;
 }
 .uses td {
   padding: 2px 16px 2px 0;
@@ -1498,6 +1595,7 @@ label.ask {
   padding: 8px 14px;
   color: var(--quiet);
   font: 400 12px/1.5 var(--code);
+  font-variant-ligatures: none;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -1516,6 +1614,7 @@ label.ask {
   display: block;
   padding: 8px 14px 0;
   font: 400 12px var(--code);
+  font-variant-ligatures: none;
 }
 .list {
   margin-top: 18px;

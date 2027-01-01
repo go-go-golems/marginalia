@@ -119,6 +119,19 @@ export function refs(
       { name: n },
     );
   }
+  // (interp-Lvar e), or interp-Lvar alone: in Racket, a name can have most signs in it
+  if (code)
+    for (const m of text.matchAll(/(^|\()([^\s()[\]{}"',`;|]+)/g)) {
+      const s = m[2]!,
+        n = meant(s, ctx, old),
+        from = m.index + m[1]!.length;
+      if (!n?.path.endsWith('.rkt')) continue;
+      if (!m[1] && (s !== text || (n.kind === 'variable' && !/[-_]/.test(s))))
+        continue;
+      add(from, from + s.length, srcURL(w, n.path, n.line, 0, ctx.at), {
+        name: n,
+      });
+    }
   if (w.words.size) {
     for (const m of text.matchAll(/[A-Za-z_]\w*/g)) {
       const k = word(w, m[0]);

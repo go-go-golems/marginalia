@@ -2,12 +2,15 @@ package htmltext
 
 import (
 	"encoding/xml"
+	"fmt"
 	"io"
+	"math/rand/v2"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -55,7 +58,7 @@ func TestBlocks(t *testing.T) {
 		`fills them, see <a href="#s2-2">below</a> and <a href="#ch10">chapter 10</a>.</p>`, html(2))
 	require.Equal(t, "<span>2.1</span> Entries", html(5))
 	require.Contains(t, html(6), `<th colspan="2">Meaning</th>`)
-	require.Equal(t, `<pre><code data-lang="c">map(&amp;all, root,`+"\n    0, 0);</code></pre>", html(7))
+	require.Equal(t, `<pre data-line="19"><code data-lang="c">map(&amp;all, root,`+"\n    0, 0);</code></pre>", html(7))
 	require.Contains(t, html(9), "<p><span>Playground 2.1</span> <b>Walk</b></p>")
 }
 
@@ -77,10 +80,109 @@ func TestSaid(t *testing.T) {
 	require.Equal(t, []Link{{5, "#s2-2"}, {5, "#ch10"}}, x.Links, "without those of the <nav>")
 }
 
+// data-line gives the line of the file for each line of a listing, or for the first one if
+// the others follow it: wherever the code begins, and whatever in it is not shown.
+func TestLinesOfCode(t *testing.T) {
+	for _, s := range []string{
+		"<p>a</p>\n<pre><code>one\ntwo</code></pre>",
+		"<figure>\n<figcaption>1</figcaption>\n\n<pre class=a><code class='language-c'><span>one</span>\ntwo</code></pre></figure>",
+		"<pre>\n<code>one\ntwo\n</code></pre>",
+		"<pre><code>\none\ntwo</code></pre>",
+		"<pre>\none\ntwo</pre>",
+		"<pre>\r\none\r\ntwo</pre>",
+		"<pre\n  class=a\n>one\ntwo</pre>",
+		"<pre><code\n  class=a\n  data-first=70 data-line=80>one\ntwo</code></pre>",
+		"<pre><!-- a\nb --><code>one\ntwo</code></pre>",
+		"<pre><!-- a\nb -->one\ntwo</pre>",
+		"<ul><li>a\n<pre><code>one\ntwo</code></pre></ul>",
+		"<pre><code>one\n<!-- a\n-->two\nthree</code></pre>",
+		"<pre><code>one<!-- a\n\nb -->\ntwo\n\nthree</code></pre>",
+		"<pre>one\n<b\n  class=a>two</b\n>\nthree</pre>",
+		"<pre>one\n<script>\na <!-- b\n</script>two\n<style>\n</style><i>three</i></pre>",
+		"<pre>one\n<svg>\n<title>\na</title></svg>two\n<math>\n<mi>\nx</mi></math>\nthree</pre>",
+		"<pre>one\n<!--data-line 70-->two\n<!--data-line\n80-->three</pre>",
+		"<pre>one</pre><p>a\n<!-- b\n--></p><pre>two\nthree</pre>",
+	} {
+		blocks, found := Read(s, Options{}).Blocks, false
+		for _, b := range blocks {
+			m := regexp.MustCompile(`(?s)<pre data-line="(\d+(?: \d+)*)">(.*?)</pre>`).FindStringSubmatch(b.HTML)
+			if m == nil {
+				continue
+			}
+			found = true
+			at := []int{}
+			for _, f := range strings.Fields(m[1]) {
+				n, err := strconv.Atoi(f)
+				require.NoError(t, err)
+				at = append(at, n)
+			}
+			code := strings.Split(strings.TrimSuffix(regexp.MustCompile(`<[^>]*>`).ReplaceAllString(m[2], ""), "\n"), "\n")
+			lines := strings.Split(strings.ReplaceAll(s, "\r", ""), "\n")
+			for k, c := range code {
+				n := at[0] + k
+				if len(at) > 1 {
+					n = at[k]
+				}
+				if c = strings.TrimSpace(c); c != "" && c != "x" { // x is in a formula
+					require.Regexp(t, `\b`+c+`\b`, lines[n-1], "line %d of %q", n, s)
+				}
+			}
+		}
+		require.True(t, found, s)
+	}
+}
+
 func TestPlacesWithoutWords(t *testing.T) {
 	x := Read(`<a id="part"></a> <span id="s"><b id="b"></b></span><h2>A</h2><p>b</p>`, Options{})
 	require.Equal(t, []string{"part", "s", "b"}, x.Blocks[0].IDs)
 	require.Empty(t, x.Blocks[1].IDs)
+}
+
+func TestFacets(t *testing.T) {
+	x := Read(`<article><h1>A</h1>
+<p>For all.</p>
+<!-- arm -->
+<p>Arm 1.</p>
+loose words
+<!-- more about it -->
+<section><!-- x86 --><p>Intel.</p>
+<ul><li>a</li><!-- arm --><li>b</li></ul></section>
+<p>Intel, too.</p>
+
+<!--both-->
+<p>All <!-- arm --> again.</p>
+<!-- mips -->
+<p>Nobody has named it.</p>
+</article>`, Options{Facets: []string{"x86", "arm"}})
+	got := []string{}
+	for _, b := range x.Blocks {
+		got = append(got, fmt.Sprintf("%d-%d %s %s", b.A, b.B, b.Only, b.Text))
+	}
+	require.Equal(t, []string{"1-1  A", "2-2  For all.", "4-4 arm Arm 1.", "5-5 arm loose words", "7-7 x86 Intel.",
+		"8-8 x86 a b", "9-9 x86 Intel, too.", "12-12  All again.", "14-15  Nobody has named it."}, got)
+	require.Empty(t, Read("<!-- arm --><p>a</p>", Options{}).Blocks[0].Only, "without the setting it is a comment")
+}
+
+func TestFormulas(t *testing.T) {
+	x := Read(`<p>So <math><semantics><mrow><msup><mi>x</mi><mn>2</mn></msup><mo lspace="0.2em" onclick="a()">&lt;</mo>
+<mi mathvariant="normal">Γ</mi></mrow><annotation encoding="application/x-tex">x^2 < \Gamma</annotation></semantics></math> holds.</p>
+<math display="block" id="eq1" class="tml-display" style="display:block math;"><mtable>
+<mtr><mtd class="tml-left" style="padding-left:0pt"><mi style="color:#808080;">e</mi></mtd><mtd>=</mtd>
+<mtd style="text-align: right"><mtext mathcolor="red">(<code>read()</code> <u>x</u>)</mtext></mtd></mtr></mtable></math>
+<math><mi>y</mi></math> alone`, Options{})
+	require.Len(t, x.Blocks, 3)
+	require.Equal(t, `<p>So <math><mrow><msup><mi>x</mi><mn>2</mn></msup><mo lspace="0.2em">&lt;</mo>`+
+		`<mi mathvariant="normal">Γ</mi></mrow></math> holds.</p>`, x.Blocks[0].HTML)
+	require.Equal(t, "So x2<Γ holds.", x.Blocks[0].Text)
+	require.Equal(t, `<p><math display="block"><mtable><mtr><mtd data-align="left"><mi data-quiet="1">e</mi></mtd><mtd>=</mtd>`+
+		`<mtd data-align="right"><mtext>(<code>read()</code> x)</mtext></mtd></mtr></mtable></math></p>`, x.Blocks[1].HTML)
+	require.Equal(t, []string{"eq1"}, x.Blocks[1].IDs)
+	require.Equal(t, [2]int{3, 5}, [2]int{x.Blocks[1].A, x.Blocks[1].B})
+	require.Equal(t, "<p><math><mi>y</mi></math> alone</p>", x.Blocks[2].HTML)
+	require.Contains(t, x.Said, Said{5, "read()", true, false})
+	for _, s := range x.Said {
+		require.NotContains(t, s.Text, "Gamma")
+	}
 }
 
 func TestLinkIsReplaced(t *testing.T) {
@@ -134,6 +236,19 @@ func TestHostile(t *testing.T) {
 		`<title><img src=x onerror=steal()></title><p>a`,
 		`<textarea><img src=x onerror=steal()></textarea><p>a`,
 		`<base href="http://evil"><meta http-equiv=refresh content="0;http://evil"><p>a`,
+		`<math><mtext><table><mglyph><style><math><img src=x onerror=steal()></style></mglyph></table></mtext></math>`,
+		`<math><mtext><h1><a><h6></a></h6><mglyph><svg><mtext><style><a title="</style><img src=x onerror=steal()>">`,
+		`<form><math><mtext></form><form><mglyph><style></math><img src=x onerror=steal()>`,
+		`<math><annotation-xml encoding="text/html"><p>a<script>steal()</script></p></annotation-xml></math>`,
+		`<math><semantics><annotation-xml encoding="text/html"><img src=x onerror=steal()></annotation-xml></semantics></math>`,
+		`<math href="javascript:steal()"><mi xlink:href="javascript:steal()" href="javascript:steal()">x</mi></math>`,
+		`<math><maction actiontype="statusline#http://evil" onclick=steal()><mi>x</mi></maction></math>`,
+		`<math style="position:fixed"><mi class=add style="color:red;position:fixed" onclick=steal()>x</mi></math>`,
+		`<math><mspace width='1" onclick="steal()'><mi mathcolor='gray" onclick="steal()'>x</mi></math>`,
+		`<math><mi>&lt;img src=x onerror=steal()&gt;</mi></math>`,
+		`<math><mtext><code><a href="javascript:steal()">a</a><p>b<ul><li>c</code></mtext><mi><b><b><b><b>x</mi></math>`,
+		`<p><math><mrow><p>a</p><img src=x onerror=steal()></mrow></math>`,
+		`<math><mtext><svg><foreignObject><math><mi><img src=x onerror=steal()></mi></math></svg>a</mtext></math>`,
 	} {
 		for _, b := range Read(s, Options{}).Blocks {
 			allowed(t, s, b.HTML)
@@ -141,24 +256,64 @@ func TestHostile(t *testing.T) {
 	}
 }
 
-// allowed parses the output again, as a browser does.
+// Files that nobody would write: pieces in any order.
+func TestRandomFiles(t *testing.T) {
+	pieces := strings.Split(`<math>|</math>|<math display="block">|<mtext>|</mtext>|<mi>|</mi>|<mrow>|</mrow>|<mglyph>|`+
+		`<annotation-xml encoding="text/html">|</annotation-xml>|<semantics>|</semantics>|<style>|</style>|<svg>|</svg>|`+
+		`<foreignObject>|</foreignObject>|<desc>|<table>|</table>|<tr>|<td>|</td>|<p>|</p>|<b>|</b>|<code>|</code>|<a href="x">|`+
+		`</a>|<h1>|</h1>|<ul>|<li>|</ul>|<img src=x onerror=steal()>|<title>|</title>|x|&lt;img src=x onerror=steal()&gt;|<!--|-->|`+
+		`<figure>|</figure>|<pre>|</pre>|<form>|</form>|<mtable>|<mtr>|<mtd>|</mtd>|<script>|</script>|<noscript>|</noscript>|`+
+		`<div>|</div>|<mspace width="1em" onclick=steal()>|<!-- arm -->`, "|")
+	r := rand.New(rand.NewPCG(1, 2))
+	for range 20000 {
+		s := strings.Builder{}
+		for range 3 + r.IntN(14) {
+			s.WriteString(pieces[r.IntN(len(pieces))])
+		}
+		for _, b := range Read(s.String(), Options{Facets: []string{"arm"}}).Blocks {
+			listed(t, s.String(), b.HTML)
+		}
+	}
+}
+
 func allowed(t *testing.T, source, out string) {
+	read, wrote := listed(t, source, out), []string{}
+	for _, m := range regexp.MustCompile(`<(\w+)`).FindAllStringSubmatch(out, -1) {
+		wrote = append(wrote, m[1])
+	}
+	require.Equal(t, wrote, read, "a browser sees other elements than we have written: %s gave %s", source, out)
+}
+
+// listed parses the output again, as a browser does, and gives its elements in their order.
+func listed(t *testing.T, source, out string) []string {
 	root, err := html.ParseFragment(strings.NewReader(out), &html.Node{Type: html.ElementNode, Data: "div", DataAtom: atom.Div})
 	require.NoError(t, err)
+	read := []string{}
 	for _, top := range root {
 		for _, n := range append([]*html.Node{top}, slices.Collect(top.Descendants())...) {
 			if n.Type != html.ElementNode {
 				continue
 			}
+			read = append(read, n.Data)
+			if n.Namespace == "math" {
+				require.True(t, mathKept[n.Data], "%s gave <%s>: %s", source, n.Data, out)
+				for _, a := range n.Attr {
+					require.True(t, a.Namespace == "" && (mathAttributes[a.Key] || a.Key == "data-align" || a.Key == "data-quiet") &&
+						mathValue.MatchString(a.Val), "%s gave %s=: %s", source, a.Key, out)
+				}
+				continue
+			}
 			require.True(t, kept[n.Data] && n.Namespace == "", "%s gave <%s>: %s", source, n.Data, out)
 			for _, a := range n.Attr {
-				require.True(t, attributes[n.Data][a.Key] || n.Data == "code" && a.Key == "data-lang",
+				require.True(t, attributes[n.Data][a.Key] || n.Data == "code" && a.Key == "data-lang" ||
+					n.Data == "pre" && a.Key == mark && regexp.MustCompile(`^\d+( \d+)*$`).MatchString(a.Val),
 					"%s gave %s=: %s", source, a.Key, out)
 			}
 		}
 	}
 	// the page cuts it into tags and words at these signs
 	require.NotRegexp(t, `<[^>]*<`, out)
+	return read
 }
 
 // What holds for every file: nothing is lost, and each block stands on its lines. BOOK names

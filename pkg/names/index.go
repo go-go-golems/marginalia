@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/go-go-golems/marginalia/pkg/links"
 	"github.com/go-go-golems/marginalia/pkg/names/source"
 	"github.com/go-go-golems/marginalia/pkg/repo"
 	"golang.org/x/sync/errgroup"
@@ -42,6 +43,8 @@ type name struct {
 	also    []span // where else it is declared
 }
 
+func (s span) holds(line int) bool { return s.first <= line && line <= s.last }
+
 func (n *name) brief() Brief { return Brief{n.id, n.name, n.kind, n.path, n.line} }
 
 // told is what one source has said.
@@ -66,6 +69,7 @@ type place struct {
 // Index knows every name in the files.
 type Index struct {
 	apart  []string
+	racket bool // some files are Racket
 	names  map[string]*name
 	order  []*name
 	by     map[string][]*name // for names that a document can mean
@@ -100,6 +104,7 @@ func newIndex(paths, apart []string, texts []text, all []told) *Index {
 		lines: map[string][]string{}, read: map[string]int{}, wrong: map[int][]string{}, unknown: map[int]int{}}
 	for i, p := range paths {
 		x.lines[p] = texts[i].lines
+		x.racket = x.racket || isRacket(p)
 		x.links[p] = map[int][]link{}
 	}
 	for i, t := range all { // the first one that has read a file is believed
@@ -121,16 +126,25 @@ func newIndex(paths, apart []string, texts []text, all []told) *Index {
 		x.use(i, t, ids[i])
 	}
 	members := map[string][]*name{}
+	classes := map[string][]*name{} // of Racket files: the definitions with methods in them
 	for _, n := range x.order {
 		if n.kind == "member" {
 			members[n.name] = append(members[n.name], n)
+		}
+		if n.of == "" || !isRacket(n.path) {
+			continue
+		}
+		for _, c := range x.by[n.of] {
+			if c.of == "" && c.path == n.path && c.holds(n.line) && !slices.Contains(classes[n.path], c) {
+				classes[n.path] = append(classes[n.path], c)
+			}
 		}
 	}
 	var g errgroup.Group // each file writes only its own links, and only reads the rest
 	g.SetLimit(repo.AtOnce)
 	for _, p := range paths {
 		g.Go(func() error {
-			x.fromWords(p, members)
+			x.fromWords(p, members, classes[p])
 			for _, row := range x.links[p] {
 				sort.Slice(row, func(i, j int) bool { return row[i].col < row[j].col })
 			}
@@ -295,8 +309,8 @@ func (x *Index) fromPatterns(p string, all []found) {
 		if read && f.kind != "macro" { // a source for C does not tell the macros
 			continue
 		}
-		last := f.line
-		if f.kind == "function" { // up to the line before the next one
+		last := max(f.line, f.last)
+		if f.kind == "function" && f.last == 0 { // up to the line before the next one
 			last = len(x.lines[p])
 			for _, g := range all[i+1:] {
 				if g.kind == "function" {
@@ -315,7 +329,7 @@ func (x *Index) fromPatterns(p string, all []found) {
 			}
 			continue
 		}
-		x.add(&name{name: f.name, kind: f.kind, span: span{p, f.line, f.line, last}, whole: true, how: how})
+		x.add(&name{name: f.name, kind: f.kind, of: f.of, span: span{p, f.line, f.line, last}, whole: true, how: how})
 	}
 }
 
@@ -366,6 +380,9 @@ type question struct {
 	dot    bool   // behind a dot, in Go
 	folder string // and what stands before it
 	kinds  string // "", "type", or "macro or type"
+	class  string // in Racket, the definition with the class around it, or ""
+	object string // and whose method it is: "this", "super", another word, or ""
+	sent   bool
 }
 
 // means gives the definition that a word in this file means, or nil.
@@ -380,6 +397,9 @@ func (x *Index) means(p string, q question) *name {
 		case q.dot: // repo.New: the folder has the package's name
 			return path.Ext(n.path) == ".go" && path.Base(path.Dir(n.path)) == q.folder
 		}
+		if n.of != "" && isRacket(p) && n.path != p { // nobody knows which class is meant
+			return false
+		}
 		return path.Dir(n.path) == path.Dir(p) // a script's names are its own, or its neighbour's
 	})
 	switch q.kinds {
@@ -388,14 +408,38 @@ func (x *Index) means(p string, q question) *name {
 	case "macro or type":
 		ns = ofKind(ns, "macro", "type")
 	}
+	if isRacket(p) {
+		ns = ofClass(ns, q)
+	}
 	if len(ns) == 0 {
 		return nil
 	}
 	return near(ns, p)
 }
 
+// ofClass leaves out the methods that are not meant for sure. One is meant in its own class. Elsewhere
+// it is the only one, and no function has its name.
+func ofClass(ns []*name, q question) []*name {
+	methods := only(ns, func(n *name) bool { return n.of != "" })
+	switch plain := only(ns, func(n *name) bool { return n.of == "" }); {
+	case q.object == "super": // it can be in another file
+		return nil
+	case !q.sent || q.object == "this":
+		if own := only(methods, func(n *name) bool { return n.of == q.class }); len(own) == 1 {
+			return own
+		}
+		if !q.sent && len(plain) > 0 {
+			return plain
+		}
+	}
+	if len(methods) == 1 {
+		return methods
+	}
+	return nil
+}
+
 // fromWords finds the places that no source has told.
-func (x *Index) fromWords(p string, members map[string][]*name) {
+func (x *Index) fromWords(p string, members map[string][]*name, classes []*name) {
 	c, rows := is(p, inC), x.links[p]
 	_, told := x.read[p]
 	if (told && !c) || !Code(p) { // of an unknown language not even the comments are known
@@ -411,6 +455,14 @@ func (x *Index) fromWords(p string, members map[string][]*name) {
 			continue
 		}
 		q := question{word: w.text}
+		if isRacket(p) {
+			q.sent, q.object = w.b1 == "send", w.b2
+			for _, n := range classes {
+				if n.holds(w.line) {
+					q.class = n.name
+				}
+			}
+		}
 		var n *name
 		switch {
 		case c && (w.b1 == "struct" || w.b1 == "union" || w.b1 == "enum"):
@@ -441,7 +493,7 @@ func (x *Index) fromWords(p string, members map[string][]*name) {
 		switch {
 		case n.path == p && n.line == w.line && n.name == w.text:
 			how = "here"
-		case w.next == "(" || w.b1 == "call" || w.b1 == "jmp":
+		case w.next == "(" || w.b1 == "call" || w.b1 == "jmp" || (w.b1 == "(" || w.b1 == "send") && isRacket(p):
 			how = "call"
 		}
 		x.link(p, w.line, w.col, n, how)
@@ -497,6 +549,36 @@ func (x *Index) File(p string) File {
 
 var identifier = regexp.MustCompile(`[A-Za-z_][A-Za-z0-9_]+`)
 
+// wordsOf gives the words of a text that can be names, and for each one the names.
+func (x *Index) wordsOf(text string) map[string][]*name {
+	out := map[string][]*name{}
+	for _, w := range identifier.FindAllString(text, -1) {
+		if ns := x.by[w]; ns != nil {
+			out[w] = ns
+		}
+	}
+	if !x.racket {
+		return out
+	}
+	for _, w := range links.Racket(text) {
+		// a text for two languages can write _ for what is - in Racket
+		for _, as := range []string{w, strings.ReplaceAll(w, "_", "-")} {
+			if ns := only(x.by[as], func(n *name) bool { return isRacket(n.path) }); ns != nil && out[w] == nil {
+				out[w] = ns
+			}
+		}
+	}
+	for w, ns := range out { // of the methods of many classes, a word means none
+		plain := only(ns, func(n *name) bool { return n.of == "" || !isRacket(n.path) })
+		if plain != nil {
+			out[w] = plain
+		} else if len(ns) > 1 {
+			delete(out, w)
+		}
+	}
+	return out
+}
+
 // Chooser says for words which of the names they mean. A word that it leaves out has no
 // link. If it gives nil, the first of each is right.
 type Chooser func(words map[string][]Brief) map[string]Brief
@@ -510,11 +592,8 @@ func (x *Index) Meaning(text string, choose Chooser) map[string]Brief {
 		}
 	}
 	all := map[string][]Brief{}
-	for _, w := range identifier.FindAllString(text, -1) {
-		if _, ok := all[w]; ok || x.by[w] == nil {
-			continue
-		}
-		if some := x.named(w, hidden); len(some) > 0 {
+	for w, ns := range x.wordsOf(text) {
+		if some := x.named(ns, hidden); len(some) > 0 {
 			all[w] = some
 		}
 	}
@@ -530,10 +609,10 @@ func (x *Index) Meaning(text string, choose Chooser) map[string]Brief {
 	return out
 }
 
-// named gives all with this name, a function before a type and so on. Those below hidden
+// named puts names with the same word in order, a function before a type and so on. Those below hidden
 // folders are left out.
-func (x *Index) named(w string, hidden []string) []Brief {
-	some := slices.DeleteFunc(slices.Clone(x.by[w]), func(n *name) bool {
+func (x *Index) named(ns []*name, hidden []string) []Brief {
+	some := slices.DeleteFunc(slices.Clone(ns), func(n *name) bool {
 		return slices.ContainsFunc(hidden, func(a string) bool { return strings.HasPrefix(n.id, a) })
 	})
 	slices.SortStableFunc(some, func(a, b *name) int {
@@ -553,7 +632,7 @@ type Told struct {
 }
 
 // Named gives all with this name, the one first that a document would mean.
-func (x *Index) Named(w string) []Told { return x.told(x.named(w, nil)) }
+func (x *Index) Named(w string) []Told { return x.told(x.named(x.by[w], nil)) }
 
 // In gives the names that files define, in the order of their paths and lines.
 func (x *Index) In(fits func(path string) bool) []Told {

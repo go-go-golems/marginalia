@@ -189,7 +189,9 @@ type Mention [3]any
 var (
 	meant = regexp.MustCompile("`([^`\\n]+)`|\\b([A-Za-z_]\\w+)\\(\\)|\\b(?:struct|union|enum) (\\w+)")
 	calls = regexp.MustCompile(`\b([A-Za-z_]\w+)\(`)
-	word  = regexp.MustCompile(`[A-Za-z_]\w+`)
+	// (total x) in Racket, where the others have a sign that is in no word elsewhere
+	called = regexp.MustCompile(`\(([A-Za-z]\w+)[\s)]`)
+	word   = regexp.MustCompile(`[A-Za-z_]\w+`)
 )
 
 // find reads all documents: the texts of the first page first, then the newest.
@@ -265,10 +267,20 @@ func listen(f, text string) said {
 				for _, m := range calls.FindAllStringSubmatch(s, -1) {
 					name(m[1])
 				}
+			} else if lang == "racket" || lang == "scheme" || lang == "rkt" {
+				for _, m := range called.FindAllStringSubmatch(s, -1) {
+					name(m[1])
+				}
+				for _, w := range links.OnlyRacket(s) {
+					name(w)
+				}
 			}
 		} else {
 			for _, m := range meant.FindAllStringSubmatch(s, -1) {
 				for _, w := range append(word.FindAllString(m[1], -1), m[2], m[3]) {
+					name(w)
+				}
+				for _, w := range links.OnlyRacket(m[1]) {
 					name(w)
 				}
 			}
@@ -391,11 +403,21 @@ func (p *Project) mentioned(all []spot) []Mention {
 		}
 		out[i][2] = append(out[i][2].([]int), s.line)
 	}
+	for i, m := range out { // each line once, also if it has a name in two spellings
+		lines := m[2].([]int)
+		slices.Sort(lines)
+		out[i][2] = slices.Compact(lines)
+	}
 	return out
 }
 
 func (p *Project) OfName(w string) []Mention {
-	return p.mentioned(p.mentions.Get(p.repo, p.find).name[w])
+	all := p.mentions.Get(p.repo, p.find).name
+	out := all[w]
+	if same := all[strings.ReplaceAll(w, "-", "_")]; strings.Contains(w, "-") && same != nil {
+		out = append(slices.Clone(out), same...) // a text for two languages writes _ for - in Racket
+	}
+	return p.mentioned(out)
 }
 
 func (p *Project) OfFile(f string) []Mention {

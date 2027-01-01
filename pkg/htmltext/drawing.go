@@ -48,7 +48,7 @@ func drawing(n *html.Node, style string) string {
 // copyOf leaves out our marks, and what an image needs in another form.
 func copyOf(n *html.Node) *html.Node {
 	c := &html.Node{Type: n.Type, DataAtom: n.DataAtom, Data: n.Data, Namespace: n.Namespace}
-	seen := map[string]bool{mark: true, "xmlns": true, "xmlns:xlink": true}
+	seen := map[string]bool{mark: true, first: true, "xmlns": true, "xmlns:xlink": true}
 	for _, a := range n.Attr {
 		k := a.Key
 		if a.Namespace != "" {

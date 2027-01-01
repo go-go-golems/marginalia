@@ -15,6 +15,8 @@ const NUM =
 interface Language {
   rules: [string, RegExp][];
   templates?: boolean; // `text ${code} text`
+  id?: RegExp; // a name, if it can have other signs in it
+  lisp?: boolean; // a call is (f x) and not f(x)
   kw: Set<string>;
   ty: Set<string>;
 }
@@ -131,6 +133,29 @@ const LANG: Record<string, Language> = {
     ),
     ty: NONE,
   },
+  racket: {
+    rules: [
+      // #| one can be #| within |# another |#
+      ['c', /;[^\n]*|#\|(?:#\|[\s\S]*?\|#|[\s\S])*?(?:\|#|$)/y],
+      ['p', /#lang[^\n]*|#![^\n]*|#;/y],
+      ['s', /#?(?:[rp]x)?#?"(?:\\[\s\S]|[^"\\])*(?:"|$)/y],
+      ['s', /#\\(?:[A-Za-z]+|[\s\S])/y],
+      ['n', /#(?:true|false|[tf])(?![^\s()[\]{}"',`;])/y],
+      [
+        'n',
+        /[+-]?(?:\d+(?:\/\d+|\.\d*)?|\.\d+)(?:e[+-]?\d+)?(?![^\s()[\]{}"',`;])/y,
+      ],
+      ['p', /#:[^\s()[\]{}"',`;]+/y],
+      // a symbol is data, like a string
+      ['s', /'[^\s()[\]{}"',`;#]+/y],
+    ],
+    id: /[^\s()[\]{}"',`;#][^\s()[\]{}"',`;]*/y,
+    lisp: true,
+    kw: words(
+      'define define-values define-syntax define-syntax-rule define-syntaxes define-struct define-match-expander define/contract define/match define/public define/override define/private define/augment define/pubment struct class class* mixin interface inherit super super-new init init-field field new send inner this lambda λ case-lambda let let* letrec let-values let*-values let/ec let/cc letrec-values parameterize if cond else case when unless and or begin begin0 set! match match* match-define match-lambda match-let do for for* for/list for*/list for/fold for*/fold for/hash for*/hash for/sum for/and for/or for/first for/last for/vector for/set for/product quote quasiquote unquote syntax syntax-rules syntax-case syntax-parse with-syntax with-handlers raise error provide require module module* module+ all-defined-out struct-out only-in except-in prefix-in rename-in for-syntax begin-for-syntax delay force values call-with-values',
+    ),
+    ty: NONE,
+  },
   js,
   ts: {
     ...js,
@@ -181,6 +206,8 @@ const ENDINGS: Record<string, string> = {
   ts: 'ts',
   tsx: 'ts',
   go: 'go',
+  rkt: 'racket',
+  scheme: 'racket', // behind ```
   css: 'css',
   yaml: 'yaml',
   yml: 'yaml',
@@ -246,7 +273,11 @@ export function highlight(
     return world.files.has(p) || world.old.has(p) ? p : '';
   };
   const name = (w: string) => {
-    const s = spots.get(lines.length + ':' + (i - from + 1));
+    const at = (k: number) =>
+      spots.get(lines.length + ':' + (i - from + 1 + k));
+    let s = at(0);
+    // c:total is total behind a prefix, and set-item-price! is made from item
+    for (let k = 1; L.lisp && !s && k < w.length; k++) s = at(k);
     if (s) {
       const n = known.names![s[2]]!,
         url = srcURL(world, n.path, n.line, 0, ctx.at);
@@ -260,7 +291,9 @@ export function highlight(
     if (L.kw.has(w)) return put('<span class="k">', w, '</span>');
     if (L.ty.has(w)) return put('<span class="t">', w, '</span>');
     const n = !known.links && meant(w, ctx),
-      call = /^\s*\(/.test(text.slice(i + w.length, i + w.length + 3));
+      call = L.lisp
+        ? text[i - 1] === '(' || /[-_]/.test(w) // (map f x): also f is one
+        : /^\s*\(/.test(text.slice(i + w.length, i + w.length + 3));
     if (n && (call || ['type', 'macro', 'constant'].includes(n.kind))) {
       const url = srcURL(world, n.path, n.line, 0, ctx.at);
       return put(
@@ -336,8 +369,9 @@ export function highlight(
       step(m[0]);
       continue outer;
     }
-    ID.lastIndex = i;
-    const w = ID.exec(text);
+    const id = L.id ?? ID;
+    id.lastIndex = i;
+    const w = id.exec(text);
     if (w) {
       flush();
       name(w[0]);

@@ -21,7 +21,7 @@ func TestWhatAReaderFinds(t *testing.T) {
   - {name: Overview, files: [README.md, "docs/*.md", AGENTS.md], home: true}
   - {name: Book, files: "book/*"}`,
 		"AGENTS.md": "# For agents", "README.md": "# The start", "docs/2026-12-30-b.md": "# B", "docs/a.md": "# A",
-		"book/ch10.html": `<h1 id="ch10">Ten</h1><p>First <b>words</b>.</p>`, "book/ch2.html": two, "book/3.md": "# Three",
+		"book/ch10.html": `<h1 id="ch10">Ten</h1><p>First <b>words</b>.</p>`, "book/ch2.html": two, "book/3.md": "# Three\n\n`total_of`, `(total-of x)` and total-of\n\n```racket\n(sum (total-of 1))\n```\n",
 		"book/notes.txt": "", "other.html": "<h1>Code</h1>",
 		ticket + "index.md":                    "---\nTitle: First\nTicket: A-1\nTopics:\n    - boot\n    - 'page tables'\nOwners: []\n---\n",
 		"ttmp/2026-11-02/A-2--second/index.md": "---\nTicket: A-2\nTopics: [boot, \"net\"]\n---\n",
@@ -52,6 +52,8 @@ func TestWhatAReaderFinds(t *testing.T) {
 	require.False(t, c.IsText("other.html"), "it is in no collection")
 	require.Contains(t, p.Blocks("book/ch2.html", two)[1].HTML, `<a href="ch10.html#ch10">x</a> <a href="#none">y</a>`)
 	require.Equal(t, []Mention{{"book/ch2.html", "Two", []int{2}}}, p.OfName("map"))
+	require.Equal(t, []Mention{{"book/3.md", "Three", []int{3, 6}}}, p.OfName("total-of"), "also as total_of")
+	require.Equal(t, []Mention{{"book/3.md", "Three", []int{6}}}, p.OfName("sum"))
 	require.Nil(t, w.Collections[0].Texts[1].N, "a date is no number")
 	require.Len(t, w.Tickets, 2)
 	newer, older := w.Tickets[0], w.Tickets[1]

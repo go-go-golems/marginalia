@@ -294,7 +294,7 @@ When the pointer rests on a link for half a second, a card says what is there. M
 | `symbol` | what it is, its comment and code, who calls it, where it is explained |
 | `word` | what the glossary says |
 | `file` | the lines that the link names, or the comment at the beginning of the file |
-| `text` | title, first paragraph and number of words; for a link to a heading, the beginning of this section |
+| `text` | title, first paragraph and number of words; for a link to a heading, the beginning of this section; in an HTML text also a figure or a paragraph with an `id` |
 | `ticket` | title, summary, status and tasks |
 | `commit` | subject, date and number of files |
 

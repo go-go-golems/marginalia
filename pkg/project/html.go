@@ -39,8 +39,11 @@ func listenHTML(text string) said {
 			for _, m := range calls.FindAllStringSubmatch(s.Text, -1) {
 				name(m[1])
 			}
+			for _, w := range links.OnlyRacket(s.Text) {
+				name(w)
+			}
 		case s.Code:
-			for _, w := range word.FindAllString(s.Text, -1) {
+			for _, w := range append(word.FindAllString(s.Text, -1), links.OnlyRacket(s.Text)...) {
 				name(w)
 			}
 		default:
@@ -62,6 +65,9 @@ func listenHTML(text string) said {
 // Blocks gives the blocks of an HTML text.
 func (p *Project) Blocks(f, text string) []htmltext.Block {
 	o, i := htmltext.Options{Link: func(url string) string { return p.Elsewhere(f, url) }}, p.collection(f)
+	for _, x := range p.config.Facets {
+		o.Facets = append(o.Facets, x.ID)
+	}
 	if i >= 0 {
 		if s := p.config.Collections[i].Style; p.repo.Known(s, "") {
 			o.Style = strings.Join(p.repo.Lines(s, ""), "\n")

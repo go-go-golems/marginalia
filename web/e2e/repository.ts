@@ -60,6 +60,37 @@ ${Array.from({ length: 30 }, (_, i) => `<p>Paragraph ${i}.</p>`).join('\n')}
 <pre><code class="language-c">map_image(&amp;image);</code></pre>
 </article>
 `;
+// a chapter of a book for two processors
+const chapter3 = `<article id="ch3">
+<h1>Registers</h1>
+<p>A program has to keep its values somewhere. A register holds one of
+<math><msup><mn>2</mn><mn>64</mn></msup></math> values.</p>
+<math display="block"><mtable>
+<mtr><mtd style="text-align: left"><mi mathcolor="gray">e</mi></mtd><mtd><mo>=</mo></mtd>
+<mtd style="text-align: left"><mtext><code>map_image()</code></mtext><mspace width="1em"></mspace><mtext>in kernel_main()</mtext></mtd></mtr>
+<mtr><mtd style="text-align: left"><mi>program</mi></mtd><mtd><mo>=</mo></mtd><mtd style="text-align: left"><mi>e</mi></mtd></mtr>
+</mtable></math>
+<p><math><mpadded voffset="150px" height="0px"><mi>far away</mi></mpadded></math></p>
+<h2 id="s3-1">Where the result is</h2>
+<!-- x86 -->
+<p>On x86 it is in <code>rax</code>.</p>
+<!-- arm -->
+<p>On Arm it is in <code>x0</code>.</p>
+<!-- both -->
+<p>It is a number.</p>
+<h2 id="s3-2">The first program</h2>
+<figure id="f3-1"><pre><code class="language-c">long start(void) {
+    /* the sum
+       of two */
+    long sum = 10 + 32;
+
+    return sum;
+}</code></pre><figcaption>Figure 3.1. It calls <code>map_image()</code> later.</figcaption></figure>
+<dl><dt><code>(calling-convention of-the-machine)</code></dt>
+<dd>says <em>where</em> it is, on machine 2 x86.</dd></dl>
+<p>Look at <a href="#s3-1">the result</a> again.</p>
+</article>
+`;
 const imageH = `/* image.h: puts a program's file into memory. */
 #pragma once
 
@@ -169,8 +200,9 @@ const files: Record<string, string | Buffer> = {
   'repo/arm/01-start.md': '# Start on Arm\n\nIt begins in EL2.\n',
   'repo/reports/01-first.md': '# The first report\n\nIt worked.\n',
   'repo/book/ch2.html': chapter2,
+  'repo/book/ch3.html': chapter3,
   'repo/book/ch10.html':
-    '<article id="ch10"><h1>Memory</h1>\n<p>The last chapter.</p></article>\n',
+    '<article id="ch10"><h1>Memory</h1>\n<p>The last chapter.</p>\n<p>It begins like <a href="#f3-1">figure 3.1</a>.</p></article>\n',
   'repo/book/book.css': '.ink { fill: #3366cc }\n',
   'before/loop.c': 'int old_loop(void) {\n    return 1;\n}\n',
 };

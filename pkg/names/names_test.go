@@ -71,13 +71,13 @@ func TestComment(t *testing.T) {
 func TestPatterns(t *testing.T) {
 	ls := strings.Split(sample, "\n")
 	c := byPattern("x.c", ls)
-	require.Contains(t, c, found{"add", 4, "function"})
-	require.Contains(t, c, found{"box", 2, "type"})
-	require.Contains(t, c, found{"TWICE", 1, "macro"})
-	require.Equal(t, []found{{"start", 1, "label"}}, byPattern("x.S", []string{"start:", "    jmp start"}))
-	require.Equal(t, []found{{"Get", 1, "function"}, {"T", 2, "type"}},
+	require.Contains(t, c, found{name: "add", line: 4, kind: "function"})
+	require.Contains(t, c, found{name: "box", line: 2, kind: "type"})
+	require.Contains(t, c, found{name: "TWICE", line: 1, kind: "macro"})
+	require.Equal(t, []found{{name: "start", line: 1, kind: "label"}}, byPattern("x.S", []string{"start:", "    jmp start"}))
+	require.Equal(t, []found{{name: "Get", line: 1, kind: "function"}, {name: "T", line: 2, kind: "type"}},
 		byPattern("x.go", []string{"func (t *T) Get(x int) error {", "type T struct {"}))
-	require.Equal(t, []found{{"App", 1, "function"}, {"P", 2, "type"}},
+	require.Equal(t, []found{{name: "App", line: 1, kind: "function"}, {name: "P", line: 2, kind: "type"}},
 		byPattern("x.tsx", []string{"export function App() {", "interface P {"}))
 }
 

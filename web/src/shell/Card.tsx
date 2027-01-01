@@ -16,6 +16,7 @@ export function Card() {
 }
 function About({ card }: { card: CardState }) {
   const world = useWorld(),
+    facet = useApp(s => s.prefs.facet),
     { about, by, from } = card,
     { kind, id, at } = about,
     // of these two, the page itself knows more than the server's blocks can say
@@ -32,6 +33,7 @@ function About({ card }: { card: CardState }) {
       {
         ...about,
         from,
+        facet, // of a section, the parts for other readers are left out
         ...(by && { rule: by.rule, word: by.word, to: by.to }),
       },
       { skip: !asks },

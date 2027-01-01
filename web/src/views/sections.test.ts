@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import type { DocView, Thread } from '../api/types.ts';
 import { blocks } from '../text/markdown.ts';
-import { isAway, type Part, partAt, pieces, shutBy } from './sections.ts';
+import { isAway, keep, type Part, partAt, pieces, shutBy } from './sections.ts';
 
 const text = `# Title
 
@@ -89,4 +89,26 @@ test('a section with an open comment is neither closed nor left out', () => {
   expect(shut(on(19))).toBe(1);
   expect(shut(on(17, { resolved: true }))).toBe(2);
   expect(shut(on(17, { kind: 'note' }))).toBe(2);
+});
+
+const start = { texts: [], keys: [], next: 0 };
+test('a part stays the same when the text around it changes', () => {
+  const one = keep(start, ['a', 'b', 'c', 'd']),
+    after = (...texts: string[]) => keep(one, texts).keys;
+  expect(one.keys).toEqual([0, 1, 2, 3]);
+  expect(after('a', 'b', 'c', 'd')).toEqual([0, 1, 2, 3]);
+  expect(after('new', 'a', 'b', 'c', 'd')).toEqual([4, 0, 1, 2, 3]);
+  expect(after('a', 'c', 'd')).toEqual([0, 2, 3]);
+  expect(after('a', 'b', 'changed', 'd')).toEqual([0, 1, 2, 3]);
+  // one is new, and another one has changed
+  expect(after('a', 'new', 'b', 'changed', 'd')).toEqual([0, 4, 1, 2, 3]);
+  expect(after('x', 'y')).toEqual([0, 1]);
+  expect(after()).toEqual([]);
+});
+test('each key is there once, also after many changes', () => {
+  let was = keep(start, []);
+  for (const s of ['aab', 'aba', 'bbbaa', 'xaxbx', '', 'aaaa', 'caaac']) {
+    was = keep(was, [...s]);
+    expect(new Set(was.keys).size).toBe(s.length);
+  }
 });

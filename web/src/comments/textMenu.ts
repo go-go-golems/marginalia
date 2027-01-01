@@ -10,11 +10,13 @@ import { beginOn, bookmark } from './actions.ts';
 export interface TextPlace {
   url: string; // of the text, without a line
   root: HTMLElement; // a selection counts only inside it
-  spots: string; // CSS: what one comments on, lines or paragraphs
+  // CSS: what one comments on, lines or paragraphs. It can depend on the place, which is
+  // around the selected words if there are some
+  spots: string | ((place: Element, words: boolean) => string);
   words?: string; // CSS: the text in such a spot, without its number
   name: (first: HTMLElement, last: HTMLElement) => string; // "line 3"
   on: (first: HTMLElement, last: HTMLElement, sel?: string) => On;
-  draft: (on: On) => string; // the key of a draft there
+  draft: (on: On, first: HTMLElement) => string; // the key of a draft there
 }
 
 const cut = (s: string, n = 32) =>
@@ -41,7 +43,7 @@ function spotsIn(all: HTMLElement[], range: Range, words?: string) {
       const r = range.cloneRange();
       if (!e.contains(range.startContainer)) r.setStart(e, 0);
       if (!e.contains(range.endContainer)) r.setEnd(e, e.childNodes.length);
-      return r.toString();
+      return r.toString().replace(/\n$/, '');
     })
     .join('\n')
     .trim();
@@ -52,18 +54,26 @@ export const textMenu =
   (e: MouseEvent, p: TextPlace): Thunk =>
   send => {
     const target = e.target as Element;
-    if (e.shiftKey || target.closest('textarea, input, .thread, .end')) return;
+    if (e.shiftKey || target.closest('textarea, input, .thread, .end, .incode'))
+      return;
     const s = getSelection(),
-      range = s?.rangeCount && !s.isCollapsed ? s.getRangeAt(0) : null,
+      some = s?.rangeCount && !s.isCollapsed ? s.getRangeAt(0) : null,
+      range =
+        some && p.root.contains(some.commonAncestorContainer) ? some : null,
+      around = range?.commonAncestorContainer,
+      place = around instanceof Element ? around : around?.parentElement,
+      spots =
+        typeof p.spots === 'string'
+          ? p.spots
+          : p.spots(place ?? target, !!place),
       chosen =
-        range && p.root.contains(range.commonAncestorContainer)
-          ? spotsIn(
-              [...p.root.querySelectorAll<HTMLElement>(p.spots)],
-              range,
-              p.words,
-            )
-          : null,
-      under = target.closest<HTMLElement>(p.spots),
+        range &&
+        spotsIn(
+          [...p.root.querySelectorAll<HTMLElement>(spots)],
+          range,
+          p.words,
+        ),
+      under = target.closest<HTMLElement>(spots),
       first = chosen?.first ?? under,
       last = chosen?.last ?? under;
     if (!first || !last) return;
@@ -71,8 +81,9 @@ export const textMenu =
       on = p.on(first, last, sel),
       name = p.name(first, last),
       // a document has one address for each paragraph, a file for some lines
-      lines = p.words && on.end > on.line ? '-' + on.end : '',
-      write = (note: boolean) => () => send(beginOn(p.draft(on), on, note)),
+      lines = first.dataset.n && on.end > on.line ? '-' + on.end : '',
+      write = (note: boolean) => () =>
+        send(beginOn(p.draft(on, first), on, note)),
       items: Item[] = [
         ...(sel ? [] : send(linkItems(target))),
         {

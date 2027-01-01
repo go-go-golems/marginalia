@@ -25,8 +25,8 @@ Press a name, and see its comment, who calls it, what it calls, where it is used
 ![The card of the function map: its comment, its signature, its callers and the texts that explain it](docs/images/name.png)
 
 Go's type checker, clang and [SCIP](https://github.com/scip-code/scip) indexers, such as the one for TypeScript, tell what a name means. For another language, a
-small command of your own can do it: [the one for Python](examples/python-names) has about 100 lines. Without any of them, the text is searched, which finds
-fewer links.
+small command of your own can do it. There are examples for [Python](examples/python-names) and [Racket](examples/racket-names). Without any of them, the
+text is searched, which finds fewer links.
 
 Libraries in `vendor/` and similar folders have no such links, and a setting limits them to your own code. So a large repository stays quick: with 14,457
 files, 1,323 of them indexed, a page takes about half a second after a source file has changed.
@@ -106,7 +106,7 @@ marginalia serve                 # http://127.0.0.1:8767
 ```
 
 Without settings, it shows the Markdown files at the top and in `docs/` or `doc/`, and all of the source. Press a line number, or the
-`+` beside a paragraph, and write a comment. Then, in another terminal:
+`+` beside a paragraph or a line of a listing, and write a comment. Then, in another terminal:
 
 ```console
 $ marginalia comments pending

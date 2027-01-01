@@ -119,6 +119,21 @@ object in a line, for each definition and each use:
 [`examples/python-names`](https://github.com/go-go-golems/marginalia/blob/main/examples/python-names) does this for Python in about 100 lines. It leaves out
 `x.close()` if it does not know what `x` is: no link is better than a wrong one.
 
+[`examples/racket-names`](https://github.com/go-go-golems/marginalia/blob/main/examples/racket-names) is the one for Racket:
+
+```yaml
+names:
+  - files: "**/*.rkt"
+    command: [tools/racket-names]
+```
+
+- It needs the full Racket, with `drracket/check-syntax`, the library behind the arrows of DrRacket.
+- It expands a file, and so runs the macros in it, as each compilation does.
+- A file without `#lang` is left out, and so is one that cannot be expanded, for example because a library is missing. Both are searched as text.
+- A use of `item-price`, which `(struct item (price))` has made, leads to `item`. In `(send x add)`, `add` has no link, unless `x` is `this`.
+- The first run is slow: 42 seconds for 80 files with 10,000 lines. What it finds is kept in `~/.cache/racket/marginalia-racket-names`, and a
+  file is read again only if it or a file that it requires has changed.
+
 To try your command by hand:
 
 ```bash

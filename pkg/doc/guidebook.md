@@ -174,6 +174,7 @@ What does `map()` do if a part of the file is empty? It gets 0 bytes then.
 - `(changed since; it was 91-91)` means that the text of these lines is no longer the same. The old lines follow with `was |`. Read
   them: the question is about those.
 - `--- on the words: …` has the words that were selected in the paragraph.
+- A comment on one line of a listing in a text has the number and the text of this line, also if the text is HTML.
 - `to the other people and not to you` is behind a message for which the reader took away the tick "Ask LLM". It is there so that you
   understand the rest. Do not answer it.
 
@@ -306,7 +307,7 @@ name  README.md     22    map_all           the source has this word …
 
 Two more forms for documents:
 
-- `<!-- arm -->` on a line of its own begins a part for the facet `arm`, `<!-- both -->` ends it. The reader can hide it with a
+- `<!-- arm -->` on a line of its own begins a part for the facet `arm`, `<!-- both -->` ends it, in Markdown and in HTML texts. The reader can hide it with a
   switch.
 - A ```` ```mermaid ```` block is drawn as a diagram. If it has a mistake, the page shows the message and the source.
 

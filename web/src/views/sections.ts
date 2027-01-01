@@ -72,6 +72,31 @@ export function pieces(all: Block[], path: string, view?: DocView): Piece[] {
   return out;
 }
 
+// Which parts are the same as before, after the file has changed: those with the same
+// text, and between two of them one after the other. Who writes on one keeps the cursor.
+export interface Kept {
+  texts: string[];
+  keys: number[];
+  next: number;
+}
+export function keep(was: Kept, texts: string[]): Kept {
+  const keys: number[] = [];
+  let next = was.next,
+    old = 0; // the first of before that has not been found again
+  const pair = (to: number, until: number) => {
+    while (keys.length < to) keys.push(old < until ? was.keys[old++]! : next++);
+    old = until;
+  };
+  texts.forEach((t, i) => {
+    const at = was.texts.indexOf(t, old);
+    if (at < 0) return;
+    pair(i, at);
+    pair(i + 1, at + 1);
+  });
+  pair(texts.length, was.texts.length);
+  return { texts, keys, next };
+}
+
 // The part with a line. Its place on the page says nothing: a view can change the order.
 export const partAt = (parts: Part[], line: number) =>
   parts.reduce<Part | undefined>(
