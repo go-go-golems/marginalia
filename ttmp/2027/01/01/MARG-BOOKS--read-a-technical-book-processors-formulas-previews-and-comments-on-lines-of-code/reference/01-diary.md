@@ -365,3 +365,77 @@ part, and its tests found a weakness that was there before.
 ### Technical details
 
 - `<span class="cl" data-n="14"><button class="on"></button>code↵</span>`; the line break is inside, so that copied text is unchanged.
+
+## Step 6: A real chapter
+
+The second chapter of the book now exists as an HTML text, made by a program from the LaTeX source of the authors. It has 370 formulas, 26
+figures and 84 listings. All of them arrive in Marginalia, and the switch shows one processor of three.
+
+The chapter and its converter are in the folder of the book, which is a repository of its own without a remote. The licence of the book does not
+allow to publish a changed version, and Marginalia's repository is public. So nothing of its text is here.
+
+### Prompt Context
+
+**User prompt (verbatim):** (see Step 1)
+
+**Assistant interpretation:** Chapter 2 and its converter in the folder of the book, as agreed before.
+
+**Inferred user intent:** See whether the additions are enough for the real book before all of it is converted.
+
+**Commit (code):** 0e0116d — "Lists of terms in a text, and x86 behind a number"; in the folder of the book 461b338, 5765637 and 1c7fdb1
+
+### What I did
+
+- `tools/convert/convert.py`: reads the LaTeX, expands the macros of the book itself, counts sections and figures as the book does, and
+  writes HTML. `formulas.cjs` gives all formulas to Temml at once. Only the two TikZ drawings go through LaTeX and dvisvgm.
+- Listings and addresses are set apart first, before comments are removed.
+- Every label is counted twice: once over the whole book, and once while the chapter is written. If the two numbers differ, the program stops.
+- `BOOK=<folder>/book go test ./pkg/htmltext`, and pictures of eight places, in light and dark and for each processor.
+
+### Why
+
+- The epub has x86 only, and its formulas are pictures. The LaTeX source has three processors and the formulas themselves.
+- The macros depend on the processor: one name of a language is `x86` with an index in one part, and "assembly" in a shared one. A table of
+  macros for Temml cannot say this. So they are expanded before.
+
+### What worked
+
+- All 370 formulas. In the trial, with a table of macros, 16 of 65 large ones had worked.
+- The tests of Marginalia accept the file without a change.
+
+### What didn't work
+
+- My trial script had cut all assembler listings at the first `%`: `movq $10, %rax` became `movq $10,`. In LaTeX, `%` begins a comment, but not
+  within a listing. I saw it only when I read the source again. Nothing of that script is used any more.
+- `IndexError: string index out of range` at a link whose address contains `%28`. The same cause.
+- Words in formulas came out as letters of mathematics (𝖵𝖺𝗋), which no search finds. They are `<mtext>` now, and `<var>` within it.
+- A list with one item for each processor: a mark cannot stand within a list. The program makes several lists, which begin with the same number.
+- Three faults showed only in the pictures: a drawing in black on a dark page, the caption of one figure as the description of another
+  drawing, and a list of terms in which the words lay on each other. The last one was a fault of Marginalia.
+- "2.2.1 x86" was shown as "2.2.1 ×86". The font Inter writes a sign for "times" between digits. This was so in each text about x86.
+
+### What I learned
+
+- The book itself says "This subset of Python" in the edition for Racket. I compared it with the source: it is a slip of the authors, and not of
+  the converter.
+
+### What was tricky to build
+
+- What belongs to two processors, such as `{riscv,arm}`. A mark names one facet, so the program writes such a part twice, with the right names in
+  each copy.
+
+### What warrants a second pair of eyes
+
+- The numbers of the figures differ from the printed book, since the source has three processors.
+
+### What should be done in the future
+
+- The other chapters. 1, 10 and 11 run already, and need `\eqref` and three drawings. 3 to 9 stop at a listing within a table.
+
+### Code review instructions
+
+- Begin with `Chapter.read` and `Chapter.command` in `convert.py`. `tools/convert/convert.py 2` has to print one line and nothing below it.
+
+### Technical details
+
+- Source: `8745d80` of IUCompilerCourse/Essentials-of-Compilation. Temml 0.14.1. The run takes 4 seconds.

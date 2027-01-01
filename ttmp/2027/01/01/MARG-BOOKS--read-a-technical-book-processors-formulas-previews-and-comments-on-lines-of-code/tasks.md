@@ -7,4 +7,4 @@
 - [x] Part 3: the card of a figure or a section in an HTML text <!-- t:f4ou -->
 - [x] Part 4: comments on single lines of code <!-- t:g8gx -->
 - [x] Help pages <!-- t:jikh -->
-- [ ] Trial: chapter 2 of the book, in a repository of its own <!-- t:ny5v -->
+- [x] Trial: chapter 2 of the book, in a repository of its own <!-- t:ny5v -->

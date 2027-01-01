@@ -17,3 +17,7 @@ Built: parts for one facet (da74047), formulas (1ffc099), the card of a place (d
 - /home/manuel/code/wesen/go-go-golems/marginalia/pkg/htmltext/math.go — lists for MathML
 - /home/manuel/code/wesen/go-go-golems/marginalia/pkg/htmltext/place.go — what stands at a place
 - /home/manuel/code/wesen/go-go-golems/marginalia/web/src/views/InCode.tsx — comments within a listing
+
+## 2027-01-01
+
+Chapter 2 of the book as HTML, in the folder of the book; two repairs in the styles (0e0116d)
