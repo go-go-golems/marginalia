@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import type { Group, Line, PageBlock, Shelf } from '../api/types.ts';
 import { Html } from '../shell/Html.tsx';
-import { oneLine, rich } from '../text/markdown.ts';
+import { blockHTML, headingHTML, oneLine, rich } from '../text/markdown.ts';
 import type { Context } from '../text/world.ts';
 import { Row } from './parts.tsx';
 
@@ -103,6 +103,22 @@ function One({ b, ctx, deep = 0, own }: Drawn & { b: PageBlock }) {
     }
     case 'own':
       return own;
+    case 'part':
+      return (
+        <div className="prose">
+          {b.parts?.map((x, i) =>
+            /^h\d$/.test(x.kind) ? (
+              <p key={i}>
+                <b>
+                  <Html html={headingHTML(x, ctx)} />
+                </b>
+              </p>
+            ) : (
+              <Html key={i} as="div" html={blockHTML(x, ctx)} />
+            ),
+          )}
+        </div>
+      );
     case 'mistake':
       return (
         <div className="mistake">

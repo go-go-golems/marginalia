@@ -78,6 +78,15 @@ const chapter3 = `<article id="ch3">
 <p>On Arm it is in <code>x0</code>.</p>
 <!-- both -->
 <p>It is a number.</p>
+<h2 id="s3-2">The first program</h2>
+<figure id="f3-1"><pre><code class="language-c">long start(void) {
+    /* the sum
+       of two */
+    long sum = 10 + 32;
+
+    return sum;
+}</code></pre><figcaption>Figure 3.1. It calls <code>map_image()</code> later.</figcaption></figure>
+<p>Look at <a href="#s3-1">the result</a> again.</p>
 </article>
 `;
 const imageH = `/* image.h: puts a program's file into memory. */
@@ -191,7 +200,7 @@ const files: Record<string, string | Buffer> = {
   'repo/book/ch2.html': chapter2,
   'repo/book/ch3.html': chapter3,
   'repo/book/ch10.html':
-    '<article id="ch10"><h1>Memory</h1>\n<p>The last chapter.</p></article>\n',
+    '<article id="ch10"><h1>Memory</h1>\n<p>The last chapter.</p>\n<p>It begins like <a href="#f3-1">figure 3.1</a>.</p></article>\n',
   'repo/book/book.css': '.ink { fill: #3366cc }\n',
   'before/loop.c': 'int old_loop(void) {\n    return 1;\n}\n',
 };

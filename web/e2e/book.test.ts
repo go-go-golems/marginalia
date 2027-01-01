@@ -53,3 +53,46 @@ test('formulas', async () => {
   ).toBe(false);
   await w.picture(p, 'formulas');
 });
+
+test('the card of a figure shows the figure', async () => {
+  const p = await w.open('/doc/book/ch10.html'),
+    card = p.locator('#card');
+  await p.locator('a', { hasText: 'figure 3.1' }).hover();
+  await card.locator('figcaption', { hasText: 'Figure 3.1.' }).waitFor();
+  expect(await card.locator('pre').innerText()).toMatch(
+    /^long start\(void\) \{[^]*return sum;\n\}$/,
+  );
+  expect(await card.locator('pre .k').first().innerText()).toBe('return');
+  // a name in it leads to the source, and below is where it stands
+  await card.locator('figcaption a', { hasText: 'map_image' }).waitFor();
+  expect(await card.locator('.facts').innerText()).toMatch(/In\s+Registers/);
+  await w.picture(p, 'figure');
+  await p.locator('a', { hasText: 'figure 3.1' }).click();
+  await p.locator('.blk.flash[data-ids="f3-1"]').waitFor();
+});
+
+test('the card of a section has the parts for this reader', async () => {
+  const p = await w.open('/doc/book/ch3.html'),
+    card = p.locator('#card'),
+    link = p.locator('a', { hasText: 'the result' }),
+    look = async () => {
+      await p.mouse.move(0, 0);
+      await link.hover();
+      await card.locator('.facts').waitFor();
+      return (await card.locator('.prose').first().innerText()).split(/\n+/);
+    };
+  await link.scrollIntoViewIfNeeded(); // a card goes away when the page scrolls
+  await p.waitForTimeout(100);
+  expect(await look()).toEqual([
+    'Where the result is',
+    'On x86 it is in rax.',
+    'On Arm it is in x0.',
+    'It is a number.',
+  ]);
+  await p.locator('.bar .switch button', { hasText: 'Arm' }).click();
+  expect(await look()).toEqual([
+    'Where the result is',
+    'On Arm it is in x0.',
+    'It is a number.',
+  ]);
+});

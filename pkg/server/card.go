@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/go-go-golems/marginalia/pkg/config"
+	"github.com/go-go-golems/marginalia/pkg/htmltext"
 	"github.com/go-go-golems/marginalia/pkg/links"
 	"github.com/go-go-golems/marginalia/pkg/names"
 	"github.com/go-go-golems/marginalia/pkg/project"
@@ -32,7 +33,7 @@ type cardAnswer struct {
 }
 
 // getCard: kind and id say what the link leads to, place is what stands behind the #, and
-// from is the text with the link. If a rule of the script has made it: rule, word and to.
+// from is the text with the link. facet is the kind of reader, if one is chosen. If a rule of the script has made it: rule, word and to.
 // The kind "doc" is for a part of the script itself, such as "page Security".
 func (s *Server) getCard(r *http.Request, _ asker) (any, error) {
 	q := r.URL.Query()
@@ -44,7 +45,7 @@ func (s *Server) getCard(r *http.Request, _ asker) (any, error) {
 		return s.withMeaning(r.Context(), "", b), nil
 	}
 	l := script.Rest{Kind: q.Get("kind"), From: q.Get("from"), Rule: q.Get("rule"), Word: q.Get("word"), To: q.Get("to")}
-	own, base, err := s.ownCard(&l, q.Get("id"), q.Get("place"), q.Get("at"))
+	own, base, err := s.ownCard(&l, q.Get("id"), q.Get("place"), q.Get("at"), q.Get("facet"))
 	if err != nil {
 		return nil, err
 	}
@@ -90,7 +91,7 @@ func (s *Server) explained(ctx context.Context, of string) []script.Block {
 }
 
 // ownCard says what Marginalia itself shows, and completes l for the script.
-func (s *Server) ownCard(l *script.Rest, id, place, at string) ([]script.Block, string, error) {
+func (s *Server) ownCard(l *script.Rest, id, place, at, facet string) ([]script.Block, string, error) {
 	none := Wrong{http.StatusNotFound, "There is no such thing."}
 	switch l.Kind {
 	case "":
@@ -145,7 +146,7 @@ func (s *Server) ownCard(l *script.Rest, id, place, at string) ([]script.Block, 
 		}
 		l.Path = id
 		if d, ok := s.project.Document(id); ok && at == "" && l.Kind == "text" {
-			return s.textCard(id, d.Title, d.About, d.Words, place), id, nil
+			return s.textCard(id, d.Title, d.About, d.Words, place, facet), id, nil
 		}
 		l.Kind = "file"
 		return s.fileCard(id, at, place), id, nil
@@ -172,9 +173,16 @@ func facts(pairs ...string) script.Block {
 	return b
 }
 
-// textCard is about the section at place, or about the whole text.
-func (s *Server) textCard(p, name, about string, words int, place string) []script.Block {
-	if place != "" && !config.IsHTML(p) {
+// textCard is about the section or the figure at place, or about the whole text.
+func (s *Server) textCard(p, name, about string, words int, place, facet string) []script.Block {
+	switch {
+	case place == "":
+	case config.IsHTML(p):
+		all := s.project.Blocks(p, strings.Join(s.repo.Lines(p, ""), "\n"))
+		if at := htmltext.At(all, place, facet, cardLetter); at != nil {
+			return []script.Block{{Kind: "part", Parts: at}, facts("In", plain(name))}
+		}
+	default:
 		lines := s.repo.Lines(p, "")
 		for _, x := range links.Sections(lines) {
 			if links.Slug(x.Title) == place {

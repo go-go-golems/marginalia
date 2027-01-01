@@ -95,6 +95,8 @@ comments, an outline and links to the source:
   `<mtext><code>` can become a link.
 - A link `#ch6` to a place that is not in the file, but in exactly one other text of the collection, leads there. Other addresses are
   relative to the file. If a book is built into another folder, links that are meant from there lead nowhere.
+- When the pointer rests on a link to a place, such as `#fig-2-3`, the card shows what is there: the figure, table, listing or paragraph with
+  this `id`, or the beginning of the section below a heading.
 - A comment belongs to lines of the file, as in Markdown. A file of one single long line shows all its comments at the end.
 
 **Tickets** of docmgr need no collection. Each `ttmp/<date>/<folder>/index.md` with a `Ticket:` in its front matter is one. The page has

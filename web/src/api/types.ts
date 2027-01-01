@@ -151,13 +151,15 @@ export interface PageBlock extends Shelf {
     | 'section'
     | 'facts'
     | 'mistake'
-    | 'own'; // on a card, what the page itself knows
+    | 'own' // on a card, what the page itself knows
+    | 'part'; // and there, a place in an HTML text
   text?: string; // Markdown, or the message of a mistake
   title?: string; // of a section
   blocks?: PageBlock[];
   facts?: [name: string, value: string][];
   head?: string[]; // of a table
   body?: string[][];
+  parts?: Block[];
 }
 // Something that a reader can set: with a range, with a choice, or yes or no.
 export interface Param {
