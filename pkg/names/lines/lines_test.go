@@ -103,6 +103,17 @@ func TestRacket(t *testing.T) {
   (let loop ([i 0]) (loop (c:total (c:item-price i)))))
 (define item list)
 `,
+		"point.rkt": `#lang racket
+(provide (contract-out [struct point ((x number?))] [far (-> point? any)]))
+(struct point (x))
+(define (far p) (match p [(point x) '(point x)]))
+`,
+		"way.rkt": `#lang racket
+(require "point.rkt")
+(define (way p)
+  (match p
+    [(point x) (point-x (point (far p)))]))
+`,
 		"wrong.rkt": "#lang racket\n(define (",
 		"lib.rkt":   "#lang racket\n(require not-installed-here)\n(define a 1)",
 		"data.rkt":  "(define a 1)",
@@ -124,7 +135,7 @@ func TestRacket(t *testing.T) {
 		in := input(d, files)
 		f, err := Lines{Command: []string{at}}.Read(context.Background(), in)
 		require.NoError(t, err)
-		require.Equal(t, map[string]bool{"main.rkt": true, "shop/cart.rkt": true}, f.Read)
+		require.Equal(t, map[string]bool{"main.rkt": true, "shop/cart.rkt": true, "point.rkt": true, "way.rkt": true}, f.Read)
 		out, names := map[string]string{}, map[string]string{}
 		for _, d := range f.Defs {
 			names[d.Key] = d.Name
@@ -154,6 +165,8 @@ func TestRacket(t *testing.T) {
 		"shop/cart.rkt:8-15 type cart%":      " s:2 s:14",
 		"shop/cart.rkt:11-11 function add":   " s:13 s:15(",
 		"shop/cart.rkt:12-15 function check": " s:11(",
+		"point.rkt:3-3 type point":           " p:2 p:2 p:4( w:5( w:5( w:5(",
+		"point.rkt:4-4 function far":         " p:2 w:5(",
 		"main.rkt:6-6 variable item":         " m:4(",
 		"main.rkt:3-5 function run":          "",
 		"main.rkt:5-5 local loop":            " m:5(",

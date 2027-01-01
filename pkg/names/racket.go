@@ -176,9 +176,10 @@ func (r *racketReader) piece(level int, quoted bool) (piece, bool) {
 	default:
 		from := r.i
 		for r.i < len(r.s) && !ends(r.s[r.i]) {
-			if r.s[r.i] == '\\' {
+			switch r.s[r.i] {
+			case '\\':
 				r.step()
-			} else if r.s[r.i] == '|' { // |a name with blanks|
+			case '|': // |a name with blanks|
 				for r.step(); r.i < len(r.s) && r.s[r.i] != '|'; r.step() {
 				}
 			}
@@ -211,10 +212,11 @@ var (
 // defined gives what the pieces at the top of a file define, in order.
 func defined(all []piece) []found {
 	out := []found{}
+	of := "" // the definition with the class that we are in
 	add := func(kind string, form, name piece) {
 		// a name that a macro makes, such as (define ,x 1), is none
 		if !name.list && !name.quoted && name.text != "" && !strings.HasPrefix(name.text, "#") {
-			out = append(out, found{name: name.text, line: name.line, kind: kind, last: form.last})
+			out = append(out, found{name: name.text, line: name.line, kind: kind, last: form.last, of: of})
 		}
 	}
 	inClass := func(c piece) {
@@ -262,7 +264,9 @@ func defined(all []piece) []found {
 		case strings.HasPrefix(h, "define-"): // a macro of their own, most likely with the name first
 			add("variable", p, innermost(first))
 		}
+		of = innermost(first).text
 		within(p)
+		of = ""
 	}
 	return out
 }

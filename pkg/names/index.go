@@ -317,7 +317,7 @@ func (x *Index) fromPatterns(p string, all []found) {
 			}
 			continue
 		}
-		x.add(&name{name: f.name, kind: f.kind, span: span{p, f.line, f.line, last}, whole: true, how: how})
+		x.add(&name{name: f.name, kind: f.kind, of: f.of, span: span{p, f.line, f.line, last}, whole: true, how: how})
 	}
 }
 
@@ -381,6 +381,9 @@ func (x *Index) means(p string, q question) *name {
 			return true
 		case q.dot: // repo.New: the folder has the package's name
 			return path.Ext(n.path) == ".go" && path.Base(path.Dir(n.path)) == q.folder
+		}
+		if n.of != "" && isRacket(p) && n.path != p { // nobody knows which class is meant
+			return false
 		}
 		return path.Dir(n.path) == path.Dir(p) // a script's names are its own, or its neighbour's
 	})
@@ -524,6 +527,14 @@ func (x *Index) wordsOf(text string) map[string][]*name {
 					out[w] = ns
 				}
 			}
+		}
+	}
+	for w, ns := range out { // of the methods of many classes, a word means none
+		plain := only(ns, func(n *name) bool { return n.of == "" || !isRacket(n.path) })
+		if plain != nil {
+			out[w] = plain
+		} else if len(ns) > 1 {
+			delete(out, w)
 		}
 	}
 	return out

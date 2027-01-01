@@ -59,7 +59,8 @@ type found struct {
 	name string
 	line int
 	kind string
-	last int // the last line of the definition, if it is known
+	last int    // the last line of the definition, if it is known
+	of   string // the class of a method in Racket
 }
 
 func byPattern(p string, lines []string) []found {

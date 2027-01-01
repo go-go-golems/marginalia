@@ -82,13 +82,15 @@ func TestRacketEnds(t *testing.T) {
 
 func TestRacketIndex(t *testing.T) {
 	files := map[string]string{
-		"shop/cart.rkt": "#lang racket\n;; What it costs.\n(define (total-of cart)\n  (apply + cart))\n(define empty? null?)\n",
-		"shop/main.rkt": "(total-of '(1 2))\n(map total-of (list))\n(define (every) (total-of 1))\n",
-		"other/a.rkt":   "(total-of 1)",
-		"map.c":         "int all_items(int a) {\n  return a;\n}\n",
+		"shop/cart.rkt":  "#lang racket\n;; What it costs.\n(define (total-of cart)\n  (apply + cart))\n(define empty? null?)\n",
+		"shop/main.rkt":  "(total-of '(1 2))\n(map total-of (list))\n(define (every) (total-of 1))\n",
+		"other/a.rkt":    "(total-of 1)",
+		"shop/shape.rkt": "(define s% (class object% (define/public (draw x) x) (define/public (area) 1)))\n(define t% (class object% (define/public (draw x) x)\n(define/public (move) 1)))\n(define (move x) x)\n",
+		"shop/use.rkt":   "(define (use) (draw 1))\n(area (new s%))\n",
+		"map.c":          "int all_items(int a) {\n  return a;\n}\n",
 	}
 	paths, texts := []string{}, []text{}
-	for _, p := range []string{"map.c", "other/a.rkt", "shop/cart.rkt", "shop/main.rkt"} {
+	for _, p := range []string{"map.c", "other/a.rkt", "shop/cart.rkt", "shop/main.rkt", "shop/shape.rkt", "shop/use.rkt"} {
 		paths, texts = append(paths, p), append(texts, scan(p, files[p]))
 	}
 	x := newIndex(paths, nil, texts, nil)
@@ -110,6 +112,10 @@ func TestRacketIndex(t *testing.T) {
 	require.Equal(t, map[string]string{"total-of": id}, means("It is total-of."))
 	require.Equal(t, map[string]string{"total_of": id}, means("`total_of` in both languages"))
 	require.Equal(t, map[string]string{"all_items": "map.c/all_items"}, means("all_items, and all-items is a difference"))
+
+	// draw belongs to two classes, area to one, and move is also a function
+	require.Equal(t, map[string]string{"area": "shop/shape.rkt/area", "move": "shop/shape.rkt/move:4"}, means("`(draw x)`, `(move x)` and `(area x)`"))
+	require.Equal(t, [][4]any{{2, 12, 1, false}}, x.File("shop/use.rkt").Links[1:])
 }
 
 // A folder with Racket code: RACKET=…/support go test ./pkg/names -run TestRacketFolder -v

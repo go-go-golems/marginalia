@@ -53,10 +53,25 @@
                  [current-annotations found])
     (define-values (each done) (make-traversal ns (path-only path)))
     (define stx (read-syntax path in))
-    (each (expand stx))
+    (define full (expand stx))
+    (each full)
     (done)
     (close-input-port in)
-    (values found stx)))
+    (values found stx (meaning-in full path))))
+
+;; A name that is exported with a contract has another one behind it.
+(define (without-contract id)
+  (cond [(regexp-match #rx"^provide/contract-(?:struct-expansion-info-)?id-(.*)[.][0-9]+$" id) => cadr]
+        [else id]))
+
+;; gives a function that says where a word, at the top of this file, comes from: file and name, or #f
+(define ((meaning-in full path) word)
+  (define inside (last (syntax->list full)))
+  (define b (identifier-binding (datum->syntax inside word)))
+  (define from (and (list? b) (parameterize ([current-load-relative-directory (path-only path)])
+                                (resolved-module-path-name (module-path-index-resolve (car b))))))
+  (define file (if (pair? from) (car from) from))
+  (and (path? file) (cons file (without-contract (symbol->string (cadr b))))))
 
 ;; ---- what the text says: the kind of a definition, its last line, and methods
 
@@ -110,7 +125,7 @@
 ;; ---- one file
 
 (define (read-file path rel)
-  (define-values (found stx) (expanded path))
+  (define-values (found stx meaning) (expanded path))
   (define text (file->string path))
   (define lines ; where each one begins
     (list->vector (cons 0 (map cdar (regexp-match-positions* #rx"(\n)" text #:match-select values)))))
@@ -169,7 +184,8 @@
                    'last (if form (line-of (sub1 (after form))) (line-of from)))
            (place from))))
   (for ([j (get-field jumps found)])
-    (define-values (from to id file) (apply values j))
+    (define-values (from to full-id file) (apply values j))
+    (define id (without-contract full-id))
     (define where (relative file))
     (define at (- to (string-length id))) ; behind what (prefix-in …) puts before it
     (when (and where (>= at from) (stands? at to id) (not (hash-ref known from #f)))
@@ -188,7 +204,18 @@
         (when (string? key)
           (hash-set! known use-from #t)
           (use key use-from)))))
-  (for ([c+own in-classes]) ; where check-syntax says nothing
+  ;; (Int n) in a pattern of match, where Int has a contract: also there it says nothing
+  (let walk ([x stx])
+    (define l (and (syntax? x) (syntax->list x)))
+    (when (and l (pair? l) (not (memq (head x) '(quote quasiquote))))
+      (when (and (head x) (stands? (start (car l)) (after (car l)) (word (car l)))
+                 (not (hash-ref known (start (car l)) #f)))
+        (define m (meaning (head x)))
+        (define where (and m (relative (car m))))
+        (when where
+          (say (hasheq 'use (string-append where ":" (cdr m)) 'call #t 'if "type") (place (start (car l))))))
+      (for-each walk l)))
+  (for ([c+own in-classes]) ; in a class, and again where check-syntax says nothing
     (define-values (c own) (values (car c+own) (cdr c+own)))
     (let walk ([x stx])
       (cond [(not (syntax? x)) (when (pair? x) (walk (car x)) (walk (cdr x)))]
@@ -270,12 +297,14 @@
       (if (module? path) (kept path rel) '()))))
 
 ;; a use of Int-value, which (struct Int (value)) has made, is one of Int
-(define told (for*/hash ([lines all] [l lines] #:when (hash-ref l 'def #f)) (values (hash-ref l 'def) #t)))
+(define told (for*/hash ([lines all] [l lines] #:when (hash-ref l 'def #f)) (values (hash-ref l 'def) (hash-ref l 'kind))))
 (define made (for*/hash ([lines all] [l lines] #:when (hash-ref l 'also #f)) (values (hash-ref l 'also) l)))
 (define (say l) (write-json l) (newline))
 (for* ([lines all] [l lines])
   (define key (hash-ref l 'use #f))
   (define from (hash-ref made key #f))
-  (cond [(or (hash-ref l 'def #f) (hash-ref told key #f)) (say l)]
+  (define only (hash-ref l 'if #f)) ; what it has to be, or else it is a guess
+  (cond [(or (hash-ref l 'def #f) (and (not only) (hash-ref told key #f))) (say l)]
+        [only (when (equal? (hash-ref told key #f) only) (say (hash-remove l 'if)))]
         [(and from (hash-ref told (hash-ref from 'is) #f))
          (say (hash-set* l 'use (hash-ref from 'is) 'col (+ (hash-ref l 'col) (hash-ref from 'after))))]))
