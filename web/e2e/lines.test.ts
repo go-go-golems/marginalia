@@ -198,4 +198,10 @@ test('a listing in a cell of a table has no empty lines around it', async () => 
     return [lines[0]!.top - box.top, box.bottom - lines.at(-1)!.bottom];
   });
   expect(gaps).toEqual([12, 12]); // its padding, and nothing else
+  const below = await pre.evaluate(
+    e =>
+      e.closest('td')!.getBoundingClientRect().bottom -
+      e.getBoundingClientRect().bottom,
+  );
+  expect(Math.round(below)).toBe(8); // that of the cell, and its line
 });

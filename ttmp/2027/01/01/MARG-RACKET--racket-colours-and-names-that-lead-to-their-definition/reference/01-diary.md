@@ -383,7 +383,7 @@ Codex found a real fault in the pull request: of two classes in one file with th
 ### What I did
 
 - `inRacket` says of a word whether it stands in `(send x m)` or `(super m)`, and `fromWords` in which class. `ofClass` in `pkg/names/index.go` then leaves out every method that is not meant for sure.
-- `.prose pre code` has no padding any more.
+- `.prose pre code` has no padding any more. In a second commit, the last listing in a cell lost its margin, too: a picture of a page still showed 28 pixels below it, where a cell with text has 8.
 
 ### Why
 

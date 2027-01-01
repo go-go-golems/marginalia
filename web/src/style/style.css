@@ -804,6 +804,9 @@ code {
   font-size: inherit;
   line-height: inherit;
 }
+.prose :is(td, th) > pre:last-child {
+  margin-bottom: 0;
+}
 .prose pre a:not(.incode a) {
   color: inherit;
   text-decoration-color: transparent;
