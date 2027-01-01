@@ -800,6 +800,7 @@ code {
   tab-size: 8;
 }
 .prose pre code {
+  padding: 0; /* also within a table or a list: its lines are blocks */
   font-size: inherit;
   line-height: inherit;
 }

@@ -279,27 +279,33 @@ func innermost(p piece) piece {
 	return p
 }
 
-// inRacket gives the words of a file that are names.
+// inRacket gives the words of a file that are names. Of the method m in (send x m), b1 is send and
+// b2 is x. So it is for (super m), where b2 is super.
 func inRacket(all []piece) []word {
 	out := []word{}
-	var walk func(p piece, before string)
-	walk = func(p piece, before string) {
+	var walk func(p piece, object, before string)
+	walk = func(p piece, object, before string) {
 		if !p.list {
 			if !p.quoted && !strings.HasPrefix(p.text, "#") {
-				out = append(out, word{line: p.line, col: p.col, text: p.text, b1: before})
+				out = append(out, word{line: p.line, col: p.col, text: p.text, b2: object, b1: before})
 			}
 			return
 		}
 		for i, x := range p.items {
-			b := ""
-			if i == 0 && p.round {
+			object, b := "", ""
+			switch h := p.head(); {
+			case i == 0 && p.round:
 				b = "("
+			case i == 2 && (h == "send" || h == "send/apply"):
+				object, b = p.items[1].text, "send"
+			case i == 1 && h == "super":
+				object, b = h, "send"
 			}
-			walk(x, b)
+			walk(x, object, b)
 		}
 	}
 	for _, p := range all {
-		walk(p, "")
+		walk(p, "", "")
 	}
 	return out
 }

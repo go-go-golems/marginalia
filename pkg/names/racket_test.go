@@ -118,6 +118,37 @@ func TestRacketIndex(t *testing.T) {
 	require.Equal(t, [][4]any{{2, 12, 1, false}}, x.File("shop/use.rkt").Links[1:])
 }
 
+// Two classes of one file can have the same method. It is meant in its own class, and elsewhere by nobody.
+func TestRacketClasses(t *testing.T) {
+	file := `(define a% (class object%
+  (define/public (draw x) (grow x))
+  (define/public (grow x) (send this draw x))))
+(define b% (class object%
+  (define/public (draw x) (send (new a%) draw x))
+  (define/public (size) (draw 1))))
+(define (size) 3)
+(define (use x) (send x draw 1) (send x grow) (send x size) (size))
+`
+	x := newIndex([]string{"a.rkt"}, nil, []text{scan("a.rkt", file)}, nil)
+	got := []string{}
+	for line := 1; line <= 8; line++ {
+		for _, l := range x.links["a.rkt"][line] {
+			if n := l.n; n.of != "" || n.name == "size" {
+				got = append(got, fmt.Sprintf("%d:%d %s of %q", line, l.col, n.name, n.of))
+			}
+		}
+	}
+	require.Equal(t, []string{
+		`2:19 draw of "a%"`, `2:28 grow of "a%"`,
+		`3:19 grow of "a%"`, `3:38 draw of "a%"`,
+		`5:19 draw of "b%"`, // what (new a%) is, nobody knows
+		`6:19 size of "b%"`, `6:26 draw of "b%"`,
+		`7:10 size of ""`,
+		`8:41 grow of "a%"`, // the only one
+		`8:55 size of "b%"`, `8:62 size of ""`,
+	}, got)
+}
+
 // A folder with Racket code: RACKET=…/support go test ./pkg/names -run TestRacketFolder -v
 func TestRacketFolder(t *testing.T) {
 	root := os.Getenv("RACKET")

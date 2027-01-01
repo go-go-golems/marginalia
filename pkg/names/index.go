@@ -43,6 +43,8 @@ type name struct {
 	also    []span // where else it is declared
 }
 
+func (s span) holds(line int) bool { return s.first <= line && line <= s.last }
+
 func (n *name) brief() Brief { return Brief{n.id, n.name, n.kind, n.path, n.line} }
 
 // told is what one source has said.
@@ -124,16 +126,25 @@ func newIndex(paths, apart []string, texts []text, all []told) *Index {
 		x.use(i, t, ids[i])
 	}
 	members := map[string][]*name{}
+	classes := map[string][]*name{} // of Racket files: the definitions with methods in them
 	for _, n := range x.order {
 		if n.kind == "member" {
 			members[n.name] = append(members[n.name], n)
+		}
+		if n.of == "" || !isRacket(n.path) {
+			continue
+		}
+		for _, c := range x.by[n.of] {
+			if c.of == "" && c.path == n.path && c.holds(n.line) && !slices.Contains(classes[n.path], c) {
+				classes[n.path] = append(classes[n.path], c)
+			}
 		}
 	}
 	var g errgroup.Group // each file writes only its own links, and only reads the rest
 	g.SetLimit(repo.AtOnce)
 	for _, p := range paths {
 		g.Go(func() error {
-			x.fromWords(p, members)
+			x.fromWords(p, members, classes[p])
 			for _, row := range x.links[p] {
 				sort.Slice(row, func(i, j int) bool { return row[i].col < row[j].col })
 			}
@@ -369,6 +380,9 @@ type question struct {
 	dot    bool   // behind a dot, in Go
 	folder string // and what stands before it
 	kinds  string // "", "type", or "macro or type"
+	class  string // in Racket, the definition with the class around it, or ""
+	object string // and whose method it is: "this", "super", another word, or ""
+	sent   bool
 }
 
 // means gives the definition that a word in this file means, or nil.
@@ -394,14 +408,38 @@ func (x *Index) means(p string, q question) *name {
 	case "macro or type":
 		ns = ofKind(ns, "macro", "type")
 	}
+	if isRacket(p) {
+		ns = ofClass(ns, q)
+	}
 	if len(ns) == 0 {
 		return nil
 	}
 	return near(ns, p)
 }
 
+// ofClass leaves out the methods that are not meant for sure. One is meant in its own class. Elsewhere
+// it is the only one, and no function has its name.
+func ofClass(ns []*name, q question) []*name {
+	methods := only(ns, func(n *name) bool { return n.of != "" })
+	switch plain := only(ns, func(n *name) bool { return n.of == "" }); {
+	case q.object == "super": // it can be in another file
+		return nil
+	case !q.sent || q.object == "this":
+		if own := only(methods, func(n *name) bool { return n.of == q.class }); len(own) == 1 {
+			return own
+		}
+		if !q.sent && len(plain) > 0 {
+			return plain
+		}
+	}
+	if len(methods) == 1 {
+		return methods
+	}
+	return nil
+}
+
 // fromWords finds the places that no source has told.
-func (x *Index) fromWords(p string, members map[string][]*name) {
+func (x *Index) fromWords(p string, members map[string][]*name, classes []*name) {
 	c, rows := is(p, inC), x.links[p]
 	_, told := x.read[p]
 	if (told && !c) || !Code(p) { // of an unknown language not even the comments are known
@@ -417,6 +455,14 @@ func (x *Index) fromWords(p string, members map[string][]*name) {
 			continue
 		}
 		q := question{word: w.text}
+		if isRacket(p) {
+			q.sent, q.object = w.b1 == "send", w.b2
+			for _, n := range classes {
+				if n.holds(w.line) {
+					q.class = n.name
+				}
+			}
+		}
 		var n *name
 		switch {
 		case c && (w.b1 == "struct" || w.b1 == "union" || w.b1 == "enum"):
@@ -447,7 +493,7 @@ func (x *Index) fromWords(p string, members map[string][]*name) {
 		switch {
 		case n.path == p && n.line == w.line && n.name == w.text:
 			how = "here"
-		case w.next == "(" || w.b1 == "call" || w.b1 == "jmp" || w.b1 == "(" && isRacket(p):
+		case w.next == "(" || w.b1 == "call" || w.b1 == "jmp" || (w.b1 == "(" || w.b1 == "send") && isRacket(p):
 			how = "call"
 		}
 		x.link(p, w.line, w.col, n, how)

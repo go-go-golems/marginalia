@@ -364,4 +364,62 @@ One report on both tickets is in the vault go-go-parc, in `Projects/2027/01/01/`
 
 ### Remaining requirements and next action
 
-- The branch `task/books` is not pushed.
+- The branch `task/books` was not pushed at this time.
+
+## Step 7: The review of pull request 10, and code in cells
+
+Codex found a real fault in the pull request: of two classes in one file with the same method, always the first one was meant. All chapters of the book are now converted, and one of them showed a fault in the style of the page.
+
+### Prompt Context
+
+**User prompt (verbatim):** "ok what'snext? and yes open PR", and then "can we do all chapters"
+
+**Assistant interpretation:** Open the pull request, read its review, and convert the rest of the book.
+
+**Inferred user intent:** Read the whole book in Marginalia, with the version that gets merged.
+
+**Commit (code):** the one with this step
+
+### What I did
+
+- `inRacket` says of a word whether it stands in `(send x m)` or `(super m)`, and `fromWords` in which class. `ofClass` in `pkg/names/index.go` then leaves out every method that is not meant for sure.
+- `.prose pre code` has no padding any more.
+
+### Why
+
+- A wrong link is worse than none. In `(send x draw)`, nobody knows the class of `x`, and `(super draw)` can be in another file.
+
+### What worked
+
+- `TestRacketClasses` failed first with `5:19 draw of "a%"`: even the definition in `b%` led to the class `a%`.
+- The browser test for a listing in a cell measured 32 pixels above the first line with the old program, and 12 with the new one.
+- Lint, Go tests, 118 page tests and 70 browser tests pass.
+
+### What didn't work
+
+- My first version looked for classes among the functions with a body. These are only the functions with more than one line, so classes with short methods were missing. The test showed it.
+- The browser tests take `dist/marginalia` if `MARGINALIA` names no other program. I ran them with the installed version first, and all five failed.
+
+### What I learned
+
+- The exact program had hidden this fault, too. In the book it knows the place of each use, and the reader for brackets only fills in where it does not.
+
+### What was tricky to build
+
+- A method can have the name of a function. Within its class the bare word means the method, after `send` only a method, and elsewhere the function.
+
+### What warrants a second pair of eyes
+
+- `ofClass`: whether `(send x m)` may lead to the only method with this name in the file. I kept this.
+
+### What should be done in the future
+
+- N/A
+
+### Code review instructions
+
+- Start with `ofClass` and its test. `GOWORK=off go test ./pkg/names -run TestRacketClasses`
+
+### Technical details
+
+- `.prose :is(p, li, td, th, h1, h2, h3, h4) code` gives words of code a padding. It also matched a listing in a cell or a list. Its lines are blocks within an inline element, so the padding made an empty line before and after them.

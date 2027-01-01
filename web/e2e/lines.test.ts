@@ -177,3 +177,25 @@ test('an address leads to a line of the listing', async () => {
     'Copy a link to this line',
   ]);
 });
+
+const CELL = 'book/cell.html',
+  v = useWindow({
+    files: {
+      ['repo/' + CELL]:
+        '<h1>Cells</h1>\n\n<table>\n<tr><td>before</td><td><pre><code>one\ntwo</code></pre></td></tr>\n</table>\n',
+    },
+  });
+
+test('a listing in a cell of a table has no empty lines around it', async () => {
+  const p = await v.open('/doc/' + CELL);
+  const pre = p.locator('td pre');
+  await pre.locator('.cl').nth(1).waitFor();
+  const gaps = await pre.evaluate(e => {
+    const box = e.getBoundingClientRect(),
+      lines = [...e.querySelectorAll('.cl')].map(l =>
+        l.getBoundingClientRect(),
+      );
+    return [lines[0]!.top - box.top, box.bottom - lines.at(-1)!.bottom];
+  });
+  expect(gaps).toEqual([12, 12]); // its padding, and nothing else
+});
