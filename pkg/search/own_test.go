@@ -62,7 +62,22 @@ func with(t *testing.T, rules string) *Search {
 	n, p := names.New(c, r), project.New(c, r)
 	t.Cleanup(n.Close)
 	own.Attach(r, p, n)
-	return New(c, r, p, n, own)
+	s := New(c, r, p, n, own)
+	s.Complete()
+	t.Cleanup(s.Close)
+	return s
+}
+
+// The index of the texts is in the folder for caches.
+func TestMain(m *testing.M) {
+	d, err := os.MkdirTemp("", "marginalia")
+	if err != nil {
+		panic(err)
+	}
+	_ = os.Setenv("XDG_CACHE_HOME", d)
+	code := m.Run()
+	_ = os.RemoveAll(d)
+	os.Exit(code)
 }
 
 // titles finds something, and writes each hit as "kind: title".
@@ -106,7 +121,7 @@ func TestRanks(t *testing.T) {
 	plain := with(t, `export default s => {};`)
 	none, err := json.Marshal(plain.Find(context.Background(), Question{Typed: "zebra"}))
 	require.NoError(t, err)
-	require.JSONEq(t, `{"kinds": [], "hits": [], "problems": []}`, string(none), "the page needs lists, and no null")
+	require.JSONEq(t, `{"kinds": [], "hits": [], "words": ["zebra"], "problems": []}`, string(none), "the page needs lists, and no null")
 	require.Equal(t, []string{"ticket: Power of the display", "ticket: The fan and its power"}, titles(t, plain, "power", "ticket"))
 	require.Equal(t, []string{"file: sched.py", "file: sched.py"}, titles(t, plain, "sched", "file"))
 
@@ -229,4 +244,23 @@ func TestReport(t *testing.T) {
 		"search file":   "of the first 5",
 		"search symbol": "of the first 1",
 	}, out)
+}
+
+// A reader does not wait for the texts. Each answer says whether all of them were looked at.
+func TestReading(t *testing.T) {
+	t.Parallel()
+	s := with(t, `export default s => {};`)
+	s.texts.complete = false
+	require.Eventually(t, func() bool {
+		a := s.Find(context.Background(), Question{Typed: "queues"})
+		return !a.Reading && len(a.Hits) == 1 && a.Hits[0].To == "/doc/docs/scheduler.md#L3"
+	}, 5*time.Second, 10*time.Millisecond)
+	require.Equal(t, []string{"queues", "queue"}, s.Find(context.Background(), Question{Typed: "Queues"}).Words, "the page marks both")
+
+	require.NoError(t, os.WriteFile(filepath.Join(s.config.Root, "docs/new.md"), []byte("# New\n\nA potato.\n"), 0o600))
+	require.Eventually(t, func() bool {
+		return len(s.Find(context.Background(), Question{Typed: "potatoes"}).Hits) == 1
+	}, 5*time.Second, 50*time.Millisecond)
+	s.Close()
+	require.Empty(t, s.Find(context.Background(), Question{Typed: "potatoes"}).Hits)
 }

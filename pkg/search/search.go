@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/go-go-golems/marginalia/pkg/config"
+	"github.com/go-go-golems/marginalia/pkg/fulltext"
 	"github.com/go-go-golems/marginalia/pkg/names"
 	"github.com/go-go-golems/marginalia/pkg/project"
 	"github.com/go-go-golems/marginalia/pkg/repo"
@@ -50,7 +51,6 @@ const (
 	few  = 6   // of each kind, when all are asked for
 	many = 60  // of one
 	most = 200 // are looked at closely, of kinds with very many
-	tiny = 3   // bytes: a shorter word is in every text
 )
 
 // Question is what a reader has typed.
@@ -61,8 +61,10 @@ type Question struct {
 }
 
 type Answer struct {
-	Kinds    []Kind   `json:"kinds"` // of which something was found
-	Hits     []Hit    `json:"hits"`  // the best first
+	Kinds    []Kind   `json:"kinds"`             // of which something was found
+	Hits     []Hit    `json:"hits"`              // the best first
+	Words    []string `json:"words"`             // that stand in what was found, in small letters
+	Reading  bool     `json:"reading,omitempty"` // whether some texts were not looked at yet
 	Problems []string `json:"problems"`
 }
 
@@ -110,13 +112,21 @@ type Search struct {
 	made *made
 	head string // the commit up to which log has all of them
 	log  []entry
+
+	index   *names.Index // of names, what it was made from, and when
+	indexed string
+	asked   time.Time
+
+	texts texts
 }
 
 // made is computed once after a change. Nobody changes it afterwards.
 type made struct {
 	entries map[string][]entry // of the kinds that are not too many
 	files   []entry
-	texts   []entry // those in which places are looked for
+	texts   []entry           // those in which places are looked for
+	text    map[string]*entry // the same by path
+	paths   []string          // of all texts, also of those that a rule leaves out
 
 	// of the script:
 	own      []script.Search // kinds of its own
@@ -128,10 +138,10 @@ func New(c *config.Config, r *repo.Repo, p *project.Project, n *names.Names, own
 	return &Search{config: c, repo: r, project: p, names: n, script: own}
 }
 
-// Find answers a question.
+// Find answers a question. Who asks with Complete waits until all texts were read.
 func (s *Search) Find(ctx context.Context, q Question) Answer {
 	m, words := s.now(ctx), wordsOf(q.Typed)
-	out := Answer{Kinds: []Kind{}, Hits: []Hit{}, Problems: append([]string{}, m.problems...)}
+	out := Answer{Kinds: []Kind{}, Hits: []Hit{}, Words: words, Problems: append([]string{}, m.problems...)}
 	all, found := slices.Clone(kinds), []entry{}
 	for i, x := range m.own {
 		k := Kind{Name: x.Name, Title: x.Name}
@@ -158,8 +168,11 @@ func (s *Search) Find(ctx context.Context, q Question) Answer {
 		case k.Name == commit:
 			some, n = fitting(s.commits(), words, q.Old)
 		case k.Name == place:
-			some = s.places(m.texts, words)
-			n = len(some)
+			all, ready, err := s.places(ctx, m, words)
+			if err != nil {
+				out.Problems = append(out.Problems, err.Error())
+			}
+			some, n, out.Reading = all, len(all), !ready
 		default:
 			some, n = fitting(m.entries[k.Name], words, q.Old)
 		}
@@ -189,12 +202,15 @@ func (s *Search) Find(ctx context.Context, q Question) Answer {
 	if len(words) > 0 {
 		slices.SortStableFunc(found, better)
 	}
+	quoted := []string{}
 	for _, e := range found {
 		if e.Kind == place {
 			s.quote(&e, words)
+			quoted = append(quoted, e.Side, e.About)
 		}
 		out.Hits = append(out.Hits, e.Hit)
 	}
+	out.Words = fulltext.Forms(words, quoted...)
 	return out
 }
 
@@ -294,7 +310,7 @@ func (s *Search) make(ctx context.Context) *made {
 			m.entries[text] = append(m.entries[text], e)
 		}
 		e.Kind, e.rank = place, usual[place]
-		m.texts = append(m.texts, e)
+		m.texts, m.paths = append(m.texts, e), append(m.paths, f)
 	}
 	tell(m.entries[text])
 	tell(m.texts)
@@ -305,6 +321,10 @@ func (s *Search) make(ctx context.Context) *made {
 	}
 	if s.script != nil {
 		s.ask(ctx, m)
+	}
+	m.text = make(map[string]*entry, len(m.texts))
+	for i := range m.texts {
+		m.text[m.texts[i].key] = &m.texts[i]
 	}
 	return m
 }
@@ -383,14 +403,26 @@ func (s *Search) symbols(words []string, old bool) ([]entry, int) {
 	if len([]rune(strings.Join(words, ""))) < 2 {
 		return nil, 0
 	}
-	all, n := s.names.With(words, most, old)
-	out, x := []entry{}, s.names.Of("")
+	x := s.known()
+	all, n := s.names.With(x, words, most, old)
+	out := []entry{}
 	for _, b := range all {
 		e := s.symbol(b, x.About(b.ID))
 		e.value = worth(e.fields, words) * e.rank
 		out = append(out, e)
 	}
 	return out, n
+}
+
+// known gives the names of the present files. To compare all files takes 40 ms in a large repository,
+// and this is asked for each typed letter: so they are compared once in a second.
+func (s *Search) known() *names.Index {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if key := fmt.Sprint(s.repo.StampAll(), s.names.Version()); s.index == nil || s.indexed != key || time.Since(s.asked) > time.Second {
+		s.index, s.indexed, s.asked = s.names.Of(""), key, time.Now()
+	}
+	return s.index
 }
 
 func (s *Search) symbol(b names.Brief, about string) entry {
@@ -418,46 +450,6 @@ func (s *Search) commits() []entry {
 		}
 	}
 	return s.log
-}
-
-// places looks into all texts, some at the same time.
-func (s *Search) places(texts []entry, words []string) []entry {
-	longest := 0
-	for _, w := range words {
-		longest = max(longest, len(w))
-	}
-	if longest < tiny {
-		return nil
-	}
-	lines, values := make([]int, len(texts)), make([]float64, len(texts))
-	var g sync.WaitGroup
-	for from := range repo.AtOnce {
-		g.Go(func() {
-			for i := from; i < len(texts); i += repo.AtOnce {
-				_, low := s.project.Plain(texts[i].key)
-				lines[i], values[i] = passage(low, words, config.IsHTML(texts[i].key))
-			}
-		})
-	}
-	g.Wait()
-	out := []entry{}
-	for i, e := range texts {
-		if e.value = values[i] * e.rank; e.value > 0 {
-			e.line = lines[i]
-			e.To += fmt.Sprintf("#L%d", e.line)
-			out = append(out, e)
-		}
-	}
-	return out
-}
-
-// quote adds the words that stand there.
-func (s *Search) quote(e *entry, words []string) {
-	all, _ := s.project.Plain(e.key)
-	e.About = excerpt(all, e.line, words, config.IsHTML(e.key))
-	if h := section(all, e.line); h != "" && h != e.About {
-		e.Side += " › " + h
-	}
 }
 
 // escaped is a path as a part of an address.

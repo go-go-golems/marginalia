@@ -131,6 +131,9 @@ func (p *program) end() {
 	if p.names != nil {
 		p.names.Close()
 	}
+	if p.search != nil {
+		p.search.Close()
+	}
 }
 
 func (p *program) close() {
@@ -343,6 +346,7 @@ func (p *program) find(q struct{ Text, Kind string }) (any, error) {
 			p.script.Attach(p.repo, p.project, n)
 		}
 		p.search = search.New(p.config, p.repo, p.project, n, p.script)
+		p.search.Complete()
 	}
 	ctx := p.run.Context()
 	if all := p.search.Kinds(ctx); q.Kind != "" && !slices.Contains(all, q.Kind) {

@@ -159,14 +159,14 @@ func (n *Names) Find(q string) []Brief {
 	if q = strings.ToLower(q); len([]rune(q)) < 2 {
 		return []Brief{}
 	}
-	out, _ := n.With([]string{q}, 40, true)
+	out, _ := n.With(n.Of(""), []string{q}, 40, true)
 	return out
 }
 
-// With gives names that contain one of the words, and the others at least in their path: at
+// With gives names of x that contain one of the words, and the others at least in their path: at
 // most so many, and how many there are. Those that begin with a word come first, and ours
 // before those of the earlier project. The words are in small letters.
-func (n *Names) With(words []string, most int, old bool) ([]Brief, int) {
+func (n *Names) With(x *Index, words []string, most int, old bool) ([]Brief, int) {
 	type hit struct {
 		old, begins bool
 		Brief
@@ -193,7 +193,7 @@ func (n *Names) With(words []string, most int, old bool) ([]Brief, int) {
 		}
 		hits = append(hits, hit{old, begins, b})
 	}
-	for w, ns := range n.Of("").by {
+	for w, ns := range x.by {
 		if begins, rest := fits(w); len(rest) < len(words) {
 			for _, x := range ns {
 				add(false, begins, rest, x.brief())

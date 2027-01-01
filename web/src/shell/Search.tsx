@@ -38,7 +38,8 @@ const ONE = new Map([
   ['commit', 'Commit'],
   ['passage', 'In the text'],
 ]);
-const LAST = 6; // of what was opened last
+const LAST = 6, // of what was opened last
+  AGAIN = 700; // ms, as long as the server has not read all texts
 
 export function Search() {
   const { search } = useOverlay();
@@ -103,8 +104,13 @@ function Window({ into }: SearchState) {
     // Enter was pressed before the answer to the last letter was there
     [waits, setWaits] = useState<'here' | 'beside' | null>(null),
     words = typed.trim(),
-    answer = api.useSearchQuery({ q: words, kind }),
+    [reading, setReading] = useState(false),
+    answer = api.useSearchQuery(
+      { q: words, kind },
+      { pollingInterval: reading ? AGAIN : 0 },
+    ),
     { data, currentData } = answer,
+    marks = data?.words ?? [],
     last = useLast(),
     hits =
       words || kind
@@ -129,6 +135,7 @@ function Window({ into }: SearchState) {
       ?.querySelector('[aria-selected="true"]')
       ?.scrollIntoView({ block: 'nearest' });
   }, [now, data]);
+  useEffect(() => setReading(!!data?.reading), [data]);
   useEffect(() => {
     if (!waits || (!currentData && !answer.isError)) return;
     setWaits(null);
@@ -223,14 +230,17 @@ function Window({ into }: SearchState) {
               onPointerMove={() => i !== now && setAt(i)}
               onClick={e => press(e, h)}
             >
-              <b>{marked(h.title, words)}</b>
-              {h.side && <small>{marked(h.side, words)}</small>}
+              <b>{marked(h.title, marks)}</b>
+              {h.side && <small>{marked(h.side, marks)}</small>}
               <i>{ONE.get(h.kind) ?? h.kind}</i>
-              {h.about && <p>{marked(h.about, words)}</p>}
+              {h.about && <p>{marked(h.about, marks)}</p>}
             </a>
           ))}
-          {words && currentData && !hits.length && (
+          {words && currentData && !hits.length && !currentData.reading && (
             <p className="dim">Nothing has all these words.</p>
+          )}
+          {words && data?.reading && (
+            <p className="dim">The texts are still being read.</p>
           )}
           {answer.isError && <p className="wait">{why(answer.error)}</p>}
         </div>
@@ -249,8 +259,7 @@ function Window({ into }: SearchState) {
 }
 
 // the typed words stand out where they are
-function marked(text: string, typed: string): ReactNode {
-  const words = typed.split(/["\s]+/).filter(Boolean);
+function marked(text: string, words: string[]): ReactNode {
   if (!words.length) return text;
   const some = words.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   return text
