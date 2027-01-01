@@ -227,7 +227,7 @@ ways were considered:
 | **Add an empty element to the finished page, and let React draw the comment in there** | The elements have to be looked after by hand |
 
 The third one is chosen. React calls this a *portal*. The string stays the same as long as the file does, and
-so do the elements in it. An effect adds `<div class="here">` behind the line of each comment, and removes it
+so do the elements in it. An effect adds `<div class="incode">` behind the line of each comment, and removes it
 if the comment is gone.
 
 A comment on **all** lines of a block belongs to the block, and stands below it, as today.
