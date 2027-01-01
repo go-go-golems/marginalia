@@ -439,3 +439,62 @@ allow to publish a changed version, and Marginalia's repository is public. So no
 ### Technical details
 
 - Source: `8745d80` of IUCompilerCourse/Essentials-of-Compilation. Temml 0.14.1. The run takes 4 seconds.
+
+## Step 7: Lines of a listing behind lines that are not shown
+
+The second review of pull request 10 found that a comment could stand on the wrong line of a listing in an HTML text. The server said only where a listing begins, and the page counted on from there. Now the server says the line of each line if they do not follow each other.
+
+### Prompt Context
+
+**User prompt (verbatim):** "merge #10, do, 2, 3"
+
+**Assistant interpretation:** Merge the pull request, after the review has been read and its finding repaired.
+
+**Inferred user intent:** Use the new version for reading the book.
+
+**Commit (code):** the one with this step
+
+### What I did
+
+- In `pkg/htmltext/read.go`, `scan` writes `<!--data-line 7-->` into a `<pre>` behind everything that has lines and is not shown: comments, tags over several lines, scripts, drawings, formulas.
+- In `pkg/htmltext/write.go`, the writer keeps the line of the source for each line that it writes. `data-line` has one number as before, or all of them, as in `1 3 4`.
+- `numbered` in `web/src/text/codelines.ts` takes these numbers.
+
+### Why
+
+- Only `scan` knows the lines of the source. The tree that the parser makes has none.
+
+### What worked
+
+- The browser test failed with the old program in the way that the review describes: a comment on line 6 was kept with the words of line 5.
+- For all 13 pages of the book, the server gives the same blocks as before.
+- Lint, Go tests, 118 page tests and 71 browser tests pass.
+
+### What didn't work
+
+- The first version took a line break within a formula for a line of the listing. It is a space now.
+- The first version of the browser test waited for a field that does not exist, and failed with both programs.
+
+### What I learned
+
+- A mark has to stand before a start tag, not behind it. Behind `<title>` it would be words.
+
+### What was tricky to build
+
+- Where a mark may stand, see above, and that the source could contain such a comment itself. `scan` leaves those out.
+
+### What warrants a second pair of eyes
+
+- A line break that is written as `&#10;` is a line on the page and none in the source. The lines behind it in the same piece of text are still one too high.
+
+### What should be done in the future
+
+- N/A
+
+### Code review instructions
+
+- Start with `say` in `scan`, and with `TestLinesOfCode`. `GOWORK=off go test ./pkg/htmltext`
+
+### Technical details
+
+- N/A

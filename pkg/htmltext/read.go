@@ -55,8 +55,12 @@ type Options struct {
 // where an element was.
 const mark = "data-line"
 
-// first is one for <pre> and <code>: the line on which their content begins.
+// first is one for <pre>: the line on which its content begins.
 const first = "data-first"
+
+// In a <pre>, a comment <!--data-line 7--> says on which line of the source we are behind
+// something that has lines and is not shown, such as a comment or a long tag.
+func here(line int) string { return "<!--" + mark + " " + strconv.Itoa(line) + "-->" }
 
 func Read(source string, o Options) Text {
 	t := Text{}
@@ -118,6 +122,7 @@ func (t *Text) describe(root *html.Node) {
 func (t *Text) scan(source string) string {
 	z, out, line := html.NewTokenizer(strings.NewReader(source)), strings.Builder{}, 1
 	code, pre, away, at := 0, 0, 0, 0
+	moved := false // in a <pre>: lines went by that are not shown
 	depth := func(name string, by int) {
 		switch {
 		case name == "code":
@@ -132,6 +137,16 @@ func (t *Text) scan(source string) string {
 		kind := z.Next()
 		raw := string(z.Raw())
 		at += len(raw)
+		next := line + strings.Count(raw, "\n")
+		if pre > 0 && next > line && (kind != html.TextToken || away > 0) {
+			moved = true
+		}
+		say := func() {
+			if pre > 0 && away == 0 && moved {
+				out.WriteString(here(next))
+				moved = false
+			}
+		}
 		switch kind {
 		case html.ErrorToken:
 			out.WriteString(raw)
@@ -141,11 +156,12 @@ func (t *Text) scan(source string) string {
 			for end < len(raw) && !strings.ContainsRune(" \t\r\n\f/>", rune(raw[end])) {
 				end++
 			}
+			say() // before the tag, because behind one like <title> it would be words
 			out.WriteString(raw[:end] + " " + mark + `="` + strconv.Itoa(line) + `"`)
 			tag := z.Token()
-			if tag.Data == "pre" || tag.Data == "code" {
-				begins := line + strings.Count(raw, "\n")
-				if rest := strings.TrimPrefix(source[min(at, len(source)):], "\r"); tag.Data == "pre" && strings.HasPrefix(rest, "\n") {
+			if tag.Data == "pre" {
+				begins := next
+				if rest := strings.TrimPrefix(source[min(at, len(source)):], "\r"); strings.HasPrefix(rest, "\n") {
 					begins++ // a line break right behind <pre> does not count
 				}
 				out.WriteString(" " + first + `="` + strconv.Itoa(begins) + `"`)
@@ -161,7 +177,10 @@ func (t *Text) scan(source string) string {
 			}
 		case html.EndTagToken:
 			out.WriteString(raw)
-			depth(z.Token().Data, -1)
+			name := z.Token().Data
+			depth(name, -1)
+			moved = moved || pre > 0 && name == "math" // its words are not in lines
+			say()
 		case html.TextToken:
 			out.WriteString(raw)
 			if away > 0 {
@@ -173,8 +192,11 @@ func (t *Text) scan(source string) string {
 				}
 			}
 		case html.CommentToken, html.DoctypeToken:
-			out.WriteString(raw)
+			if !strings.HasPrefix(raw, "<!--"+mark) { // only we say this
+				out.WriteString(raw)
+			}
+			say()
 		}
-		line += strings.Count(raw, "\n")
+		line = next
 	}
 }

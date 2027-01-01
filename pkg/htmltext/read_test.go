@@ -80,7 +80,8 @@ func TestSaid(t *testing.T) {
 	require.Equal(t, []Link{{5, "#s2-2"}, {5, "#ch10"}}, x.Links, "without those of the <nav>")
 }
 
-// Line k of a listing is line data-line + k of the file, wherever the code begins.
+// data-line gives the line of the file for each line of a listing, or for the first one if
+// the others follow it: wherever the code begins, and whatever in it is not shown.
 func TestLinesOfCode(t *testing.T) {
 	for _, s := range []string{
 		"<p>a</p>\n<pre><code>one\ntwo</code></pre>",
@@ -94,23 +95,36 @@ func TestLinesOfCode(t *testing.T) {
 		"<pre><!-- a\nb --><code>one\ntwo</code></pre>",
 		"<pre><!-- a\nb -->one\ntwo</pre>",
 		"<ul><li>a\n<pre><code>one\ntwo</code></pre></ul>",
+		"<pre><code>one\n<!-- a\n-->two\nthree</code></pre>",
+		"<pre><code>one<!-- a\n\nb -->\ntwo\n\nthree</code></pre>",
+		"<pre>one\n<b\n  class=a>two</b\n>\nthree</pre>",
+		"<pre>one\n<script>\na <!-- b\n</script>two\n<style>\n</style><i>three</i></pre>",
+		"<pre>one\n<svg>\n<title>\na</title></svg>two\n<math>\n<mi>\nx</mi></math>\nthree</pre>",
+		"<pre>one\n<!--data-line 70-->two\n<!--data-line\n80-->three</pre>",
+		"<pre>one</pre><p>a\n<!-- b\n--></p><pre>two\nthree</pre>",
 	} {
 		blocks, found := Read(s, Options{}).Blocks, false
 		for _, b := range blocks {
-			m := regexp.MustCompile(`(?s)<pre data-line="(\d+)">(.*?)</pre>`).FindStringSubmatch(b.HTML)
+			m := regexp.MustCompile(`(?s)<pre data-line="(\d+(?: \d+)*)">(.*?)</pre>`).FindStringSubmatch(b.HTML)
 			if m == nil {
 				continue
 			}
 			found = true
-			at, err := strconv.Atoi(m[1])
-			require.NoError(t, err)
+			at := []int{}
+			for _, f := range strings.Fields(m[1]) {
+				n, err := strconv.Atoi(f)
+				require.NoError(t, err)
+				at = append(at, n)
+			}
 			code := strings.Split(strings.TrimSuffix(regexp.MustCompile(`<[^>]*>`).ReplaceAllString(m[2], ""), "\n"), "\n")
 			lines := strings.Split(strings.ReplaceAll(s, "\r", ""), "\n")
-			require.Contains(t, code, "one")
 			for k, c := range code {
-				require.Contains(t, lines[at-1+k], c, "line %d of %q", at+k, s)
-				if c != "" {
-					require.Regexp(t, `\b`+c+`\b`, lines[at-1+k])
+				n := at[0] + k
+				if len(at) > 1 {
+					n = at[k]
+				}
+				if c = strings.TrimSpace(c); c != "" && c != "x" { // x is in a formula
+					require.Regexp(t, `\b`+c+`\b`, lines[n-1], "line %d of %q", n, s)
 				}
 			}
 		}
@@ -292,7 +306,7 @@ func listed(t *testing.T, source, out string) []string {
 			require.True(t, kept[n.Data] && n.Namespace == "", "%s gave <%s>: %s", source, n.Data, out)
 			for _, a := range n.Attr {
 				require.True(t, attributes[n.Data][a.Key] || n.Data == "code" && a.Key == "data-lang" ||
-					n.Data == "pre" && a.Key == mark && number.MatchString(a.Val),
+					n.Data == "pre" && a.Key == mark && regexp.MustCompile(`^\d+( \d+)*$`).MatchString(a.Val),
 					"%s gave %s=: %s", source, a.Key, out)
 			}
 		}

@@ -20,6 +20,7 @@ test('each line has its number', () => {
   // a file often ends its listing with a line break
   expect(lines(numbered('a\n', 1))).toEqual([[1, 'a\n']]);
   expect(numbered('', 1)).toBe('');
+  expect(lines(numbered('a\nb\nc', 7, 9)).map(x => x[0])).toEqual([7, 9, 10]);
   expect([...numbersIn(numbered('a\nb', 4))]).toEqual([4, 5]);
 });
 test('an element over several lines is closed and begun again', () => {
@@ -62,4 +63,9 @@ test('in Markdown the code begins below the fence, in HTML where the server says
       '<pre data-line="5"><b>$</b> <code>ls</code>\n<code>a</code></pre>',
     ).match(/<span class="cl" data-n="\d+">/g),
   ).toHaveLength(2);
+  expect(
+    lines(html('<pre data-line="1 3 4"><code>a\nb\nc</code></pre>')).map(
+      x => x[0],
+    ),
+  ).toEqual([1, 3, 4]); // a comment of two lines stands before b
 });

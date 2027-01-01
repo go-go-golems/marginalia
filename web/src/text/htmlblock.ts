@@ -20,12 +20,13 @@ const plain = (s: string) =>
 const value = (tag: string, name: string) =>
   plain(new RegExp(` ${name}="([^"]*)"`).exec(tag)?.[1] ?? '');
 
-// The server says with which line of the file a listing begins.
-const listing = (html: string, first: number) => {
+// The server says with which line of the file a listing begins, or the line of each of its
+// lines if something between them is not shown.
+const listing = (html: string, first: number[]) => {
   const only = /^(<code[^>]*>)((?:(?!<\/?code)[^])*)(<\/code>)$/.exec(html);
   return only
-    ? only[1]! + numbered(only[2]!, first) + only[3]!
-    : numbered(html, first);
+    ? only[1]! + numbered(only[2]!, ...first) + only[3]!
+    : numbered(html, ...first);
 };
 export function htmlBlock(b: Block, ctx: Context, lines = false): string {
   const old = speaksOfOld(ctx.world, b.text),
@@ -34,7 +35,7 @@ export function htmlBlock(b: Block, ctx: Context, lines = false): string {
     code = 0,
     pre = false,
     before = '', // what stands before the listing that we are in
-    first = 0, // and its first line, if they shall have numbers
+    first: number[] = [], // and its first line, if they shall have numbers
     formula = false, // in <math>: only what is code there can be a name
     link: string | null = null; // how the link ends that we are in
   parts.forEach((x, i) => {
@@ -77,11 +78,12 @@ export function htmlBlock(b: Block, ctx: Context, lines = false): string {
     if (name === 'code') code += end ? -1 : 1;
     if (name === 'pre') {
       pre = !end;
-      if (end) out = before + (first ? listing(out, first) : out) + '</pre>';
+      if (end)
+        out = before + (first.length ? listing(out, first) : out) + '</pre>';
       else {
         before = out + '<pre>';
         out = '';
-        first = lines ? +value(x, 'data-line') : 0;
+        first = lines ? value(x, 'data-line').split(' ').map(Number) : [];
       }
       return;
     }

@@ -271,6 +271,10 @@ type writer struct {
 	picture bool
 	heading bool
 	code    int
+	// in a <pre>
+	line   int   // of the source, where we are
+	rows   []int // and those on which the lines of the listing begin
+	within bool  // the last one has not ended
 }
 
 func (p *writer) children(n *html.Node) {
@@ -285,6 +289,12 @@ func (p *writer) node(n *html.Node) {
 	case n.Type == html.TextNode:
 		p.out.WriteString(html.EscapeString(n.Data))
 		p.text.WriteString(n.Data)
+		p.lines(n.Data)
+		return
+	case n.Type == html.CommentNode:
+		if l, err := strconv.Atoi(strings.TrimPrefix(n.Data, mark+" ")); err == nil {
+			p.line = l
+		}
 		return
 	case n.Type != html.ElementNode || element(n, removed):
 		return
@@ -337,8 +347,9 @@ func (p *writer) node(n *html.Node) {
 			p.out.WriteString(` data-lang="` + m[1] + `"`)
 		}
 	}
+	at := p.out.Len()
 	if name == "pre" {
-		p.out.WriteString(" " + mark + `="` + strconv.Itoa(begins(n)) + `"`)
+		p.begin(n)
 	}
 	p.out.WriteString(">")
 	if name == "img" {
@@ -365,6 +376,11 @@ func (p *writer) node(n *html.Node) {
 		p.code--
 	}
 	p.out.WriteString("</" + name + ">")
+	if name == "pre" {
+		s := p.out.String()
+		p.out.Reset()
+		p.out.WriteString(s[:at] + " " + mark + `="` + p.numbers() + `"` + s[at:])
+	}
 	switch {
 	case single[name] || name == "td" || name == "th" || name == "li" || name == "dt" || name == "dd" ||
 		name == "figcaption" || name == "caption" || name == "summary":
@@ -375,23 +391,37 @@ func (p *writer) node(n *html.Node) {
 	}
 }
 
-// begins gives the line of the file on which the first line of a <pre> stands.
-func begins(n *html.Node) int {
-	line := 0
-	for n != nil && n.Type != html.TextNode {
-		if n.Type == html.CommentNode {
-			line += strings.Count(n.Data, "\n")
-			n = n.NextSibling
-			continue
+// begin is at the start of a <pre>. Its first line is that of its words.
+func (p *writer) begin(n *html.Node) {
+	p.line, _ = strconv.Atoi(attr(n, first))
+	p.rows, p.within = nil, false
+}
+
+// lines keeps on which line of the source each line of a <pre> begins.
+func (p *writer) lines(words string) {
+	for s := range strings.Lines(words) {
+		if !p.within {
+			p.rows = append(p.rows, p.line)
 		}
-		for _, key := range []string{mark, first} {
-			if l, err := strconv.Atoi(attr(n, key)); err == nil {
-				line = max(line, l)
-			}
+		if p.within = !strings.HasSuffix(s, "\n"); !p.within {
+			p.line++
 		}
-		n = n.FirstChild
 	}
-	return line
+}
+
+// numbers is what the page needs of them: the first one, or all if one does not follow.
+func (p *writer) numbers() string {
+	if len(p.rows) == 0 {
+		return strconv.Itoa(p.line)
+	}
+	all, follow := make([]string, len(p.rows)), true
+	for i, n := range p.rows {
+		all[i], follow = strconv.Itoa(n), follow && n == p.rows[0]+i
+	}
+	if follow {
+		return all[0]
+	}
+	return strings.Join(all, " ")
 }
 
 // touches: a style can put space behind a <span>, as in <span>5.1</span>Why. We do not have

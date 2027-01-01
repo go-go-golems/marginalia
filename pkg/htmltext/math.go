@@ -77,8 +77,10 @@ func (p *writer) formula(n *html.Node) {
 func (p *writer) inFormula(n *html.Node) {
 	switch {
 	case n.Type == html.TextNode:
-		p.out.WriteString(html.EscapeString(n.Data))
-		p.text.WriteString(n.Data)
+		s := strings.ReplaceAll(n.Data, "\n", " ") // also in a <pre>, where it would be a line
+		p.out.WriteString(html.EscapeString(s))
+		p.text.WriteString(s)
+		p.lines(s)
 		return
 	case n.Type != html.ElementNode || element(n, removed) || svg(n) || again[n.Data]:
 		return

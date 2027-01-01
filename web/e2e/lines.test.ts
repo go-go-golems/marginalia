@@ -179,10 +179,13 @@ test('an address leads to a line of the listing', async () => {
 });
 
 const CELL = 'book/cell.html',
+  HIDDEN = 'book/hidden.html',
   v = useWindow({
     files: {
       ['repo/' + CELL]:
         '<h1>Cells</h1>\n\n<table>\n<tr><td>before</td><td><pre><code>one\ntwo</code></pre></td></tr>\n</table>\n',
+      ['repo/' + HIDDEN]:
+        '<h1>Hidden</h1>\n\n<pre><code>one;\n<!-- not\nshown -->two;\nthree;</code></pre>\n',
     },
   });
 
@@ -204,4 +207,18 @@ test('a listing in a cell of a table has no empty lines around it', async () => 
       e.getBoundingClientRect().bottom,
   );
   expect(Math.round(below)).toBe(8); // that of the cell, and its line
+});
+
+test('a comment stands on its line behind lines that are not shown', async () => {
+  const p = await v.open('/doc/' + HIDDEN);
+  await press(p, 'three;');
+  await p.keyboard.type('Which one?');
+  await p.keyboard.press('Control+Enter');
+  await p.locator('.incode', { hasText: 'Which one?' }).first().waitFor();
+  const { threads } = (await v.get('/api/file?path=' + HIDDEN)) as {
+    threads: { at: number; quote: string[] }[];
+  };
+  expect(threads.map(t => [t.at, t.quote])).toEqual([
+    [6, ['three;</code></pre>']],
+  ]);
 });

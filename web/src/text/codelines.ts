@@ -5,14 +5,17 @@ const VOID = /^<(?:br|img|hr)\b/;
 const BUTTON =
   '<button type="button" class="on" tabindex="-1" aria-label="Comment on this line"></button>';
 
-export function numbered(html: string, first: number): string {
+// The numbers are those of the first lines. The others follow the last one.
+export function numbered(html: string, ...first: number[]): string {
   const open: string[] = [];
   let out = '',
     line = '',
-    n = first;
+    k = 0,
+    n = 0;
   const end = (sign: string) => {
+    n = first[k++] ?? n + 1;
     const close = open.map(x => `</${/^<(\w+)/.exec(x)![1]}>`).reverse();
-    out += `<span class="cl" data-n="${n++}">${BUTTON}${line}${close.join('')}${sign}</span>`;
+    out += `<span class="cl" data-n="${n}">${BUTTON}${line}${close.join('')}${sign}</span>`;
     line = open.join('');
   };
   for (const x of html.split(/(<[^>]*>|\n)/)) {
