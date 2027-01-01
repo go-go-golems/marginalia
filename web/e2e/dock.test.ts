@@ -64,6 +64,17 @@ test('a covered view keeps its place, and so does one that moves', async () => {
   expect(await p.locator('.dstrip').count()).toBe(2);
 });
 
+test('each strip of tabs is above its view', async () => {
+  const p = await two(),
+    lefts = (s: string) =>
+      p
+        .locator(s)
+        .evaluateAll(all =>
+          all.map(e => Math.round(e.getBoundingClientRect().x)).sort(),
+        );
+  expect(await lefts('.dstrip')).toEqual(await lefts('.view:not(.off)'));
+});
+
 test('Escape ends a drag without a change', async () => {
   const p = await two();
   await drag(p, 'image.c', 500, 400);

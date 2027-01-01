@@ -47,10 +47,10 @@ test('a comment on one line stands below it and moves with it', async () => {
   );
   await press(p, 'long sum');
   await p.keyboard.type('Why long?');
-  expect(await below(p, 'long sum')).toBe('here');
+  expect(await below(p, 'long sum')).toBe('incode');
   await line(p, 'long sum').and(p.locator('.sel')).waitFor();
   await p.keyboard.press('Control+Enter');
-  await p.locator('.cl.has + .here .msg', { hasText: 'Why long?' }).waitFor();
+  await p.locator('.cl.has + .incode .msg', { hasText: 'Why long?' }).waitFor();
   expect(await threadsOn(CH3)).toEqual([[at, at, '    long sum = 10 + 32;']]);
   await w.picture(p, 'line');
 
@@ -62,11 +62,11 @@ test('a comment on one line stands below it and moves with it', async () => {
   );
   try {
     await p.reload();
-    await p.locator('.here .msg', { hasText: 'Why long?' }).waitFor();
+    await p.locator('.incode .msg', { hasText: 'Why long?' }).waitFor();
     expect(await line(p, 'long sum').getAttribute('data-n')).toBe(
       String(at + 1),
     );
-    expect(await below(p, 'long sum')).toBe('here');
+    expect(await below(p, 'long sum')).toBe('incode');
   } finally {
     writeFileSync(join(w.repo, CH3), before);
   }
@@ -74,13 +74,13 @@ test('a comment on one line stands below it and moves with it', async () => {
 
 test('who writes keeps the cursor when something else changes', async () => {
   const p = await w.open('/doc/' + CH3),
-    field = p.locator('.here textarea'),
+    field = p.locator('.incode textarea'),
     before = read(CH3);
   await press(p, 'return sum');
   await p.keyboard.type('One');
   // another comment in the same listing, above
   w.cli(['comments', 'ask', CH3, String(lineOf(CH3, '/* the sum'))], 'Is it?');
-  await p.locator('.here .msg', { hasText: 'Is it?' }).waitFor();
+  await p.locator('.incode .msg', { hasText: 'Is it?' }).waitFor();
   await p.keyboard.type(' two');
   // the listing itself: all its lines are new elements then
   writeFileSync(
@@ -93,14 +93,14 @@ test('who writes keeps the cursor when something else changes', async () => {
     await line(p, '10 + 30 + 2').waitFor();
     await p.keyboard.type(' three');
     expect(await field.inputValue()).toBe('One two three');
-    expect(await below(p, 'return sum')).toBe('here');
+    expect(await below(p, 'return sum')).toBe('incode');
   } finally {
     writeFileSync(join(w.repo, CH3), before);
   }
   await line(p, '10 + 32').waitFor();
   await p.keyboard.type(' four');
   expect(await field.inputValue()).toBe('One two three four');
-  await p.locator('.here button', { hasText: 'Cancel' }).click();
+  await p.locator('.incode button', { hasText: 'Cancel' }).click();
   expect(await below(p, 'return sum')).toBe('cl'); // the next line
 });
 
@@ -119,8 +119,8 @@ test('several lines, by a drag or a selection', async () => {
   await p.mouse.up();
   await p.keyboard.type('Both');
   await p.keyboard.press('Control+Enter');
-  await p.locator('.here .msg', { hasText: 'Both' }).waitFor();
-  expect(await below(p, 'int c;')).toBe('here');
+  await p.locator('.incode .msg', { hasText: 'Both' }).waitFor();
+  expect(await below(p, 'int c;')).toBe('incode');
   expect(await threadsOn(CODE)).toEqual([[5, 6, 'int b;|int c;']]);
 
   // the whole block has its own button, and its comment stands below it
@@ -129,9 +129,9 @@ test('several lines, by a drag or a selection', async () => {
   await p.keyboard.type('All of it');
   await p.keyboard.press('Control+Enter');
   await p.locator('.msg', { hasText: 'All of it' }).waitFor();
-  expect(await p.locator('.here .msg', { hasText: 'All of it' }).count()).toBe(
-    0,
-  );
+  expect(
+    await p.locator('.incode .msg', { hasText: 'All of it' }).count(),
+  ).toBe(0);
   expect((await threadsOn(CODE)).map(t => t.slice(0, 2))).toContainEqual([
     3, 8,
   ]);
@@ -157,8 +157,8 @@ test('several lines, by a drag or a selection', async () => {
   );
   await line(p, 'int a;').click({ button: 'right', position: { x: 30, y: 8 } });
   await p.locator('.menu button', { hasText: 'Comment on' }).click();
-  expect(await p.locator('.here .was').innerText()).toMatch(/int a;\s+int$/);
-  expect(await below(p, 'int b;')).toBe('here');
+  expect(await p.locator('.incode .was').innerText()).toMatch(/int a;\s+int$/);
+  expect(await below(p, 'int b;')).toBe('incode');
 });
 
 test('an address leads to a line of the listing', async () => {

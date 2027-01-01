@@ -54,7 +54,7 @@ export const textMenu =
   (e: MouseEvent, p: TextPlace): Thunk =>
   send => {
     const target = e.target as Element;
-    if (e.shiftKey || target.closest('textarea, input, .thread, .end, .here'))
+    if (e.shiftKey || target.closest('textarea, input, .thread, .end, .incode'))
       return;
     const s = getSelection(),
       some = s?.rangeCount && !s.isCollapsed ? s.getRangeAt(0) : null,

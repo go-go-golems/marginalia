@@ -302,6 +302,7 @@ details[open] > summary::before {
 }
 .fn {
   font: 400 12px/1.5 var(--code);
+  font-variant-ligatures: none;
 }
 
 /* ---- for one facet only: each has its colour, here and in the switch ---- */
@@ -507,6 +508,7 @@ details[open] > summary::before {
   margin: 0;
   overflow: hidden;
   font: 500 12.5px/1.5 var(--code);
+  font-variant-ligatures: none;
   white-space: nowrap;
 }
 .head h1 small {
@@ -801,7 +803,7 @@ code {
   font-size: inherit;
   line-height: inherit;
 }
-.prose pre a:not(.here a) {
+.prose pre a:not(.incode a) {
   color: inherit;
   text-decoration-color: transparent;
 }
@@ -840,20 +842,21 @@ code {
   background: color-mix(in srgb, var(--link) 12%, transparent);
 }
 /* and a comment on it, which stays when the listing is scrolled to the side */
-.here {
+.incode {
   position: sticky;
   left: 16px;
   margin: 6px 0 10px;
   white-space: normal;
   font: 400 14px/1.55 var(--sans);
 }
-.prose .here .thread {
+.prose .incode .thread {
   margin: 0;
 }
 .prose .from {
   display: block;
   margin-bottom: 5px;
   font: 400 12px var(--code);
+  font-variant-ligatures: none;
 }
 .prose blockquote {
   margin: 0 0 18px;
@@ -1309,6 +1312,7 @@ a.row:hover b {
   margin: 0;
   padding: 3px 0;
   font: 400 12.5px/1.5 var(--code);
+  font-variant-ligatures: none;
 }
 .touched a:hover {
   color: var(--link);
@@ -1341,6 +1345,7 @@ a.row:hover b {
   margin: 0;
   overflow-x: auto;
   font: 400 12px/1.55 var(--code);
+  font-variant-ligatures: none;
 }
 .diff > * {
   display: block;
@@ -1381,6 +1386,7 @@ a.row:hover b {
 .name h3 {
   margin: 0 0 8px;
   font: 600 15px/1.4 var(--code);
+  font-variant-ligatures: none;
 }
 .name h3 {
   font-size: 24px;
@@ -1408,6 +1414,7 @@ a.row:hover b {
   background: var(--panel);
   border-radius: 4px;
   font: 400 12px/1.55 var(--code);
+  font-variant-ligatures: none;
 }
 .name .code-of {
   max-height: none;
@@ -1434,6 +1441,7 @@ dd a:hover {
 }
 dd .nm {
   font: 400 12.5px/1.6 var(--code);
+  font-variant-ligatures: none;
 }
 /* in a text, a term can be long, and what it means has whole sentences */
 .prose dl {
@@ -1453,6 +1461,7 @@ dd .nm {
 .name h4 {
   margin: 16px 0 4px;
   font: 500 12.5px var(--code);
+  font-variant-ligatures: none;
 }
 .uses td {
   padding: 2px 16px 2px 0;
@@ -1582,6 +1591,7 @@ label.ask {
   padding: 8px 14px;
   color: var(--quiet);
   font: 400 12px/1.5 var(--code);
+  font-variant-ligatures: none;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -1600,6 +1610,7 @@ label.ask {
   display: block;
   padding: 8px 14px 0;
   font: 400 12px var(--code);
+  font-variant-ligatures: none;
 }
 .list {
   margin-top: 18px;

@@ -58,7 +58,7 @@ export function InCode({
         last.get(end) ?? root.current!.querySelector(`.cl[data-n="${end}"]`);
       if (!above) continue;
       const e = have.get(key) ?? document.createElement('div');
-      e.className = 'here';
+      e.className = 'incode';
       if (above.nextSibling !== e) above.after(e);
       now.set(key, e);
       last.set(end, e);

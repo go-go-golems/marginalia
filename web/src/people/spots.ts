@@ -3,7 +3,7 @@
 // would mean nothing.
 import type { Spot } from '../api/types.ts';
 
-const SKIP = '.add, .fold, svg, .thread, .here'; // not text of the file
+const SKIP = '.add, .fold, svg, .thread, .incode'; // not text of the file
 const texts = (e: Element) => {
   const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT, n =>
       n.parentElement!.closest(SKIP)

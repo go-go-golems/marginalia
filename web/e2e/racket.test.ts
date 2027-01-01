@@ -53,6 +53,20 @@ test('from a sentence to the definition, and to its callers', async () => {
   expect(await p.locator('.name .uses').innerText()).toContain(
     '(total-of (list (item 3)))',
   );
+  // -> and != stay two signs, wherever there is code
+  expect(
+    await p.locator('#app *, main *').evaluateAll(all =>
+      all
+        .filter(e => {
+          const c = getComputedStyle(e);
+          return (
+            /^"?Berkeley/.test(c.fontFamily) &&
+            c.fontVariantLigatures !== 'none'
+          );
+        })
+        .map(e => e.tagName + '.' + e.className),
+    ),
+  ).toEqual([]);
 });
 
 test('a file', async () => {
