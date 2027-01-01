@@ -1,7 +1,7 @@
 ---
 Title: 'Racket: colours, and names that lead to their definition'
 Ticket: MARG-RACKET
-Status: active
+Status: complete
 Topics:
     - marginalia
     - reader
@@ -34,7 +34,7 @@ All of it is implemented and tested. Begin with the guide in `design-doc/`. What
 
 ## Status
 
-Current status: **active**
+Current status: **complete**
 
 ## Topics
 

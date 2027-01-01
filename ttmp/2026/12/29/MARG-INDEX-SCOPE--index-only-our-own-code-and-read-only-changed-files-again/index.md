@@ -1,7 +1,7 @@
 ---
 Title: Index only our own code, and read only changed files again
 Ticket: MARG-INDEX-SCOPE
-Status: active
+Status: complete
 Topics:
     - marginalia
     - go
@@ -10,7 +10,7 @@ Intent: long-term
 Owners: []
 RelatedFiles: []
 ExternalSources: []
-Summary: ""
+Summary: 'source.only and source.without say whose names have links; only changed files are read again'
 LastUpdated: 2026-12-29T22:49:55.276430713-05:00
 WhatFor: ""
 WhenToUse: ""
@@ -20,7 +20,11 @@ WhenToUse: ""
 
 ## Overview
 
-<!-- Provide a brief overview of the ticket, its goals, and current status -->
+A repository can hold much code of others. `source.only` and `source.without` say whose names have cards and links, and after a change only the changed files are
+read again: 0.46 s instead of 5.7 s in a large repository. It is merged, and described in `marginalia help configuration` under "Indexed code".
+
+- `design-doc/`: the guide, with what was decided and why
+- `reference/01-diary.md`: what was done, and what went wrong
 
 ## Key Links
 
@@ -29,7 +33,7 @@ WhenToUse: ""
 
 ## Status
 
-Current status: **active**
+Current status: **complete**
 
 ## Topics
 

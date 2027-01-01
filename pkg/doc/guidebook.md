@@ -12,6 +12,8 @@ Commands:
 - config
 - doing
 - names
+- pack
+- run
 - serve
 - texts
 Flags:
@@ -53,7 +55,7 @@ marginalia config      # what is set, what it finds, where it is shown
 marginalia texts       # the titles, in the order of the page
 ```
 
-The page has four kinds of things:
+The page has these things:
 
 - **Texts** are Markdown (`.md`) and HTML files (`.html`) that belong to a collection. Without settings there is one collection: the Markdown
   files at the top and in `docs/` or `doc/`. HTML is a text only if a collection in the settings has it. All other files are in the list of
@@ -67,6 +69,8 @@ The page has four kinds of things:
   Above a Markdown file, **Copy** puts its text or its path on the clipboard. The absolute path is there only for somebody at the computer
   where the server runs.
 - **Commits**, comments and notes.
+- **Ctrl-K** finds all of them by their words, and places inside of texts. Conditions make the list shorter: `status:active wake`. A script can add more
+  to find, such as the decisions in a guide.
 
 ### 2. Say what a reader should begin with
 
@@ -303,23 +307,58 @@ name  README.md     22    map_all           the source has this word …
 
 - It cannot know what a sentence means: "we removed `map_all()`" is reported too. Write such a history where it belongs, in a diary or a
   ticket, and name it under `check.without` in the settings.
-- It is silent about a line that exists but shows something else by now, and about code between ` ``` ` marks.
+- It is silent about a line that exists but shows something else by now, and about code between ` ``` ` marks. Diagrams are no code: it
+  reads their links and labels.
 - It asks git's history, so a copy without one (`git clone --depth 1`) finds less. In a workflow of GitHub, set `fetch-depth: 0`.
 
-Two more forms for documents:
+### Diagrams
 
-- `<!-- arm -->` on a line of its own begins a part for the facet `arm`, `<!-- both -->` ends it, in Markdown and in HTML texts. The reader can hide it with a
-  switch.
-- A ```` ```mermaid ```` block is drawn as a diagram. If it has a mistake, the page shows the message and the source.
+A ```` ```mermaid ```` block is drawn as a diagram. The forms from the table above work in its labels, too. So a picture of the system is also a way into the
+source:
 
-Addresses that you can give to a person, after `http://127.0.0.1:8767`:
+````markdown
+```mermaid The way of an image
+flowchart LR
+  L["boot/loader.c"] --> M["map_image()"]
+  M --> P[Page tables]
+  click P href "../docs/paging.md"
+```
+````
+
+- A label is read like a sentence: the name of a function needs `()`. Only a label that is a single word with `_` or a capital letter inside, such as `map_image` or
+  `showCard`, needs none.
+- `click P href "…"` makes the whole box a link. The address is relative to the text, as in `[words](address)`. A link that leads nowhere is not
+  shown as one.
+- Words behind ```` ```mermaid ```` are the caption.
+- If the diagram has a mistake, the page shows the message and the source.
+
+A ```` ```svg ```` block, and an `<svg>` in an HTML text, is a drawing. Names and files in a `<text>` are links, and so is an `<a href="…">`. The drawing needs no
+`xmlns`. Nothing in it can run: scripts, `<foreignObject>` and pictures from other addresses are left out. An SVG file that a text shows with `![words](address)` is a picture, without
+links.
+
+### Other forms
+
+| Written | What it does |
+|---|---|
+| `<!-- arm -->` on a line of its own | begins a part for the facet `arm`, `<!-- both -->` ends it, in Markdown and in HTML texts. The reader can hide it with a switch |
+| ```` ```c boot/image.c:90 ```` | code with its place, as a link above it |
+| `![A wall](wall.png)` | a picture with its words as a caption. Pressed, it opens, and takes comments on a part of it |
+| `[[A note]]`, `[[A note\|words]]` | the text with this name, as in Obsidian |
+| `> [!summary]` | a box that can be closed |
+| `- [ ]`, `- [x]` | tasks, open and done |
+
+### Addresses
+
+These can be given to a person, after `http://127.0.0.1:8767`:
 
 | Address | Shows |
 |---|---|
 | `/src/boot/image.c#L80` | a line of the source |
 | `/src/boot/image.c?at=lab-01` | the file at a tag |
 | `/doc/docs/design.md#section-name` | a section of a document |
+| `/name/boot/image.c/map` | a name of the source, with its callers and every use |
 | `/ticket/ID`, `/commit/HASH` | a ticket, a commit |
+| `/tickets/2026/12`, `/now` | the tickets of a folder, and those with open tasks |
 | `/comments` | all comments |
 | `/src/docs/scene.png` | a picture |
 | `/studio/work/ID`, `/studio/round/ID/12` | a work of the studio, one of its rounds |
@@ -356,6 +395,9 @@ is no other copy.
 - For a test, make a repository of your own, or a clone. A clone has no comments.
 - A `git clean -x` or a removed worktree takes it along. Copy it elsewhere first.
 
+What can be computed again is in the cache folder of the user, `~/.cache/marginalia` on Linux: the names that a source has found, the index for words
+inside of texts, and the source at tags. It can be deleted at any time; the next start is slower then.
+
 ## Troubleshooting
 
 | Problem | Cause | Solution |
@@ -368,7 +410,8 @@ is no other copy.
 | `map()` is no link | No file defines it, or it is new in a file that does not compile | `marginalia names find map` |
 | A text is missing on the page | It is in no collection, or neither Markdown nor HTML | `marginalia config`, `marginalia texts` |
 | `port … is in use` | Another program has it, perhaps the page of another repository | `--port` with another one |
-| A change of the settings does nothing | The server read them at its start | Start the server again |
+| A change of `.marginalia.yaml` does nothing | The server read it at its start | Start the server again. Rules in a script count at once |
+| A name in a diagram is no link | It stands in a longer label without `()`, or is broken into two lines | Write `map()`, or use `click` |
 | No name in a file is a link | The file is not indexed: it is in `vendor`, or outside of `source.only` | `marginalia config` |
 | Names are found "by searching the text" | No permission, or a source has failed | `marginalia names check`, then `marginalia help name-sources` |
 | Links change shortly after the start | The sources have finished | Nothing |
@@ -378,7 +421,9 @@ is no other copy.
 ## See Also
 
 - `marginalia help configuration`: all settings
-- `marginalia help javascript`: the same in a script, with folders
+- `marginalia help javascript`: the same in a script, with folders, pages, links, cards, and more to find with Ctrl-K
+- `marginalia help name-sources`: exact links for more languages
+- `marginalia pack list`: rules that come with Marginalia, such as those for tickets
 - `marginalia help live`: a script of your own for `marginalia run`, for work on many comments, tickets or references
 - `marginalia help comments`: the commands for comments
 - `marginalia help serve`: the server and its options

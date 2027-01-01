@@ -20,7 +20,7 @@ It is one program with one SQLite file. There is no account, and the page asks n
 ### Every name is a link
 
 Press a name, and see its comment, who calls it, what it calls, where it is used, and which texts explain it. `boot/image.c:90` and
-`map()` in a text or a comment are links, too, without any markup.
+`map()` in a text or a comment are links, too, without any markup. So are they in a diagram, both Mermaid and SVG.
 
 ![The card of the function map: its comment, its signature, its callers and the texts that explain it](docs/images/name.png)
 
@@ -28,18 +28,21 @@ Go's type checker, clang and [SCIP](https://github.com/scip-code/scip) indexers,
 small command of your own can do it. There are examples for [Python](examples/python-names) and [Racket](examples/racket-names). Without any of them, the
 text is searched, which finds fewer links.
 
+![A diagram of Marginalia's parts in a text. Each box names a file, and the card of one shows how the file begins](docs/images/diagram.png)
+
 Libraries in `vendor/` and similar folders have no such links, and a setting limits them to your own code. So a large repository stays quick: with 14,457
 files, 1,323 of them indexed, a page takes about half a second after a source file has changed.
 
 ### Texts in Markdown and in HTML
 
-A book whose chapters are HTML files reads like any other text here: comments on each paragraph, an outline, links to the source, and
-drawings in their own colours. Scripts in it never run, so an interactive figure shows only its caption.
+A book whose chapters are HTML files reads like any other text here: comments on each paragraph and on each line of a listing, an outline, links to
+the source, formulas, and drawings in their own colours. A link to a figure or a section shows it in a card. If a book is for two processors, a switch
+hides the parts about the other one. Scripts in it never run, so an interactive figure shows only its caption.
 
 ### Texts that stay true
 
 `marginalia check` lists what a reader could follow into nothing: files, lines, headings and names that are gone. It ends with an error if
-there are any, so an agent or a build can use it.
+there are any, so an agent or a build can use it. It reads diagrams, too.
 
 ```console
 $ marginalia check docs --format csv
@@ -81,17 +84,20 @@ of the source can link to exactly that state, by a git tag.
 The tickets need no settings: they are in folders by day, a card says what is in each of them, and a page "Now" has what is not finished. These rules
 are a script that comes with Marginalia, and a repository can use parts of it or change a copy.
 
-![The list of tickets, in dark colours](docs/images/tickets.png)
+![The tickets in folders by day, in dark colours, and the card of one of them](docs/images/tickets.png)
 
 ### One window to find it
 
 Ctrl-K (⌘K on a Mac) finds pages, tickets, texts, names of the source, files, commits, and places inside of texts. Enter opens the best one,
 Ctrl-Enter opens it beside what you read, and Tab goes from kind to kind. Words in quotes belong together: `"deep idle"`.
 
+![The window of Ctrl-K: for one word it has a ticket, texts, names of the source and files](docs/images/search.png)
+
 Conditions make the list shorter: `status:active` shows what belongs to active tickets, and `task:open battery` the tasks that are left. A script of the
 repository can add fields such as `subject`, and say which parts of a text can be found by themselves, such as the steps of a diary.
 
-Tabs and tiles can be dragged, split and moved with the keyboard. So can the edges of the list of files and of the outline. The right button on a tab closes all others, or those on its left or right. `/` filters the list of files.
+Tabs and tiles can be dragged, split and moved with the keyboard. So can the edges of the list of files and of the outline. The right button on a tab
+closes all others, or those on its left or right. `/` filters the list of files.
 
 ## Installation
 
@@ -221,7 +227,8 @@ module.exports = site("go-go-goja").tickets(t => t
 - A script for `marginalia run` can also read and answer comments: `marginalia help live` ([as a file](pkg/doc/live.md)).
 - `marginalia types > marginalia.d.ts` lets an editor offer the words of a script and mark mistakes.
 - It can also make pages of its own, turn words into links, fill the cards, show documents of one kind in another way, and choose what a name in a
-  text means.
+  text means. For Ctrl-K, it can add fields, entries, and parts of texts such as the decisions in a guide.
+- Rules that several repositories need can be a pack. The one for docmgr comes with Marginalia: `marginalia pack list`.
 - `studio: .studio` names the folder of an art direction studio.
 - In a large repository, set `source.only` first. `marginalia config` shows the number of files as `indexed code`.
 - All keys: `marginalia help configuration` ([as a file](pkg/doc/configuration.md))
@@ -232,7 +239,8 @@ module.exports = site("go-go-goja").tickets(t => t
 The server listens on this computer only. `marginalia serve --network desk.local,192.168.0.10` lets other computers use it under these
 names. **There is no password:** whoever is in that network can read the repository, and read and write comments.
 
-Comments and notes are in `.marginalia/comments.db`, which git ignores. It is the only copy, so include it in a backup.
+Comments and notes are in `.marginalia/comments.db`, which git ignores. It is the only copy, so include it in a backup. What Marginalia can compute
+again, such as the index of the texts, is in your cache folder, `~/.cache/marginalia` on Linux.
 
 ## Development
 
@@ -244,14 +252,31 @@ make dev                         # the page while it is written, for a server on
 
 The server is Go with the standard library's HTTP. The page is TypeScript with React and Redux, and is built into the program.
 
+```mermaid
+flowchart LR
+  P["web/src/main.tsx"] --> S["pkg/server/server.go"]
+  S --> T["pkg/project/project.go"]
+  S --> F["pkg/search/search.go"]
+  S --> N["pkg/names/names.go"]
+  S --> J["pkg/script/script.go"]
+  S --> C["pkg/comments/store.go"]
+  T --> G[(git)]
+  C --> D[(comments.db)]
+  A["marginalia comments"] -->|an agent| C
+```
+
 ```
 cmd/marginalia/cmds   the commands
 pkg/config            .marginalia.yaml, and what the user has allowed
 pkg/script            .marginalia.js: runs it, and asks its rules for folders, links, cards and pages
+pkg/script/packs      rules that come with Marginalia
+pkg/live              scripts for marginalia run
 pkg/repo              files, tags, changes: everything from git
 pkg/names             what the names in the source mean: the index, and when sources run
 pkg/names/source      what a source has to give; clang, golang, scip and lines are four
 pkg/project           collections, tickets, diaries, commits
+pkg/search            what Ctrl-K finds: conditions, what comes first
+pkg/fulltext          an index for places inside of texts
 pkg/comments          the database, and finding a comment's lines again
 pkg/htmltext          an HTML file as blocks, with only what may stay
 pkg/links             where a reference leads; web/src/text has the same rule
@@ -261,6 +286,7 @@ pkg/studio            reads the database of an art direction studio
 pkg/presence          who is here
 pkg/server            HTTP
 web/src/text          Markdown and source as HTML; knows neither React nor the server
+web/src/shell         the frame of the page: links, cards, menus, Ctrl-K
 web/src/dock          tabs and tiles
 web/src/views, pages  what is in a tile
 web/pictures.mjs      takes the pictures of this page again

@@ -1,7 +1,7 @@
 ---
 Title: Read HTML texts, and find references that lead nowhere
 Ticket: MARG-HTML-CHECK
-Status: active
+Status: complete
 Topics:
     - go
     - marginalia
@@ -10,7 +10,7 @@ Intent: long-term
 Owners: []
 RelatedFiles: []
 ExternalSources: []
-Summary: ""
+Summary: 'HTML files of a collection are texts, and marginalia check lists references that lead nowhere'
 LastUpdated: 2026-12-30T13:30:14.097619719-05:00
 WhatFor: ""
 WhenToUse: ""
@@ -20,7 +20,11 @@ WhenToUse: ""
 
 ## Overview
 
-<!-- Provide a brief overview of the ticket, its goals, and current status -->
+HTML files of a collection are read as texts, with comments, an outline and links, and nothing in them runs. `marginalia check` lists references that lead nowhere, and asks
+git's history so that it reports only what is surely wrong. It is merged, and described in `marginalia help configuration` and `marginalia help guidebook`.
+
+- `design-doc/`: the guide, with what was decided and why
+- `reference/01-diary.md`: what was done, and what went wrong
 
 ## Key Links
 
@@ -29,7 +33,7 @@ WhenToUse: ""
 
 ## Status
 
-Current status: **active**
+Current status: **complete**
 
 ## Topics
 

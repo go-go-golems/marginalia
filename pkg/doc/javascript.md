@@ -1,14 +1,16 @@
 ---
 Title: Settings in JavaScript
 Slug: javascript
-Short: A script in place of .marginalia.yaml, with rules for folders and names of files
+Short: A script in place of .marginalia.yaml, with rules for folders, pages, links, cards, search and tickets
 Topics:
 - marginalia
 - configuration
 - javascript
 Commands:
 - config
+- pack
 - serve
+- types
 IsTopLevel: true
 IsTemplate: false
 ShowPerDefault: true
@@ -280,11 +282,11 @@ module.exports = site("go-go-goja")
 | `within("docs/**")` | only in these files |
 
 `m` has what the pattern has matched, as in JavaScript: `m[0]` is all of it, `m[1]` the first part in parentheses, and `m.groups` has the parts
-with a name. `repo.ticket("GOJA-068")` gives the ticket with this name, the newest if there are several, and `repo.text("docs/plan.md")` the text
+with a name. `repo.ticket("GOJA-068")` gives the ticket with this name, the newest if there are several, and `repo.text("docs/…")` the text
 with this path. Both take a function, too, and give `null` if there is none. If texts say `GOJA-036` and the ticket is called
 `GOJA-036-MOVE-JS`, then `repo.ticket(t => t.id.startsWith(m[0] + "-"))` finds it.
 
-- The rules count in Markdown and HTML texts, in comments, and on your own pages. They do not change the words of a text.
+- The rules count in Markdown and HTML texts, in the labels of their diagrams, in comments, and on your own pages. They do not change the words of a text.
 - Each different spelling is asked for once after a change, and the first rule that gives something for it wins. Such a link counts before the name
   of a file or of the source at the same place.
 - The search itself runs in Go. So a pattern cannot look at what stands around it, with `(?<=…)` or `(?=…)`, and cannot repeat a part of

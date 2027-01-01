@@ -33,8 +33,9 @@ func NewCheckCommand() *CheckCommand {
     name      map_all(), if a commit has removed this word and no source file has it now
     link      GOJA-9999, if a rule of the script says that such words must lead somewhere
 
-It asks git's history, so that a name of another project is no mistake. It ends with an error if there are any, so a build can use it. Tickets and what the settings
-name under check: without: are left out, because they tell what was true at their time.
+It reads the links and labels of diagrams, too, but not the code in a text. It asks git's history, so that a name of another project is no mistake.
+It ends with an error if there are any, so a build can use it. Tickets and what the settings name under check: without: are left out, because they
+tell what was true at their time.
 
 Examples:
 

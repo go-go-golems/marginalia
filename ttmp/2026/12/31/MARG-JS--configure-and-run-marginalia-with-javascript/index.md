@@ -1,7 +1,7 @@
 ---
 Title: Configure and run Marginalia with JavaScript
 Ticket: MARG-JS
-Status: active
+Status: complete
 Topics:
     - marginalia
     - go
@@ -36,7 +36,7 @@ programs in `scripts/` are from before the implementation: they ran the examples
 
 ## Status
 
-Current status: **active**
+Current status: **complete**
 
 ## Topics
 

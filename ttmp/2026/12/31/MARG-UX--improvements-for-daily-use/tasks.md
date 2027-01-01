@@ -2,6 +2,7 @@
 
 ## TODO
 
+- [x] Entry 4: a card for every link (in MARG-JS)
 - [x] Entry 7: colours of regular expressions and templates
 - [x] Entry 8: links to files with any ending
 - [x] Entry 9: width of the list of files and of the outline

@@ -1,6 +1,3 @@
-// Package search finds what a repository has by typed words: pages, tickets, texts, names
-// of the source, files, commits, and places inside of texts. A script of the repository can
-// add to it, and say what comes first.
 package search
 
 import (

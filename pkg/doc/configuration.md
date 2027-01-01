@@ -8,6 +8,7 @@ Topics:
 Commands:
 - check
 - config
+- pack
 - serve
 - texts
 IsTopLevel: true
@@ -89,8 +90,10 @@ comments, an outline and links to the source:
 
 - It looks like the other texts here. Classes, styles and scripts of the file are left out, and nothing in it can run. A figure that a
   script would fill shows only its caption. The button "Source" shows the file itself.
-- A drawing (`<svg>`) is shown as an image. Its colours often come from a style sheet: name that file with `style`. It is used for the
-  drawings and for nothing else. They follow light and dark of the system, not the switch of the page.
+- A drawing (`<svg>`) is shown, and nothing in it can run. Names and files in its labels are links as in the text, and so is an `<a>` in it. `marginalia
+  help guidebook` says more under "Diagrams".
+- The colours of a drawing often come from a style sheet: name that file with `style`. It is used for the drawings and for nothing else. They
+  follow light and dark of the system, not the switch of the page.
 - A formula is [MathML](https://developer.mozilla.org/docs/Web/MathML), which the browser draws itself. Programs such as Temml and pandoc make it
   from LaTeX. Sizes, columns (`text-align` in the `style` of an `<mtd>`) and the colour gray stay, and other colours go. A name in
   `<mtext><code>` can become a link.
@@ -149,7 +152,7 @@ are hidden as a whole or not at all. Another comment there, such as `<!-- made b
 
 ## Texts of their time
 
-`marginalia check` finds references that lead nowhere. A diary or a dated report is right when it names a file that is gone by now.
+`marginalia check` finds references that lead nowhere, in texts and in the diagrams in them. A diary or a dated report is right when it names a file that is gone by now.
 `check.without` is a pattern or a list for such texts. Tickets are left out without a setting; `--tickets` reads them.
 
 ## Indexed code
