@@ -21,3 +21,7 @@ Built: parts for one facet (da74047), formulas (1ffc099), the card of a place (d
 ## 2027-01-01
 
 Chapter 2 of the book as HTML, in the folder of the book; two repairs in the styles (0e0116d)
+
+## 2027-01-01
+
+Repaired: a comment in a listing had the class of a strip of tabs, so that the tabs of the right half stood too far to the left. Found in MARG-RACKET, Step 4.
