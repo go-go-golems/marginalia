@@ -273,7 +273,11 @@ func (s *Server) getFile(r *http.Request, who asker) (any, error) {
 		if d.View != nil {
 			words += "\n" + d.View.Words()
 		}
-		d.Meaning, d.Mistakes = s.meaning(ctx, s.names.Of(d.Tag), words)
+		said := words
+		for _, b := range d.Blocks { // without the tags: <code>total-of</code> is total-of
+			said += "\n" + b.Text
+		}
+		d.Meaning, d.Mistakes = s.meaning(ctx, s.names.Of(d.Tag), said)
 		own := s.own(ctx, p, words)
 		d.Own, d.Mistakes = own.To, append(d.Mistakes, own.Problems...)
 		if d.View != nil {

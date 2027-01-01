@@ -13,6 +13,8 @@ const w = useWindow({
 `,
     'repo/shop/main.rkt':
       '#lang racket\n(require "cart.rkt")\n(total-of (list (item 3)))\n',
+    'repo/book/shop.html':
+      '<h1>Carts</h1>\n<p>See <code>total_of</code> or <code>total-of</code>.</p>\n',
     'repo/docs/shop.md': `# The shop
 
 In both languages it is \`total_of\`, and \`empty?\` is nothing of ours.
@@ -53,6 +55,10 @@ test('from a sentence to the definition, and to its callers', async () => {
   expect(await p.locator('.name .uses').innerText()).toContain(
     '(total-of (list (item 3)))',
   );
+  // and back, also from where the text writes it with _. The title leads to the first line
+  expect(await p.locator('.page.name').innerText()).toMatch(
+    /Explained in\s+The shop 7\s+Carts\s+Found by/,
+  );
   // -> and != stay two signs, wherever there is code
   expect(
     await p.locator('#app *, main *').evaluateAll(all =>
@@ -67,6 +73,15 @@ test('from a sentence to the definition, and to its callers', async () => {
         .map(e => e.tagName + '.' + e.className),
     ),
   ).toEqual([]);
+});
+
+test('a text in HTML', async () => {
+  const p = await w.open('/doc/book/shop.html');
+  await p.locator('.prose a[data-id]').first().waitFor();
+  expect(await p.locator('.prose a[data-id]').allTextContents()).toEqual([
+    'total_of',
+    'total-of',
+  ]);
 });
 
 test('a file', async () => {

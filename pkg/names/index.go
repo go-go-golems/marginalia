@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/go-go-golems/marginalia/pkg/links"
 	"github.com/go-go-golems/marginalia/pkg/names/source"
 	"github.com/go-go-golems/marginalia/pkg/repo"
 	"golang.org/x/sync/errgroup"
@@ -500,10 +501,7 @@ func (x *Index) File(p string) File {
 	return out
 }
 
-var (
-	identifier = regexp.MustCompile(`[A-Za-z_][A-Za-z0-9_]+`)
-	inBrackets = regexp.MustCompile("[^\\s()\\[\\]{}\"',`;|]+") // a name of Racket
-)
+var identifier = regexp.MustCompile(`[A-Za-z_][A-Za-z0-9_]+`)
 
 // wordsOf gives the words of a text that can be names, and for each one the names.
 func (x *Index) wordsOf(text string) map[string][]*name {
@@ -516,16 +514,11 @@ func (x *Index) wordsOf(text string) map[string][]*name {
 	if !x.racket {
 		return out
 	}
-	for _, w := range inBrackets.FindAllString(text, -1) {
-		for _, w := range []string{w, strings.TrimRight(w, ".:!?…")} { // one that ends a sentence
-			if out[w] != nil {
-				break
-			}
-			// a text for two languages can write _ for what is - in Racket
-			for _, as := range []string{w, strings.ReplaceAll(w, "_", "-")} {
-				if ns := only(x.by[as], func(n *name) bool { return isRacket(n.path) }); ns != nil && out[w] == nil {
-					out[w] = ns
-				}
+	for _, w := range links.Racket(text) {
+		// a text for two languages can write _ for what is - in Racket
+		for _, as := range []string{w, strings.ReplaceAll(w, "_", "-")} {
+			if ns := only(x.by[as], func(n *name) bool { return isRacket(n.path) }); ns != nil && out[w] == nil {
+				out[w] = ns
 			}
 		}
 	}

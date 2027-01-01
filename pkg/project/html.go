@@ -39,8 +39,11 @@ func listenHTML(text string) said {
 			for _, m := range calls.FindAllStringSubmatch(s.Text, -1) {
 				name(m[1])
 			}
+			for _, w := range links.OnlyRacket(s.Text) {
+				name(w)
+			}
 		case s.Code:
-			for _, w := range word.FindAllString(s.Text, -1) {
+			for _, w := range append(word.FindAllString(s.Text, -1), links.OnlyRacket(s.Text)...) {
 				name(w)
 			}
 		default:
