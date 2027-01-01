@@ -139,7 +139,7 @@ test('the + of a tile opens what is found in that tile', async () => {
 test('nothing, signs of a pattern, and a text that is written now', async () => {
   const p = await w.open('/');
   await start(p, '(.*[zebra');
-  await box(p).getByText('Nothing has all these words.').waitFor();
+  await box(p).getByText('Nothing fits all of this.').waitFor();
   writeFileSync(join(w.repo, 'reports/09-zebra.md'), '# A (.*[zebra\n');
   await found(p).first().waitFor({ timeout: 15_000 });
   expect(await chosen(p).locator('mark').allInnerTexts()).toEqual([

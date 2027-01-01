@@ -1,6 +1,7 @@
 package script
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -46,6 +47,7 @@ func (s *Script) Report(ctx context.Context) []Finding {
 			out = append(out, Finding{"page " + h.Title, h.Address, n, strings.Join(append([]string{fmt.Sprintf("%d lines", n)}, wrong...), "\n")})
 		}
 	}
+	out = append(out, s.known(ctx)...)
 	out = append(out, s.viewed(ctx)...)
 	out = append(out, s.linked(ctx)...)
 	if s.described().Chooses {
@@ -88,6 +90,64 @@ func (s *Script) described() description {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.rules.description
+}
+
+// known counts the records, and tells the values of each field. There can be a mistake for each text:
+// the first ones are enough to correct a rule.
+func (s *Script) known(ctx context.Context) []Finding {
+	const some = 3
+	out, d := []Finding{}, s.described()
+	note := func(wrong []string, rule, fine string) string {
+		wrong = slices.DeleteFunc(slices.Clone(wrong), func(x string) bool { return !strings.HasPrefix(x, rule) })
+		if len(wrong) == 0 {
+			return fine
+		}
+		if more := len(wrong) - some; more > 0 {
+			wrong = append(wrong[:some], fmt.Sprintf("and %d more", more))
+		}
+		return strings.Join(wrong, "\n")
+	}
+	values, problems := map[string][]Values{}, map[string][]string{}
+	for _, r := range d.Records {
+		all, wrong := s.Items(ctx, r.Name)
+		texts := map[string]bool{}
+		for _, x := range all {
+			texts[x.Path], values[r.Name] = true, append(values[r.Name], x.Fields)
+		}
+		problems[r.Name] = wrong
+		out = append(out, Finding{"records " + r.Name, r.Files.String(), len(all),
+			note(wrong, fmt.Sprintf("records %q", r.Name), fmt.Sprintf("in %d texts", len(texts)))})
+	}
+	for _, f := range d.Fields {
+		if _, ok := problems[f.Of]; !ok {
+			all, wrong := s.Values(ctx, f.Of)
+			values[f.Of], problems[f.Of] = slices.Collect(maps.Values(all)), wrong
+		}
+		n, things := map[string]int{}, 0
+		for _, v := range values[f.Of] {
+			if len(v[f.Name]) > 0 {
+				things++
+			}
+			for _, x := range v[f.Name] {
+				n[x]++
+			}
+		}
+		names := slices.SortedFunc(maps.Keys(n), func(a, b string) int { return cmp.Or(n[b]-n[a], strings.Compare(a, b)) })
+		first := []string{}
+		for _, x := range names[:min(len(names), 2*some)] {
+			first = append(first, fmt.Sprintf("%s (%d)", x, n[x]))
+		}
+		fine := "nothing has a value"
+		if len(names) > 0 {
+			what := "values"
+			if len(names) == 1 {
+				what = "value"
+			}
+			fine = fmt.Sprintf("%d %s: %s", len(names), what, strings.Join(first, ", "))
+		}
+		out = append(out, Finding{"field " + f.Name, "of " + f.Of, things, note(problems[f.Of], fmt.Sprintf("field %q", f.Name), fine)})
+	}
+	return out
 }
 
 // viewed counts the documents of each view, and tries it with all of them until there is

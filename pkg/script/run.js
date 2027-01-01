@@ -64,24 +64,300 @@ const REPO = new Proxy(
   guard('repo'),
 );
 const ticketAt = new Map(); // the path of its index.md -> the ticket
+// something that is computed when it is read for the first time
+const lazy = (o, k, make) =>
+  Object.defineProperty(o, k, {
+    enumerable: true,
+    configurable: true,
+    get() {
+      const value = make();
+      Object.defineProperty(o, k, { enumerable: true, value });
+      return value;
+    },
+  });
 // something that lies in the folder of a ticket, which comes as a path
 const inTicket = (x, how) => {
-  x.ticket = ticketAt.get(x.ticket) ?? null;
+  const ticket = (x.ticket = ticketAt.get(x.ticket) ?? null);
+  lazy(x, 'fields', () => fieldsOf([inText(x.path), ofTicket(ticket)]));
   return new Proxy(x, how);
 };
 
+// Where a section or a record leads. They are no entries with an address of their own.
+const addresses = new WeakMap();
+const sectionsOf = (file, all) =>
+  Object.freeze(
+    all.map(s => {
+      const x = Object.freeze(new Proxy(s, SECTION));
+      addresses.set(x, `/doc/${path(file)}#L${s.line}`);
+      return x;
+    }),
+  );
 // a text with its metadata and its sections
-const documentOf = doc => {
-  const sections = doc.sections.map(s => Object.freeze(new Proxy(s, SECTION)));
-  return inTicket({ ...doc, sections: Object.freeze(sections) }, DOCUMENT);
+const documentOf = doc =>
+  inTicket({ ...doc, sections: sectionsOf(doc.path, doc.sections) }, DOCUMENT);
+
+// ---- records, and fields
+// What is computed from one document alone is kept until its file changes: a large
+// repository has hundreds of diaries, and to cut all of them into steps takes a second.
+const kept = new Map(), // path -> { stamp, results: key -> { value } or { mistake } }
+  // these only until something changes:
+  collected = new Map(), // name of records -> { items, mistakes }
+  values = new Map(), // rule for a field -> entry -> its values
+  choices = new Map(), // name of a field -> all its values
+  given = new Map(); // what a program gets from the rules of its repository
+const ownOf = new WeakMap(); // a record of these -> the values of its own fields
+let documents = null; // path -> a text with the stamp of its file
+const allTexts = () =>
+  (documents ??= new Map(JSON.parse(host.documents()).map(t => [t.path, t])));
+const ALONE = {
+  ...DOCUMENT,
+  get(o, k) {
+    if (k === 'ticket' || k === 'fields')
+      throw new host.Misuse(
+        `a rule for records, or for a field of texts, cannot read ".${k}": it gets ` +
+          'the document alone, and is asked again only when its file changes. Other ' +
+          `rules can ask the record: r.${k}`,
+        '',
+      );
+    return DOCUMENT.get(o, k);
+  },
 };
+function alone({ stamp, ...t }, key, compute) {
+  let k = kept.get(t.path);
+  if (k?.stamp !== stamp) kept.set(t.path, (k = { stamp, results: new Map() }));
+  if (!k.results.has(key)) {
+    const r = {},
+      late = host.apart(() => {
+        const d = { ...t, name: t.path.split('/').at(-1) };
+        delete d.ticket;
+        lazy(d, 'front', () => JSON.parse(host.front(t.path)));
+        lazy(d, 'text', () => host.text(t.path));
+        lazy(d, 'sections', () =>
+          sectionsOf(t.path, JSON.parse(host.sections(t.path))),
+        );
+        try {
+          r.value = compute(new Proxy(d, ALONE));
+        } catch (e) {
+          r.mistake = mistake(e);
+        }
+      });
+    if (late) r.mistake = late;
+    k.results.set(key, r);
+  }
+  return k.results.get(key);
+}
+
+// what a rule for records gives for one document, as data: nothing of the document stays
+const GIVEN = ['path', 'ticket', 'fields'];
+const itemsOf = (r, d) => {
+  const all = f(r.find)(d) ?? [];
+  if (!Array.isArray(all))
+    host.fail(`records "${r.name}" need a list, such as d.sections.map(…)`);
+  return all
+    .filter(x => x != null && x !== false && x !== '')
+    .map(x => {
+      if (typeof x !== 'object' || Array.isArray(x) || !plain(x.title))
+        host.fail('a record needs an object with a title: { title: …, to: … }');
+      for (const k of GIVEN)
+        if (Object.hasOwn(x, k))
+          host.fail(`a record gets "${k}" by itself: give yours another name`);
+      const data = {
+        ...x,
+        title: String(x.title).replace(/\s+/g, ' ').trim(),
+        to: host.address(
+          Number.isInteger(x.to) && x.to > 0
+            ? `${url(d)}#L${x.to}`
+            : url(x.to ?? d),
+        ),
+      };
+      return JSON.parse(JSON.stringify(data));
+    });
+};
+// A program has no rules for this, but its repository can have some. They run elsewhere, and
+// give what they find: these rules have a name, and no function.
+let others = null;
+const site = () =>
+  host.site?.records ? host.site : (others ??= JSON.parse(host.others()));
+const theirs = of => {
+  if (!given.has(of)) given.set(of, JSON.parse(host.theirs(of)));
+  return given.get(of);
+};
+const wrongOf = (of, rule) => {
+  const said = theirs(of).mistakes?.find(x => x.startsWith(rule));
+  if (said) throw new host.Misuse(said, '');
+};
+
+function recordsOf(name) {
+  if (collected.has(name)) return collected.get(name);
+  const all = site().records,
+    r = all.find(r => r.name === name);
+  if (!r)
+    host.fail(
+      host.noRecords(
+        name,
+        all.map(r => r.name),
+      ),
+    );
+  const items = [],
+    mistakes = [],
+    keys = new Set(['side', 'about']), // what at least one of them can have
+    what = `a record of "${name}"`,
+    how = {
+      ...guard(what),
+      get(o, k) {
+        if (Object.hasOwn(o, k) || keys.has(k)) return o[k];
+        if (typeof k === 'symbol' || k === 'toJSON') return undefined;
+        const all = new Set([...Object.keys(o), ...keys]);
+        throw new host.Misuse(host.unknown(what, k, [...all]), '');
+      },
+    };
+  const add = (path, ticket, data) => {
+    const o = { ...data, path, ticket },
+      x = new Proxy(o, how);
+    for (const k of Object.keys(data)) keys.add(k);
+    lazy(o, 'fields', () =>
+      fieldsOf([{ of: name, x }, inText(path), ofTicket(ticket)]),
+    );
+    addresses.set(x, o.to);
+    items.push(x);
+    return x;
+  };
+  if (!r.find) {
+    wrongOf(name, `records "${name}"`);
+    for (const { path, ticket, fields, ...data } of theirs(name).items)
+      ownOf.set(add(path, ticketAt.get(ticket) ?? null, data), fields);
+  } else
+    for (const p of JSON.parse(host.matching(JSON.stringify(r.files)))) {
+      const t = allTexts().get(p),
+        ticket = ticketAt.get(t.ticket) ?? null,
+        { value, mistake } = alone(t, `records ${name}`, d => itemsOf(r, d));
+      if (mistake) mistakes.push(`records "${name}", ${p}: ${mistake}`);
+      for (const data of value ?? [])
+        add(p, ticket, {
+          ...data,
+          date: data.date ?? (t.date || ticket?.date || ''),
+        });
+    }
+  const out = { items: Object.freeze(items), mistakes };
+  collected.set(name, out);
+  return out;
+}
+
+const rulesOf = of => site().fields.filter(r => r.of === of);
+const inText = path => ({ of: 'text', path }),
+  ofTicket = x => ({ of: 'ticket', x });
+// What one rule gives for a ticket, a record or a text.
+function valuesOf(rule, { of, x, path }) {
+  if (!rule.value) {
+    wrongOf(of, `field "${rule.name}"`);
+    const own = ownOf.get(x) ?? theirs(of).values?.[path ?? x?.path];
+    return own?.[rule.name] ?? [];
+  }
+  if (of === 'text') {
+    const t = allTexts().get(path);
+    if (!t) return [];
+    const { value, mistake } = alone(t, `field ${rule.name}`, d =>
+      host.some(f(rule.value)(d)),
+    );
+    if (mistake)
+      throw new host.Misuse(`field "${rule.name}", ${path}: ${mistake}`, '');
+    return value;
+  }
+  if (!x) return [];
+  const all = values.get(rule) ?? values.set(rule, new Map()).get(rule);
+  if (!all.has(x)) {
+    all.set(x, null);
+    try {
+      all.set(x, Object.freeze(host.some(f(rule.value)(x))));
+    } catch (e) {
+      all.delete(x);
+      const said = mistake(e);
+      throw new host.Misuse(
+        said.startsWith('field "') ? said : `field "${rule.name}": ${said}`,
+        '',
+      );
+    }
+  }
+  return (
+    all.get(x) ?? host.fail(`the field "${rule.name}" asks for its own value`)
+  );
+}
+// x.fields. The first of these has the say: a record, then its text, then its ticket.
+const FIELDS = guard('.fields');
+const fieldsOf = layers => {
+  const o = {},
+    own = layers.flatMap(l => rulesOf(l.of).map(rule => [rule, l]));
+  for (const name of new Set(own.map(([rule]) => rule.name)))
+    lazy(o, name, () => {
+      for (const [rule, l] of own)
+        if (rule.name === name) {
+          const v = valuesOf(rule, l);
+          if (v.length) return v;
+        }
+      return [];
+    });
+  return new Proxy(o, FIELDS);
+};
+// The values of all rules for these, by what key gives for one. A rule with a mistake has
+// none, but for texts only the one with the mistake.
+function ownFields(of, all, key) {
+  const out = {},
+    mistakes = [];
+  for (const rule of rulesOf(of)) {
+    const some = [];
+    let wrong = '';
+    for (const l of all)
+      try {
+        const v = valuesOf(rule, l);
+        if (v.length) some.push([key(l), v]);
+      } catch (e) {
+        if (of === 'text') mistakes.push(mistake(e));
+        else {
+          wrong = mistake(e);
+          break;
+        }
+      }
+    if (wrong) {
+      mistakes.push(wrong);
+      continue;
+    }
+    for (const [k, v] of some) (out[k] ??= {})[rule.name] = v;
+  }
+  return { values: out, mistakes };
+}
+const fieldsIn = of =>
+  ownFields(of, having(of), l => (of === 'text' ? l.path : l.x.path));
+// what has this field by a rule of its own
+const having = of =>
+  of === 'ticket'
+    ? world.tickets.map(ofTicket)
+    : of === 'text'
+      ? [...allTexts().keys()].map(inText)
+      : recordsOf(of).items.map((x, i) => ({ of, x, i }));
+// all values of a field, those of the most things first
+function choicesOf(name) {
+  if (!choices.has(name)) {
+    const n = new Map();
+    for (const rule of host.site.fields.filter(r => r.name === name))
+      for (const l of having(rule.of))
+        for (const v of new Set(valuesOf(rule, l)))
+          n.set(v, (n.get(v) ?? 0) + 1);
+    choices.set(
+      name,
+      [...n.keys()].sort((a, b) => n.get(b) - n.get(a) || byName(a, b)),
+    );
+  }
+  return choices.get(name);
+}
 
 // ---- orders. b.date < a.date: the newest first
 const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 // 9 comes before 10
 const natural = s => s.toLowerCase().replace(/\d+/g, d => d.padStart(15, '0'));
 const byName = (a, b) => compare(natural(a), natural(b)) || compare(a, b);
-const called = x => ('line' in x ? x.name : x.title); // a symbol has a line
+// a symbol has a line. A record can have what its author likes
+const isSymbol = x => !addresses.has(x) && 'line' in x;
+const called = x => (isSymbol(x) ? x.name : x.title);
 const ENTRIES = {
   newest: (a, b) => compare(b.date, a.date),
   oldest: (a, b) => compare(a.date, b.date),
@@ -176,20 +452,31 @@ const url = x => {
   if (x == null || typeof x === 'string') return x || undefined;
   if (typeof x !== 'object')
     throw new host.Misuse(`${x} is neither an address nor an entry`, '');
+  if (addresses.has(x)) return addresses.get(x);
   if ('line' in x) return `/src/${path(x.path)}#L${x.line}`;
   return 'topics' in x
     ? '/ticket/' + encodeURIComponent(x.id)
     : '/doc/' + path(x.path);
 };
+const own = (x, k) => (Object.hasOwn(x, k) ? x[k] : undefined);
 // a line to press; more: what a rule says about it
 const row = (x, more) => {
-  const symbol = 'line' in x,
-    { to = x, title = called(x), side, about } = more ?? {};
+  const { to = x, title = called(x), side, about } = more ?? {},
+    record = addresses.has(x) && x; // it has said itself what is in its line
   return {
     to: url(to),
     title: plain(title),
-    side: plain(side ?? (symbol ? x.kind : 'topics' in x ? x.id : x.date)),
-    about: plain(about),
+    side: plain(
+      side ??
+        (record
+          ? (own(x, 'side') ?? x.ticket?.id ?? x.date)
+          : isSymbol(x)
+            ? x.kind
+            : 'topics' in x
+              ? x.id
+              : x.date),
+    ),
+    about: plain(about ?? (record ? own(x, 'about') : undefined)),
   };
 };
 
@@ -202,17 +489,19 @@ function context(more) {
       const q = host.queries[+id.slice(2)],
         { collections } = host.site;
       // one that is made while the page is open: the others are looked at before
-      if (q.name && !collections.includes(q.name))
+      if (q.of === 'texts' && q.name && !collections.includes(q.name))
         host.fail(host.unknown('texts()', q.name, collections));
       let some = q.from
         ? ask(q.from)
         : q.of === 'tickets'
           ? world.tickets
-          : q.of === 'symbols'
-            ? lookUp('in', q.files)
-            : q.name
-              ? (world.texts[q.name] ?? [])
-              : collections.flatMap(k => world.texts[k] ?? []);
+          : q.of === 'records'
+            ? recordsOf(q.name).items
+            : q.of === 'symbols'
+              ? lookUp('in', q.files)
+              : q.name
+                ? (world.texts[q.name] ?? [])
+                : collections.flatMap(k => world.texts[k] ?? []);
       if (q.where) some = some.filter(x => f(q.where)(x, c));
       if (q.order) some = sorted(some, q.order);
       if (q.take !== undefined)
@@ -258,8 +547,14 @@ const draw = (blocks, what, { c, ask }, ...thing) =>
         case 'facts':
           return {
             kind,
-            facts: b.facts
-              .map(([name, value]) => [name, plain(f(value)(...thing, c))])
+            facts: (b.of
+              ? Object.entries(f(b.of)(...thing, c) ?? {})
+              : b.facts.map(([name, x]) => [name, f(x)(...thing, c)])
+            )
+              .map(([name, x]) => [
+                name,
+                plain(Array.isArray(x) ? x.join(', ') : x),
+              ])
               .filter(([, value]) => value !== undefined),
           };
       }
@@ -374,11 +669,57 @@ const answers = {
     });
   },
 
+  // Everything that all things of one kind have by rules of their own: by the path
+  fields: ({ of }) => fieldsIn(of),
+  // the records of one name, as lines
+  records({ name, today }) {
+    const { items, mistakes } = recordsOf(name),
+      r = host.site.searches.find(x => x.name === name),
+      { c } = context({ params: {}, today }),
+      rank = x => (r ? within(r, () => weighed(r, x, c)) : 1),
+      { values, mistakes: more } = ownFields(name, having(name), l => l.i);
+    return {
+      mistakes: [...mistakes, ...more],
+      items: items
+        .map((x, i) => ({
+          ...row(x),
+          date: x.date,
+          path: x.path,
+          rank: rank(x),
+          fields: values[i] ?? {},
+        }))
+        .filter(x => x.rank !== null),
+    };
+  },
+
+  // the same for a program: with everything that the rules have given
+  whole({ of }) {
+    if (of === 'ticket' || of === 'text') return fieldsIn(of);
+    const { items, mistakes } = recordsOf(of),
+      { values, mistakes: more } = ownFields(of, having(of), l => l.i);
+    return {
+      mistakes: [...mistakes, ...more],
+      items: items.map((x, i) => {
+        const out = { path: x.path, ticket: x.ticket?.path };
+        for (const k of Object.keys(x)) if (!GIVEN.includes(k)) out[k] = x[k];
+        return { ...out, fields: values[i] ?? {} };
+      }),
+    };
+  },
+
   give({ tickets, texts }) {
     ticketAt.clear();
     symbols.clear();
+    for (const m of [collected, values, choices, given]) m.clear();
+    documents = others = null;
     world = {
-      tickets: Object.freeze(tickets.map(x => new Proxy(x, TICKET))),
+      tickets: Object.freeze(
+        tickets.map(x => {
+          const t = new Proxy(x, TICKET);
+          lazy(x, 'fields', () => fieldsOf([ofTicket(t)]));
+          return t;
+        }),
+      ),
       texts: {},
     };
     for (const x of world.tickets) ticketAt.set(x.path, x);
@@ -447,14 +788,17 @@ const answers = {
   page({ n, set, today }) {
     const p = host.site.pages[n],
       params = (p.params ?? []).map(
-        ({ name, label, range, choice, start, ...x }) => ({
-          name,
-          label: label ?? name,
-          range,
-          choice,
-          start,
-          value: valueOf({ name, range, choice, start, ...x }, set),
-        }),
+        ({ name, label, range, choice, field, start, ...x }) => {
+          if (field) choice = ['', ...choicesOf(field)];
+          return {
+            name,
+            label: label ?? name,
+            range,
+            choice,
+            start,
+            value: valueOf({ name, range, choice, start, ...x }, set),
+          };
+        },
       ),
       values = new Proxy(
         Object.fromEntries(params.map(x => [x.name, x.value])),

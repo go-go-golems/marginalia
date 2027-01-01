@@ -121,6 +121,7 @@ func (s *Server) Run(ctx context.Context, port int, ready func()) error {
 		return nil
 	})
 	defer s.names.Close()
+	defer s.search.Close()
 	return g.Wait()
 }
 

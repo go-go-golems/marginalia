@@ -131,6 +131,10 @@ func (p *program) end() {
 	if p.names != nil {
 		p.names.Close()
 	}
+	if p.search != nil {
+		p.search.Close()
+		p.search = nil // a function of on makes another one, with the names of the page
+	}
 }
 
 func (p *program) close() {
@@ -191,7 +195,7 @@ func (p *program) functions() map[string]any {
 		"give": func(_ goja.FunctionCall, vm *goja.Runtime) goja.Value {
 			n, _, err := p.known()
 			if err == nil {
-				err = p.run.Give(vm, p.repo.StampAll()+fmt.Sprint(" ", n.Version()), p.project, n)
+				err = p.run.Give(vm, p.repo.StampAll()+fmt.Sprint(" ", n.Version()), p.repo, p.project, n, p.script)
 			}
 			if err != nil {
 				panic(vm.NewGoError(err))
@@ -327,6 +331,9 @@ func (p *program) known() (*names.Names, *names.Index, error) {
 	if p.names == nil {
 		p.names = names.New(p.config, p.repo)
 		p.names.Quiet()
+		if p.script != nil {
+			p.script.Attach(p.repo, p.project, p.names)
+		}
 	}
 	x, err := p.names.Complete(p.run.Context(), "")
 	return p.names, x, err
@@ -339,10 +346,8 @@ func (p *program) find(q struct{ Text, Kind string }) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		if p.script != nil {
-			p.script.Attach(p.repo, p.project, n)
-		}
 		p.search = search.New(p.config, p.repo, p.project, n, p.script)
+		p.search.Complete()
 	}
 	ctx := p.run.Context()
 	if all := p.search.Kinds(ctx); q.Kind != "" && !slices.Contains(all, q.Kind) {
@@ -380,11 +385,9 @@ func (p *program) check(q struct {
 }) (any, error) {
 	o, wrong := check.Options{Paths: q.Paths, Tickets: q.Tickets}, []string{}
 	if p.script != nil {
-		n, _, err := p.known()
-		if err != nil {
+		if _, _, err := p.known(); err != nil {
 			return nil, err
 		}
-		p.script.Attach(p.repo, p.project, n)
 		o.Own = func(file, text string) map[string]string {
 			out, problems := p.script.Lost(p.run.Context(), file, text)
 			wrong = append(wrong, problems...)

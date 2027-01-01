@@ -212,10 +212,13 @@ export interface Hit {
   about?: string;
   copy?: string;
   beside?: string; // a second address
+  fill?: string; // what is to stand in the field after this line was chosen
 }
 export interface Found {
   kinds: { name: string; title: string; n: number }[]; // n: of all, also those not in hits
   hits: Hit[]; // the best first
+  words: string[]; // that stand in them, in small letters
+  reading?: boolean; // not all texts were looked at yet
   problems: string[];
 }
 

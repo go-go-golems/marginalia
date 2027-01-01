@@ -331,7 +331,7 @@ func (s *Server) getFind(r *http.Request, who asker) (any, error) {
 // getSearch answers the window that Ctrl-K opens.
 func (s *Server) getSearch(r *http.Request, who asker) (any, error) {
 	q := r.URL.Query()
-	return s.search.Find(r.Context(), search.Question{Typed: cut(q.Get("q"), 200), Kind: q.Get("kind"), Old: who.local}), nil
+	return s.search.Find(r.Context(), search.Question{Typed: cut(q.Get("q"), 200), Kind: q.Get("kind"), Old: who.local, Help: true}), nil
 }
 
 func (s *Server) getOld(_ *http.Request, who asker) (any, error) {

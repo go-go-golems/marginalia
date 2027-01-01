@@ -155,6 +155,8 @@ An entry is only for reading. A field that it does not have is a mistake, not `u
 | `collection` | the name of its collection |
 | `ticket` | the one in whose folder it is, or `null` |
 
+Both have `fields`, which are your own. See "Fields" below.
+
 ## Pages of your own
 
 A page can collect what belongs together, such as all tickets about security. It gets a place in the bar at the top:
@@ -202,7 +204,7 @@ collections. A word gives a new query and leaves the old one as it was, so `secu
 | `list(query, (x, c) => …)` | a line for each entry. The function can give `{ to, title, side, about }` and leave out what is to stay as usual. `to` is an address or an entry |
 | `table(query, { Title: (x, c) => … })` | a row for each entry, with these columns, in Markdown |
 | `folders(query, rule, f => …)` | the entries in folders, with the same words as in a list of tickets |
-| `facts({ Name: c => … })` | a name and a value in each line; without a value there is no line |
+| `facts({ Name: c => … })` | a name and a value in each line; without a value there is no line. A function can give all of them |
 | `section("Title", s => …)` | a part with a title, and all these blocks in it again |
 
 The functions get the context `c` as their last argument. `c.get(query)` gives the entries of a query, `c.params` what the reader has set, and
@@ -239,6 +241,7 @@ module.exports = site("go-go-goja")
 |---|---|
 | `range(from, to, step)` | a slider; without `step` it moves by 1 |
 | `choice("a", "b")` | one of these texts |
+| `field("subject")` | one of the values of this field, or `""` for all; see "Fields" below |
 | `toggle()` | yes or no |
 | `label("…")` | what stands beside it; without it, the name |
 | `start(…)` | the value until the reader sets another; usually the first one, or no |
@@ -499,7 +502,7 @@ text or a function. If a function gives nothing, the file keeps its name.
 ## What Ctrl-K finds
 
 Ctrl-K, or ⌘K on a Mac, opens a window that finds pages, tickets, texts, names of the source, files, commits and places inside of texts, the
-best first. `.search(…)` adds entries of your own. This one is found by its title:
+best first. Conditions such as `status:active` are in "Fields" below. `.search(…)` adds entries of your own. This one is found by its title:
 
 ```js
 const { site } = require("marginalia");
@@ -569,6 +572,7 @@ The first four are for kinds of your own. In `where` and `rank`, `x` is this:
 | `page` | `to`, `title` and `side`, the folders above it |
 | `commit` | `id`, `subject` and `date` |
 | a kind of your own | the entry of the query; for `entry(…)`, the line |
+| records | the record, see "Things inside of texts" below |
 
 | In a line | |
 |---|---|
@@ -583,6 +587,125 @@ with 1.5 for open tickets, one of them with the word later in its title comes be
 - There is one `.search(…)` for each kind. A second one is a mistake, so that the order of files does not matter.
 - For files, names and commits, `where` and `rank` are asked about the best 200 that were found. There are too many to ask about all.
 - To see what comes out, ask in a script: `open().search("idle", { kind: "ticket" })`. See `marginalia help live`.
+
+## Fields
+
+Ctrl-K has conditions: `status:active wake` finds only what belongs to active tickets. `status` is a **field**, which has a name and, for each
+ticket, its values. Some are there without a script: `status`, `topic` and `ticket` of tickets, and `collection` of texts. A script can add
+others. What kind of work a ticket is may stand in its name, as in `BUG-12`:
+
+```js
+const { site } = require("marginalia");
+
+module.exports = site("Glimmung OS")
+  .field("kind", "ticket", t => t.id.split("-")[0].toLowerCase());
+```
+
+Now `kind:bug` can be typed. `field` takes the name, what has it, and a function that gives the value. It can also give a list, or nothing:
+
+```js
+const { site, tickets, param } = require("marginalia");
+
+const SUBJECTS = { power: /power|idle|wake/i, network: /tcp|wifi/i };
+const subject = param("subject", p => p.field("subject"));
+
+module.exports = site("Glimmung OS")
+  .field("subject", "ticket", t =>
+    Object.keys(SUBJECTS).filter(k => SUBJECTS[k].test(t.title)))
+  .field("type", "text", d => d.front.DocType)
+  .tickets(t => t.folders(x => x.fields.subject))
+  .card("ticket", c => c.own().facts(t => t.fields))
+  .page("Power", p => p
+    .at("/power")
+    .list(tickets().where(t => t.fields.subject.includes("power"))))
+  .page("By subject", p => p
+    .at("/by-subject")
+    .param(subject)
+    .list(tickets().where((t, c) => !c.params.subject ||
+      t.fields.subject.includes(c.params.subject))));
+```
+
+- Every other rule reads the values in `fields`. Each is a list, which can be empty. A name that no field has is a mistake.
+- **What belongs to a ticket has its fields**: the texts and files in its folder. So `subject:power` finds them, too. If a text has values by a
+  rule of its own, only these count. The same name can be said for tickets and for texts.
+- `facts` with a function shows all fields, also one that is added later.
+- `p.field("subject")` in a `param` offers the values that there are, and at first none of them. Then the parameter is `""`.
+
+A field of texts gets the document with `front`, `sections` and `text`, which is the whole file. It is computed again only when this file changes.
+Therefore it cannot ask for the `ticket`, which can change without it.
+
+| Typed | What it finds |
+|---|---|
+| `status:active` | everything with this value, the newest first |
+| `status:active wake` | the same, but only with this word |
+| `subject:"deep idle"` | a value with a blank |
+| `ticket:power` | if no value is exactly this: each with a word that begins like it, such as `OS-POWER-7` |
+| `subject:` | everything that has a subject |
+
+The window helps: after `sub` there is a line `subject:`, and after `subject:` a line for each value with the number of things that have it.
+Commits, pages and names of the source have no fields, and a condition leaves them out. A word with a colon that is no field, such as `std::sort`,
+stays a word.
+
+## Things inside of texts
+
+The steps of a diary, the decisions in a guide or the tasks in a list are **records**: each gets a title and an address, and becomes a kind of its
+own in Ctrl-K. This rule makes a record of each heading that begins with "Decision":
+
+```js
+const { site, records } = require("marginalia");
+
+module.exports = site("Glimmung OS")
+  .records("Decisions", "docs/**/*.md", d => d.sections
+    .filter(x => /^Decision/.test(x.title))
+    .map(x => ({ title: x.title, to: x })))
+  .page("Decisions", p => p
+    .at("/decisions")
+    .list(records("Decisions").newest()));
+```
+
+`records` of the site takes a name, a pattern for the files or a list of them, and a function. It gets each document, and gives a list. `records`
+of the module is a query, as `tickets()` is.
+
+A rule can give more than a title, and other rules can read it. A field makes it something to type:
+
+```js
+const { site } = require("marginalia");
+
+const HASH = /\b[0-9a-f]{7,40}\b/g, TASK = /^- \[(.)\] (.*)/;
+
+module.exports = site("Glimmung OS")
+  .records("Steps", "ttmp/**/*diary*.md", d => d.sections
+    .filter(x => /^Step \d/.test(x.title))
+    .map(x => ({
+      title: x.title, to: x, commits: x.text.match(HASH) ?? [],
+    })))
+  .field("commit", "Steps", r => r.commits)
+  .search("Steps", f => f.rank(r => (r.commits.length ? 1.2 : 1)))
+  .records("Tasks", "**/tasks.md", d => d.text.split("\n")
+    .map((line, i) => {
+      const [, mark, title] = TASK.exec(line) ?? [];
+      return title && { title, to: i + 1, done: mark === "x" };
+    }))
+  .field("task", "Tasks", r => (r.done ? "done" : "open"));
+```
+
+With `commit:13d14c3`, a reader finds the step that tells about this commit, and with `task:open battery` what is still to do.
+
+| In a record | |
+|---|---|
+| `title` | needed |
+| `to` | a section, the number of a line, or an address. Without it, the record leads to its document |
+| `side`, `about` | as in a list on a page. Without `side` it is the name of the ticket |
+| `date` | such as `"2026-12-31"`; without it, that of the document or of its ticket |
+| other names | what you like |
+| `path`, `ticket`, `fields` | are there for other rules, and cannot be given |
+
+- Something in the list that is `null`, `undefined`, `false` or an empty text is left out.
+- A rule may take half a second for one document. Its result is kept until this file changes, so it cannot ask for the `ticket`. Other rules can,
+  with `r.ticket`.
+- A mistake in one document leaves out only the records of this one. The window and `marginalia config` name it.
+- `where` and `rank` in a `.search(…)` with the same name count for the records. Words in the text of a section are found as "In the texts".
+- A program for `marginalia run` can use both: `m.get(records("Steps"))`, and `fields`. See `marginalia help live`.
 
 ## Several files
 

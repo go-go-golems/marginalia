@@ -20,6 +20,7 @@ func (s *Search) ask(ctx context.Context, m *made) {
 	for _, r := range rules {
 		var err error
 		switch {
+		case slices.Contains(m.records, r.Name): // they came with their rank
 		case r.Own():
 			m.own = append(m.own, r)
 			m.entries[r.Name], err = s.lines(ctx, r)
@@ -103,7 +104,9 @@ func (s *Search) Kinds(ctx context.Context) []string {
 	for _, k := range kinds {
 		out = append(out, k.Name)
 	}
-	for _, r := range s.now(ctx).own {
+	m := s.now(ctx)
+	out = append(out, m.records...)
+	for _, r := range m.own {
 		out = append(out, r.Name)
 	}
 	return out
@@ -127,6 +130,8 @@ func (s *Search) Report(ctx context.Context) []script.Finding {
 		}
 		switch {
 		case x.Note != "":
+		case slices.Contains(m.records, r.Name):
+			x.Files, x.Note = len(m.entries[r.Name]), "can be found"
 		case r.Own():
 			x.Files = len(m.entries[r.Name])
 			x.Note = fmt.Sprintf("%d lines", x.Files)

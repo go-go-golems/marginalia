@@ -86,6 +86,8 @@ test('mistakes', () => {
         `symbols("*.go").where(s => s.line > 3).order((a, b) => a.line - b.lines);`,
       begin +
         `module.exports = site("x").search("ticket", f => f.rank(t => t.opn)).search("Mine", f => f.entry("A", { tu: "/a" }));`,
+      begin +
+        `module.exports = site("x").field("a", "ticket", t => t.opn).field("b", "text", d => d.ticket).records("R", "*.md", d => [{ titel: d.title }]);`,
       `const { open } = require("marginalia/live");\nfor (const c of open().comments.wait({ second: 3 })) c.repli(c.txt);`,
     ]),
   ).toEqual([
@@ -97,8 +99,11 @@ test('mistakes', () => {
     "4:2: Property 'lines' does not exist on type 'SourceSymbol'. Did you mean 'line'?",
     "5:2: Property 'opn' does not exist on type 'Ticket'. Did you mean 'open'?",
     expect.stringMatching(/^5:2: .*'tu' does not exist in type/),
-    expect.stringMatching(/^6:2: .*'second' does not exist in type/),
-    "6:2: Property 'repli' does not exist on type 'Comment'. Did you mean 'reply'?",
-    "6:2: Property 'txt' does not exist on type 'Comment'. Did you mean 'text'?",
+    "6:2: Property 'opn' does not exist on type 'Ticket'. Did you mean 'open'?",
+    "6:2: Property 'ticket' does not exist on type 'Alone'.",
+    expect.stringMatching(/^6:2: Type '{ titel: string; }' is not assignable/),
+    expect.stringMatching(/^7:2: .*'second' does not exist in type/),
+    "7:2: Property 'repli' does not exist on type 'Comment'. Did you mean 'reply'?",
+    "7:2: Property 'txt' does not exist on type 'Comment'. Did you mean 'text'?",
   ]);
 });

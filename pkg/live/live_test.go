@@ -145,6 +145,56 @@ func TestWhatIsThere(t *testing.T) {
 	require.Equal(t, "true abab Own a.py:2 Begins.\nLab 1 32\ntext Lab 1 /doc/labs/01.md null\nOwn Test a lab null make lab\n2 3 2 llm\nlabs/01.md:5 BUG-12 the link \"bug\" leads nowhere\n", out)
 }
 
+// What the rules of the repository have found is there for a program, which has none of its own.
+func TestFieldsOfTheRepository(t *testing.T) {
+	const at = "ttmp/2026/02/03/BUG-12--a/"
+	files := map[string]string{
+		at + "index.md": "---\nTitle: The display wakes up\nTicket: BUG-12\nStatus: active\n---\n",
+		at + "diary.md": "---\nTitle: Diary\nDocType: reference\n---\n# Diary\n\n## Step 1: Measure\n\nDone.\n\n## Step 2: Repair\n\nDone, too.\n",
+	}
+	const script = `
+		const { records, tickets, texts } = require("marginalia");
+		const { open } = require("marginalia/live");
+		const m = open();
+		const show = (...all) => console.log(...all.map(x => Array.isArray(x) ? "[" + x + "]" : x));
+		for (const t of m.get(tickets())) show(t.id, t.fields.subject ?? "none");
+		for (const r of m.get(records("Steps").where(r => /Repair/.test(r.title)))) show(r.title, r.to, r.date, r.ticket.id, r.fields.size, r.fields.subject, r.long);
+		show(m.get(texts("Labs"))[0].fields.size);
+		for (const h of m.search("subject:po", { kind: "Steps" })) show(h.kind, h.title);`
+	rules := `const { site } = require("marginalia");
+		module.exports = site("Try").collection("Labs", c => c.files("labs/*.md"))
+		  .field("subject", "ticket", t => /wakes/.test(t.title) ? "power" : null)
+		  .field("size", "Steps", r => r.long ? "long" : "short")
+		  .field("size", "text", d => d.path.startsWith("labs/") ? d.words : null)
+		  .records("Steps", "ttmp/**/diary.md", d => d.sections.filter(x => x.level === 2).map(x => ({ title: x.title, to: x, long: /too/.test(x.text) })));`
+	f := start(t, files)
+	require.NoError(t, os.Remove(filepath.Join(f.root, ".marginalia.yaml")))
+	require.NoError(t, os.WriteFile(filepath.Join(f.root, ".marginalia.js"), []byte(rules), 0o600))
+	out, err := f.run(context.Background(), script)
+	require.NoError(t, err)
+	require.Equal(t, "BUG-12 [power]\nStep 2: Repair /doc/"+at+"diary.md#L11 2026-02-03 BUG-12 [long] [power] true\n[10]\nSteps Step 1: Measure\nSteps Step 2: Repair\n", out)
+
+	for part, want := range map[string]string{
+		`records("Stps")`:                       `this repository has no records "Stps". Did you mean "Steps"?`,
+		`tickets().where(t => t.fields.subjct)`: `.fields has no "subjct". Did you mean "subject"?`,
+	} {
+		_, err = f.run(context.Background(), `const { records, tickets } = require("marginalia");
+			require("marginalia/live").open().get(`+part+`);`)
+		require.ErrorContains(t, err, want)
+	}
+
+	// a mistake in the rules of the repository is one here
+	require.NoError(t, os.WriteFile(filepath.Join(f.root, ".marginalia.js"), []byte(strings.ReplaceAll(strings.ReplaceAll(rules, "t.title", "t.titl"), "to: x", "to: x.no")), 0o600))
+	for part, want := range map[string]string{
+		`tickets()).map(t => t.fields.subject`: `field "subject": a ticket has no "titl". Did you mean "title"?`,
+		`records("Steps")`:                     `records "Steps", ` + at + `diary.md: a section has no "no"`,
+	} {
+		_, err = f.run(context.Background(), `const { records, tickets } = require("marginalia");
+			require("marginalia/live").open().get(`+part+`);`)
+		require.ErrorContains(t, err, want)
+	}
+}
+
 func TestMistakes(t *testing.T) {
 	f := start(t, nil)
 	f.says(t, 3, "Where?")
@@ -270,9 +320,11 @@ func TestReactAndServe(t *testing.T) {
 			  .link("bug", l => l.match(/BUG-\d+/).to(() => null).must())
 			  .search("Hints", h => h.entry("Press Start", "/a"))
 			  .page("Texts", p => p.at("/all").list(texts(), t => t.title)));
+			const inTexts = () => m.search("calls", { kind: "passage" }).length;
+			if (inTexts() !== 1) throw new Error("not found before the page is there");
 			m.on("comment", c => {
 			  if (c.text === "Fail") c.nothing;
-			  c.reply(m.check().length + " " + m.get(texts()).length + " " + m.symbols.find("start").length + " " + m.search("press", { kind: "Hints" }).length);
+			  c.reply(m.check().length + " " + m.get(texts()).length + " " + m.symbols.find("start").length + " " + m.search("press", { kind: "Hints" }).length + " " + inTexts());
 			});
 			m.serve({ port: %d });
 			console.log("last line");`, port))
@@ -307,7 +359,7 @@ func TestReactAndServe(t *testing.T) {
 		})
 	}
 	fails, second := f.says(t, 3, "Fail"), f.says(t, 5, "Which?")
-	require.Eventually(t, func() bool { return f.last(t, first) == "1 1 1 1" && f.last(t, second) == "1 1 1 1" }, 10*time.Second, 50*time.Millisecond, "%s", out)
+	require.Eventually(t, func() bool { return f.last(t, first) == "1 1 1 1 1" && f.last(t, second) == "1 1 1 1 1" }, 10*time.Second, 50*time.Millisecond, "%s", out)
 	asked.Wait()
 	require.Equal(t, http.StatusOK, get("/api/page?address=/all"))
 	time.Sleep(1200 * time.Millisecond) // it looks once a second, and gives nobody a comment twice

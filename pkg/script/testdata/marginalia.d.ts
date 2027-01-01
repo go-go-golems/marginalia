@@ -13,6 +13,8 @@ declare module 'marginalia' {
   export function tickets(): Query<Ticket>;
   /** The texts of one collection, or of all */
   export function texts(collection?: string): Query<Text>;
+  /** What .records(name, …) of the site finds in the texts */
+  export function records(name: string): Query<Recorded>;
   /** What the source in these files defines, such as "pkg/*.go" */
   export function symbols(files: string): Query<SourceSymbol>;
   /** Something that a reader can set on a page: c.params.name has its value */
@@ -41,9 +43,9 @@ declare module 'marginalia' {
     ((b: B) => unknown) | { [Word in keyof B]?: First<B[Word]> };
   type Key = string | number | null | undefined;
   /** The name of a folder, or of several */
-  export type Keys = Key | Key[];
+  export type Keys = Key | readonly Key[];
   type Compare<T> = (a: T, b: T) => number;
-  export type Entry = Ticket | Text | SourceSymbol;
+  export type Entry = Ticket | Text | SourceSymbol | Recorded;
   export interface Param {
     readonly name: string;
   }
@@ -66,7 +68,7 @@ declare module 'marginalia' {
   }
   /** What a rule can say about a line in a list */
   export interface Line {
-    to?: string | Entry | null;
+    to?: string | Entry | Section | null;
     title?: unknown;
     side?: unknown;
     about?: unknown;
@@ -80,7 +82,22 @@ declare module 'marginalia' {
     /** other words by which it is found: a text, or several */
     words?: unknown;
   }
-  type Found = Ticket | Text | SourceSymbol | SearchLine;
+  type Found = Entry | SearchLine;
+  /** What a rule for records gives for a document. What is nothing is left out */
+  export type RecordLines = readonly (
+    RecordLine | null | undefined | false | ''
+  )[];
+  /** One of them. Other names are your own */
+  export interface RecordLine {
+    title: unknown;
+    /** an address, a section, or the number of a line. Without it, the record leads to its document */
+    to?: string | number | Entry | Section | Alone | null;
+    side?: unknown;
+    about?: unknown;
+    /** such as 2026-12-31; without it, that of the document or of its ticket */
+    date?: string | null;
+    [own: string]: unknown;
+  }
   export interface Context {
     /** what the reader has set */
     params: Record<string, any>;
@@ -98,6 +115,8 @@ declare module 'marginalia' {
   }
 
   // ---- what the rules get
+  /** The values of each field, which .field(…) of the site has made. A list can be empty */
+  export type Fields = Readonly<Record<string, readonly string[]>>;
   export interface Ticket {
     path: string;
     id: string;
@@ -108,6 +127,7 @@ declare module 'marginalia' {
     about: string;
     open: number;
     done: number;
+    fields: Fields;
   }
   export interface Text {
     path: string;
@@ -118,6 +138,7 @@ declare module 'marginalia' {
     words: number;
     collection: string;
     ticket: Ticket | null;
+    fields: Fields;
   }
   export interface SourceSymbol {
     id: string;
@@ -133,6 +154,7 @@ declare module 'marginalia' {
     title: string;
     front: Record<string, any>;
     ticket: Ticket | null;
+    fields: Fields;
   }
   export interface Document {
     path: string;
@@ -146,6 +168,7 @@ declare module 'marginalia' {
     name: string;
     front: Record<string, any>;
     sections: Section[];
+    fields: Fields;
   }
   export interface Section {
     title: string;
@@ -166,6 +189,28 @@ declare module 'marginalia' {
     date: string;
     about: string;
     files: number;
+  }
+  /** A document for rules that are asked again only when its file changes. Its ticket can
+   *  change without it */
+  export interface Alone extends Omit<Document, 'ticket' | 'fields'> {
+    /** the whole file. Of an HTML text, it has one line for each block */
+    text: string;
+  }
+  /** One of the records, as other rules get it */
+  export interface Recorded {
+    title: string;
+    to: string;
+    date: string;
+    path: string;
+    ticket: Ticket | null;
+    fields: Fields;
+    /** what else the rule gives */
+    [own: string]: any;
+  }
+  /** What a field can be of, beside the records of a script */
+  export interface Fielded {
+    ticket: Ticket;
+    text: Alone;
   }
   /** What a card can be for */
   export interface Things {
@@ -225,6 +270,10 @@ declare module 'marginalia' {
     card<K extends keyof Things | (string & {})>(kind: K, how: How<CardBuilder<K extends keyof Things ? Things[K] : any>>): this;
     /** how documents of one kind are shown */
     view(name: string, how?: How<ViewBuilder>): this;
+    /** something that can be typed as name:value, and read as x.fields.name: for ticket, text, or the name of records. What belongs to a ticket or a text has its fields, too */
+    field<K extends keyof Fielded | (string & {})>(name: string, of: K, value: (x: K extends keyof Fielded ? Fielded[K] : any) => unknown): this;
+    /** things inside of texts, each with a title and an address: their name, patterns for the files, and a function that finds them in a document */
+    records(name: string, files: string | string[], find: (document: Alone) => RecordLines | null | undefined): this;
     /** what Ctrl-K finds and what comes first: for page, ticket, text, symbol, file, commit, passage, or a kind of your own */
     search<K extends keyof Finds | (string & {})>(kind: K, how: How<SearchBuilder<K extends keyof Finds ? Finds[K] : any>>): this;
     /** how files are named in the list at the left */
@@ -331,8 +380,8 @@ declare module 'marginalia' {
     folders<E>(query: Query<E>, by: (entry: E, above: string[]) => Keys, how?: How<FolderBuilder<E>>): this;
     /** a part with a title and blocks of its own */
     section(title: string, how: How<SectionBuilder<Given>>): this;
-    /** a name and a value in each line; without a value there is no line */
-    facts(facts: Record<string, string | ((...given: Given) => unknown)>): this;
+    /** a name and a value in each line; without a value there is no line. A function can give all of them, such as x => x.fields */
+    facts(facts: Record<string, string | ((...given: Given) => unknown)> | ((...given: Given) => Readonly<Record<string, unknown>>)): this;
     /** a function that gets this builder, or a fragment */
     use(...parts: (((b: this) => unknown) | Fragment)[]): this;
   }
@@ -347,8 +396,8 @@ declare module 'marginalia' {
     folders<E>(query: Query<E>, by: (entry: E, above: string[]) => Keys, how?: How<FolderBuilder<E>>): this;
     /** a part with a title and blocks of its own */
     section(title: string, how: How<SectionBuilder<Given>>): this;
-    /** a name and a value in each line; without a value there is no line */
-    facts(facts: Record<string, string | ((...given: Given) => unknown)>): this;
+    /** a name and a value in each line; without a value there is no line. A function can give all of them, such as x => x.fields */
+    facts(facts: Record<string, string | ((...given: Given) => unknown)> | ((...given: Given) => Readonly<Record<string, unknown>>)): this;
     /** a function that gets this builder, or a fragment */
     use(...parts: (((b: this) => unknown) | Fragment)[]): this;
   }
@@ -367,8 +416,8 @@ declare module 'marginalia' {
     folders<E>(query: Query<E>, by: (entry: E, above: string[]) => Keys, how?: How<FolderBuilder<E>>): this;
     /** a part with a title and blocks of its own */
     section(title: string, how: How<SectionBuilder<Given>>): this;
-    /** a name and a value in each line; without a value there is no line */
-    facts(facts: Record<string, string | ((...given: Given) => unknown)>): this;
+    /** a name and a value in each line; without a value there is no line. A function can give all of them, such as x => x.fields */
+    facts(facts: Record<string, string | ((...given: Given) => unknown)> | ((...given: Given) => Readonly<Record<string, unknown>>)): this;
     /** a function that gets this builder, or a fragment */
     use(...parts: (((b: this) => unknown) | Fragment)[]): this;
   }
@@ -397,8 +446,8 @@ declare module 'marginalia' {
     folders<E>(query: Query<E>, by: (entry: E, above: string[]) => Keys, how?: How<FolderBuilder<E>>): this;
     /** a part with a title and blocks of its own */
     section(title: string, how: How<SectionBuilder<Given>>): this;
-    /** a name and a value in each line; without a value there is no line */
-    facts(facts: Record<string, string | ((...given: Given) => unknown)>): this;
+    /** a name and a value in each line; without a value there is no line. A function can give all of them, such as x => x.fields */
+    facts(facts: Record<string, string | ((...given: Given) => unknown)> | ((...given: Given) => Readonly<Record<string, unknown>>)): this;
     /** a function that gets this builder, or a fragment */
     use(...parts: (((b: this) => unknown) | Fragment)[]): this;
   }
@@ -453,6 +502,8 @@ declare module 'marginalia' {
     choice(...texts: (string | string[])[]): this;
     /** yes or no */
     toggle(): this;
+    /** one of the values of a field, or at first none, which is an empty text */
+    field(name: string): this;
     /** what stands beside it */
     label(text: string): this;
     /** explains it to the readers: a text, or an object with text, example and see */
@@ -518,7 +569,7 @@ declare module 'marginalia' {
 /** Folders, cards and more for the tickets of docmgr: s => s.use(docmgr()) */
 declare module 'marginalia/docmgr' {
   import { Pack } from 'marginalia';
-  const docmgr: Pack<'tickets' | 'links' | 'cards' | 'diary' | 'files' | 'now'>;
+  const docmgr: Pack<'tickets' | 'links' | 'cards' | 'diary' | 'files' | 'now' | 'records'>;
   export = docmgr;
 }
 

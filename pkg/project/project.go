@@ -96,7 +96,7 @@ func (p *Project) collections() []Collection {
 			continue
 		}
 		o, name := p.outlined()[f], strings.TrimSuffix(path.Base(f), path.Ext(f))
-		t := Text{Slug: name, Path: f, About: o.about, Date: o.front.values["created"], Tag: p.Tag(f), Words: o.words}
+		t := Text{Slug: name, Path: f, About: o.about, Date: o.date(), Tag: p.Tag(f), Words: o.words}
 		t.Title = first(o.heading, o.front.values["title"], name)
 		if one := out[i].One; one != "" { // "Lab 2: Memory" is "Memory" in the list of labs
 			t.Title = regexp.MustCompile(`^`+regexp.QuoteMeta(one)+` \d+: *`).ReplaceAllString(t.Title, "")
@@ -373,7 +373,7 @@ func (p *Project) Document(f string) (Document, bool) {
 	o, ok := p.outlined()[f]
 	v := o.front.values
 	d := Document{Title: first(v["Title"], v["title"], o.heading), About: first(v["Summary"], o.about),
-		Date: first(v["created"], v["date"]), Words: o.words, Front: map[string]any{}}
+		Date: o.date(), Words: o.words, Front: map[string]any{}}
 	for k, x := range v {
 		d.Front[k] = x
 	}
@@ -393,6 +393,8 @@ func (p *Project) Plain(f string) (string, string) {
 	o := p.outlined()[f]
 	return o.plain, o.low
 }
+
+func (o outline) date() string { return first(o.front.values["created"], o.front.values["date"]) }
 
 func (o outline) title(f string) string {
 	return first(o.front.values["Title"], o.heading, path.Base(f))

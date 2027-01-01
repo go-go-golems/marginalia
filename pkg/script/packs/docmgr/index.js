@@ -7,6 +7,7 @@ import { diary } from './diary.js';
 import { files } from './files.js';
 import { links } from './links.js';
 import { now } from './now.js';
+import { records } from './records.js';
 import { tickets } from './tickets.js';
 
 export default pack('docmgr', p =>
@@ -20,5 +21,10 @@ export default pack('docmgr', p =>
     .part('cards', 'cards for tickets and for the texts in them', cards)
     .part('diary', 'diaries begin with the newest step', diary)
     .part('files', 'titles in place of names in the list of files', files)
-    .part('now', 'a page "Now": what is not finished', now),
+    .part('now', 'a page "Now": what is not finished', now)
+    .part(
+      'records',
+      'steps and tasks can be found, and texts by type:…',
+      records,
+    ),
 );

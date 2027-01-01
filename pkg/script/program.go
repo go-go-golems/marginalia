@@ -8,6 +8,7 @@ import (
 	"github.com/go-go-golems/marginalia/pkg/config"
 	"github.com/go-go-golems/marginalia/pkg/names"
 	"github.com/go-go-golems/marginalia/pkg/project"
+	"github.com/go-go-golems/marginalia/pkg/repo"
 )
 
 // Program is a script that a person starts, with marginalia run. It has one module more
@@ -132,9 +133,11 @@ func (p *Program) Site(vm *goja.Runtime, root string, site goja.Value) (*config.
 }
 
 // Give hands the entries of a repository to the queries of this program, if they have
-// changed. Like Site, it has to be called from a function of the module.
-func (p *Program) Give(vm *goja.Runtime, stamp string, w *project.Project, n *names.Names) error {
-	p.rules.names = n
+// changed. Like Site, it has to be called from a function of the module. own is the script of the
+// repository, or nil: what its rules find is there for the program, too.
+func (p *Program) Give(vm *goja.Runtime, stamp string, r *repo.Repo, w *project.Project, n *names.Names, own *Script) error {
+	p.rules.attach(r, w, n)
+	p.rules.theirs = own
 	if stamp == p.stamp {
 		return nil
 	}

@@ -41,6 +41,52 @@ test('folders by day, the page Now, and IDs that lead to tickets', async () => {
   await w.picture(p, 'docmgr-card');
 });
 
+test('conditions are typed with help, and find steps and tasks', async () => {
+  const p = await w.open('/tickets'),
+    box = p.getByRole('dialog', { name: 'Search' }),
+    input = box.getByRole('combobox'),
+    lines = box.getByRole('option'),
+    found = () => lines.allInnerTexts().then(all => all.map(one));
+  const one = (s: string) => s.replace(/\s+/g, ' ').trim();
+  await p.locator('#filter').waitFor();
+  await p.keyboard.press('Control+k');
+
+  // the name of a field, then its value, each with Enter
+  await p.keyboard.type('stat');
+  await expect.poll(found).toEqual(['status: active 2 Field']);
+  await p.keyboard.press('Enter');
+  await expect.poll(() => input.inputValue()).toBe('status:');
+  await expect
+    .poll(async () => (await found())[0])
+    .toBe('active 2 tickets Field');
+  await w.picture(p, 'docmgr-field');
+  await p.keyboard.press('Enter');
+  await expect.poll(() => input.inputValue()).toBe('status:active ');
+  await p.keyboard.type('code');
+  await expect
+    .poll(async () => (await found()).slice(0, 2))
+    .toEqual([
+      'Code TREE-10-SHAKE Tasks',
+      'Step 2: The code TREE-10-SHAKE Steps It is shorter.',
+    ]);
+  await w.picture(p, 'docmgr-steps');
+
+  // a click works as Enter does, and the next letters go into the field
+  await input.fill('task:');
+  await box.getByRole('option', { name: 'done' }).click();
+  await expect.poll(() => input.inputValue()).toBe('task:done ');
+  await p.keyboard.type('gui');
+  await expect.poll(found).toEqual(['Guide TREE-10-SHAKE Tasks']);
+  await input.fill('step code');
+  await expect
+    .poll(async () => (await found())[0])
+    .toContain('Step 2: The code');
+  await p.keyboard.press('Enter');
+  await box.waitFor({ state: 'detached' });
+  await p.waitForURL(/01-diary\.md#L\d+/);
+  await p.locator(SHOWN + ' .prose h2', { hasText: 'The code' }).waitFor();
+});
+
 test('titles in the list of files, and the newest step of a diary first', async () => {
   const p = await w.open('/doc/' + AT + 'reference/01-diary.md');
   const steps = p.locator(SHOWN + ' .prose h2');

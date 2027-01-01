@@ -115,7 +115,7 @@ RegExp.prototype.test = () => true; String.prototype.startsWith = () => true;`, 
 		"a mistake stays in its place": {`.text("before").list(tickets(), t => ({ side: t.topic })).text(c => c.parms).text(c => c.params.many).text("after"));`, `
 before
 page "P": a ticket has no "topic". Did you mean "topics"?
-  It has: path, id, title, status, date, topics, about, open, done
+  It has: path, id, title, status, date, topics, about, open, done, fields
   at .marginalia.js:4
 page "P": the context has no "parms". Did you mean "params"?
   It has: params, today, get
@@ -205,7 +205,7 @@ func TestMistakesInPages(t *testing.T) {
 		`.page("A", p => p.at("/a").list(texts("Note")));`:                                     "this repository has no collection \"Note\". Did you mean \"Notes\"?\n  It has: Notes\n  at .marginalia.js:2",
 		`.page("A", p => p.at("/a").table(tickets()));`:                                        ".table() needs columns",
 		`.page("A", p => p.at("/a").param({}));`:                                               ".param() needs a param(",
-		`.page("A", p => p.at("/a").param(param("x")));`:                                       `param "x" needs one of range(…), choice(…) and toggle()`,
+		`.page("A", p => p.at("/a").param(param("x")));`:                                       `param "x" needs one of range(…), choice(…), toggle() and field(…)`,
 		`.page("A", p => p.at("/a").param(param("x", p => p.range(5, 1))));`:                   ".range() needs numbers",
 		`.page("A", p => p.at("/a").param(param("x y", p => p.toggle())));`:                    "a param needs a name of letters and digits",
 		`.page("A", p => p.at("/a").param(param("x", { choice: "a", start: "b" })));`:          `b is no value of param "x"`,

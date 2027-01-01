@@ -81,7 +81,9 @@ function Control({
           onChange={e => move(e.target.value)}
         >
           {x.choice.map(c => (
-            <option key={c}>{c}</option>
+            <option key={c} value={c}>
+              {c || 'all'}
+            </option>
           ))}
         </select>
       </label>
