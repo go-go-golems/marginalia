@@ -244,7 +244,7 @@ Writing this showed three mistakes that had nothing to do with links in diagrams
 
 ### What was tricky to build
 
-- A pattern of Go has no reference back to what it has matched. The check therefore has one alternative for each number of backquotes, up to four. The page has one pattern for all.
+- A pattern of Go has no reference back to what it has matched. The check therefore has one alternative for each number of backquotes, up to four. The page has one pattern for all. (This was a mistake, see Step 5.)
 
 ### What warrants a second pair of eyes
 
@@ -261,3 +261,57 @@ Writing this showed three mistakes that had nothing to do with links in diagrams
 ### Technical details
 
 - In `web/`, with a server on a clone: `node ../ttmp/…/scripts/02-copy-and-image.mjs http://127.0.0.1:8795 FOLDER TEXT…`. Without links in the drawings, put one into each `</svg>` of the clone first.
+
+## Step 5: What Codex found in the pull request
+
+One comment, and it was right. The pattern for code between several backquotes, from Step 4, knew up to four of them. With six, it took six at the beginning and four at the end. The check then cut the text at places in the wrong order and
+ended with a panic, on a text that is correct Markdown.
+
+### Prompt Context
+
+**User prompt (verbatim):** "merge them all"
+
+**Assistant interpretation:** Merge the five pull requests in their order, the last one after its review.
+
+**Inferred user intent:** See Step 1 and Step 4.
+
+### What I did
+
+- `codeUntil` in `pkg/check/read.go` looks for the next run of exactly as many backquotes. The pattern only finds where code begins.
+- `TestBackquotes` has ten cases, and the pattern of the page gives the same for each. `FuzzPieces` tries random texts.
+
+### Why
+
+- Four alternatives for four numbers were a list where a rule was needed.
+
+### What worked
+
+- 233,000 random texts in 15 seconds without a panic. In 600 texts of three repositories the check finds the same as before.
+
+### What didn't work
+
+- The version before: `panic: runtime error: slice bounds out of range [9:8]`, for a line with six backquotes around one letter.
+
+### What I learned
+
+- The comparison in large repositories of Step 4 could not show this. No text there has more than four.
+
+### What was tricky to build
+
+- N/A
+
+### What warrants a second pair of eyes
+
+- N/A
+
+### What should be done in the future
+
+- N/A
+
+### Code review instructions
+
+- `go test ./pkg/check`, and `go test ./pkg/check -run '^$' -fuzz FuzzPieces -fuzztime 15s`
+
+### Technical details
+
+- N/A

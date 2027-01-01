@@ -22,8 +22,8 @@ var (
 	fence   = regexp.MustCompile("^\\s*(```+|~~~+)\\s*(.*)$")
 	begins  = regexp.MustCompile(`^\s*(?:$|[-*+] |\d+[.)] |\||#|>)`)
 	comment = regexp.MustCompile(`(?s)<!--.*?-->`)
-	// The same pieces as in web/src/text/markdown.ts: code, a link, an address, [[a note]]
-	piece  = regexp.MustCompile("((?s:`{4}.*?[^`]`{4}|`{3}.*?[^`]`{3}|``.*?[^`]``)|`[^`]+`)|!?\\[((?:`[^`]*`|[^\\]`])+)\\]\\(([^()\\s]+)\\)|(https?://[^\\s<)`]*)|(\\[\\[[^\\]]+\\]\\])")
+	// The same pieces as in web/src/text/markdown.ts: where code begins, a link, an address, [[a note]]
+	piece  = regexp.MustCompile("(`+)|!?\\[((?:`[^`]*`|[^\\]`])+)\\]\\(([^()\\s]+)\\)|(https?://[^\\s<)`]*)|(\\[\\[[^\\]]+\\]\\])")
 	anchor = regexp.MustCompile(`<[^>]+ (?:id|name)="([^"]+)"`)
 )
 
@@ -145,6 +145,24 @@ func mermaid(s string, line int) []said {
 	return out
 }
 
+// codeUntil gives the length of the code in front of the next n backquotes, or -1. More or
+// fewer than n are part of the code.
+func codeUntil(s string, n int) int {
+	for at := 0; at < len(s); {
+		i := strings.IndexByte(s[at:], '`')
+		if i < 0 {
+			break
+		}
+		at += i
+		marks := len(s[at:]) - len(strings.TrimLeft(s[at:], "`"))
+		if marks == n {
+			return at
+		}
+		at += marks
+	}
+	return -1
+}
+
 func pieces(s string, line int) []said {
 	out, at := []said{}, 0
 	add := func(from, to int, code, url bool) {
@@ -154,16 +172,28 @@ func pieces(s string, line int) []said {
 			}
 		}
 	}
-	for _, m := range piece.FindAllStringSubmatchIndex(s, -1) {
-		add(at, m[0], false, false)
-		switch at = m[1]; {
-		case m[2] >= 0:
-			c := s[m[2]:m[3]]
-			n := len(c) - len(strings.TrimLeft(c, "`"))
-			add(m[2]+n, m[3]-n, true, false)
-		case m[6] >= 0:
-			add(m[6], m[7], false, true)
+	for next := 0; ; {
+		m := piece.FindStringSubmatchIndex(s[next:])
+		if m == nil {
+			break
 		}
+		from, to := next+m[0], next+m[1]
+		if m[2] >= 0 {
+			n := codeUntil(s[to:], to-from)
+			if n < 0 { // nothing ends it, so these are only marks
+				next = to
+				continue
+			}
+			add(at, from, false, false)
+			add(to, to+n, true, false)
+			to += n + to - from
+		} else {
+			add(at, from, false, false)
+			if m[6] >= 0 {
+				add(next+m[6], next+m[7], false, true)
+			}
+		}
+		at, next = to, to
 	}
 	add(at, len(s), false, false)
 	return out

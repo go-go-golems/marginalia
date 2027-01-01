@@ -117,6 +117,35 @@ func TestCode(t *testing.T) {
 		"[x](gone.md) ```` ```svg ```` and `![x](address)`, `` ` `` and `[x](address)`, ``[`x`](address)``\n"}, Options{}))
 }
 
+// The code in a line, as the page finds it: the marks at its end are as many as at its beginning.
+func TestBackquotes(t *testing.T) {
+	for in, want := range map[string]string{
+		"a `b` c":                   "b",
+		"a ``````b`````` c":         "b",
+		"a ```` ```svg ```` c":      " ```svg ",
+		"a ``b`c`` `d`":             "b`c|d",
+		"a ``b``` c `d`":            "d",
+		"a `````b```` c":            "",
+		"a `` b":                    "",
+		"`":                         "",
+		"``````````":                "",
+		"[`a`](b.md) ``[c](d.md)``": "[c](d.md)",
+	} {
+		code := []string{}
+		for _, x := range pieces(in, 1) {
+			if x.code {
+				code = append(code, x.text)
+			}
+		}
+		require.Equal(t, want, strings.Join(code, "|"), in)
+	}
+}
+
+func FuzzPieces(f *testing.F) {
+	f.Add("a ``````x`````` [b](c)\n`d`")
+	f.Fuzz(func(_ *testing.T, s string) { pieces(s, 1) })
+}
+
 func TestHTML(t *testing.T) {
 	require.Equal(t, []string{
 		"heading book/ch1.html:2 #nowhere: book/ch1.html has no such place",
