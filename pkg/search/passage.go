@@ -3,6 +3,7 @@ package search
 import (
 	"regexp"
 	"strings"
+	"sync"
 	"unicode/utf8"
 )
 
@@ -36,6 +37,7 @@ func passage(low string, words []string, blocks bool) (int, float64) {
 	if key == "" {
 		return 0, 0
 	}
+	quoted := sync.OnceValue(func() bool { return stand(low, words, blocks) })
 	line, value, most, n, counted, typed := 0, 0.0, 0, 1, 0, []string{strings.Join(words, " ")}
 	for i, tries := next(low, key, 0), 0; i >= 0 && tries < enough; tries++ {
 		n, counted = n+strings.Count(low[counted:i], "\n"), i
@@ -51,7 +53,7 @@ func passage(low string, words []string, blocks bool) (int, float64) {
 			if v = near; len(words) > 1 && holds(about, typed) {
 				v = together
 			}
-		case !strings.Contains(strings.Join(words, ""), " "): // words in quotes have to stand together
+		case quoted(): // words in quotes have to stand together, and the others can be anywhere
 			v = far
 		}
 		if v >= value {
@@ -71,6 +73,26 @@ func passage(low string, words []string, blocks bool) (int, float64) {
 		i = next(low, key, to) // one place in each line
 	}
 	return line, value
+}
+
+// stand says whether all words that were typed in quotes stand together somewhere: within three
+// lines, as in passage.
+func stand(low string, words []string, blocks bool) bool {
+	for _, w := range words {
+		first, _, several := strings.Cut(w, " ")
+		for i, found := 0, !several; !found; {
+			if i = next(low, first, i); i < 0 {
+				return false
+			}
+			from, to := strings.LastIndexByte(low[:i], '\n')+1, end(low, i)
+			about := low[from:to]
+			if !blocks {
+				about = around(low, from, to)
+			}
+			found, i = holds(about, []string{w}), to
+		}
+	}
+	return true
 }
 
 // next finds a word from i on, or gives -1.
