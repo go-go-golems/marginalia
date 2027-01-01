@@ -52,16 +52,20 @@ var forms = []form{
 
 // Code says whether the names of a file are known.
 func Code(p string) bool {
-	return slices.ContainsFunc(forms, func(f form) bool { return is(p, f.in) })
+	return isRacket(p) || slices.ContainsFunc(forms, func(f form) bool { return is(p, f.in) })
 }
 
 type found struct {
 	name string
 	line int
 	kind string
+	last int // the last line of the definition, if it is known
 }
 
 func byPattern(p string, lines []string) []found {
+	if isRacket(p) {
+		return defined(readRacket(strings.Join(lines, "\n")))
+	}
 	var own []form
 	for _, f := range forms {
 		if is(p, f.in) {
@@ -74,13 +78,13 @@ func byPattern(p string, lines []string) []found {
 			if noFn.MatchString(s) {
 				// no function begins here
 			} else if m := fnLine.FindStringSubmatch(s); m != nil {
-				out = append(out, found{m[1], i + 1, "function"})
+				out = append(out, found{name: m[1], line: i + 1, kind: "function"})
 			} else if m := fnLong.FindStringSubmatch(s); m != nil {
 				// its body follows, unless this only declares it
 				for _, x := range lines[i+1 : min(len(lines), i+9)] {
 					if strings.Contains(x, ")") {
 						if !strings.HasSuffix(strings.TrimSpace(x), ";") {
-							out = append(out, found{m[1], i + 1, "function"})
+							out = append(out, found{name: m[1], line: i + 1, kind: "function"})
 						}
 						break
 					}
@@ -88,13 +92,13 @@ func byPattern(p string, lines []string) []found {
 			}
 			for _, m := range enum.FindAllStringSubmatch(s, -1) {
 				for _, w := range member.FindAllStringSubmatch(m[1], -1) {
-					out = append(out, found{w[1], i + 1, "constant"})
+					out = append(out, found{name: w[1], line: i + 1, kind: "constant"})
 				}
 			}
 		}
 		for _, f := range own {
 			if m := f.re.FindStringSubmatch(s); m != nil {
-				out = append(out, found{m[1], i + 1, f.kind})
+				out = append(out, found{name: m[1], line: i + 1, kind: f.kind})
 			}
 		}
 	}
@@ -167,6 +171,9 @@ func pattern(s []rune, i int, before string) int {
 }
 
 func words(p, text string) []word {
+	if isRacket(p) {
+		return inRacket(readRacket(text))
+	}
 	hash, js, golang := is(p, hashed), is(p, tsLike), path.Ext(p) == ".go"
 	s, out := []rune(text), []word{}
 	line, start, b2, b1 := 1, 0, "", ""
@@ -252,9 +259,9 @@ func words(p, text string) []word {
 var (
 	closes  = regexp.MustCompile(`\s*\*+/\s*$`)
 	ruler   = regexp.MustCompile(`^-{3,}\s*|\s*-{3,}$`)
-	behind  = regexp.MustCompile(`/\*.*|//.*`)
-	noHash  = regexp.MustCompile(`^#(?:!|\s*(?:include|define|if|end))`)
-	leading = regexp.MustCompile(`^\s*(?:/\*+|//+|#+)? ?`)
+	behind  = regexp.MustCompile(`/\*.*|//.*|;;.*`)
+	noHash  = regexp.MustCompile(`^#(?:!|lang |\s*(?:include|define|if|end))`)
+	leading = regexp.MustCompile(`^\s*(?:/\*+|//+|#+|;+)? ?`)
 	star    = regexp.MustCompile(`^\s*\* ?`)
 )
 
@@ -269,7 +276,7 @@ func tidy(s string) string {
 
 func remark(s string) bool {
 	s = strings.TrimSpace(s)
-	return strings.HasPrefix(s, "//") || (strings.HasPrefix(s, "#") && !noHash.MatchString(s))
+	return strings.HasPrefix(s, "//") || strings.HasPrefix(s, ";") || (strings.HasPrefix(s, "#") && !noHash.MatchString(s))
 }
 
 // comment gives the one above line first, or else the one behind line last.

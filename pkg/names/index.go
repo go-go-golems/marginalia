@@ -66,6 +66,7 @@ type place struct {
 // Index knows every name in the files.
 type Index struct {
 	apart  []string
+	racket bool // some files are Racket
 	names  map[string]*name
 	order  []*name
 	by     map[string][]*name // for names that a document can mean
@@ -100,6 +101,7 @@ func newIndex(paths, apart []string, texts []text, all []told) *Index {
 		lines: map[string][]string{}, read: map[string]int{}, wrong: map[int][]string{}, unknown: map[int]int{}}
 	for i, p := range paths {
 		x.lines[p] = texts[i].lines
+		x.racket = x.racket || isRacket(p)
 		x.links[p] = map[int][]link{}
 	}
 	for i, t := range all { // the first one that has read a file is believed
@@ -295,8 +297,8 @@ func (x *Index) fromPatterns(p string, all []found) {
 		if read && f.kind != "macro" { // a source for C does not tell the macros
 			continue
 		}
-		last := f.line
-		if f.kind == "function" { // up to the line before the next one
+		last := max(f.line, f.last)
+		if f.kind == "function" && f.last == 0 { // up to the line before the next one
 			last = len(x.lines[p])
 			for _, g := range all[i+1:] {
 				if g.kind == "function" {
@@ -441,7 +443,7 @@ func (x *Index) fromWords(p string, members map[string][]*name) {
 		switch {
 		case n.path == p && n.line == w.line && n.name == w.text:
 			how = "here"
-		case w.next == "(" || w.b1 == "call" || w.b1 == "jmp":
+		case w.next == "(" || w.b1 == "call" || w.b1 == "jmp" || w.b1 == "(" && isRacket(p):
 			how = "call"
 		}
 		x.link(p, w.line, w.col, n, how)
@@ -495,7 +497,37 @@ func (x *Index) File(p string) File {
 	return out
 }
 
-var identifier = regexp.MustCompile(`[A-Za-z_][A-Za-z0-9_]+`)
+var (
+	identifier = regexp.MustCompile(`[A-Za-z_][A-Za-z0-9_]+`)
+	inBrackets = regexp.MustCompile("[^\\s()\\[\\]{}\"',`;|]+") // a name of Racket
+)
+
+// wordsOf gives the words of a text that can be names, and for each one the names.
+func (x *Index) wordsOf(text string) map[string][]*name {
+	out := map[string][]*name{}
+	for _, w := range identifier.FindAllString(text, -1) {
+		if ns := x.by[w]; ns != nil {
+			out[w] = ns
+		}
+	}
+	if !x.racket {
+		return out
+	}
+	for _, w := range inBrackets.FindAllString(text, -1) {
+		for _, w := range []string{w, strings.TrimRight(w, ".:!?…")} { // one that ends a sentence
+			if out[w] != nil {
+				break
+			}
+			// a text for two languages can write _ for what is - in Racket
+			for _, as := range []string{w, strings.ReplaceAll(w, "_", "-")} {
+				if ns := only(x.by[as], func(n *name) bool { return isRacket(n.path) }); ns != nil && out[w] == nil {
+					out[w] = ns
+				}
+			}
+		}
+	}
+	return out
+}
 
 // Chooser says for words which of the names they mean. A word that it leaves out has no
 // link. If it gives nil, the first of each is right.
@@ -510,11 +542,8 @@ func (x *Index) Meaning(text string, choose Chooser) map[string]Brief {
 		}
 	}
 	all := map[string][]Brief{}
-	for _, w := range identifier.FindAllString(text, -1) {
-		if _, ok := all[w]; ok || x.by[w] == nil {
-			continue
-		}
-		if some := x.named(w, hidden); len(some) > 0 {
+	for w, ns := range x.wordsOf(text) {
+		if some := x.named(ns, hidden); len(some) > 0 {
 			all[w] = some
 		}
 	}
@@ -530,10 +559,10 @@ func (x *Index) Meaning(text string, choose Chooser) map[string]Brief {
 	return out
 }
 
-// named gives all with this name, a function before a type and so on. Those below hidden
+// named puts names with the same word in order, a function before a type and so on. Those below hidden
 // folders are left out.
-func (x *Index) named(w string, hidden []string) []Brief {
-	some := slices.DeleteFunc(slices.Clone(x.by[w]), func(n *name) bool {
+func (x *Index) named(ns []*name, hidden []string) []Brief {
+	some := slices.DeleteFunc(slices.Clone(ns), func(n *name) bool {
 		return slices.ContainsFunc(hidden, func(a string) bool { return strings.HasPrefix(n.id, a) })
 	})
 	slices.SortStableFunc(some, func(a, b *name) int {
@@ -553,7 +582,7 @@ type Told struct {
 }
 
 // Named gives all with this name, the one first that a document would mean.
-func (x *Index) Named(w string) []Told { return x.told(x.named(w, nil)) }
+func (x *Index) Named(w string) []Told { return x.told(x.named(x.by[w], nil)) }
 
 // In gives the names that files define, in the order of their paths and lines.
 func (x *Index) In(fits func(path string) bool) []Told {
