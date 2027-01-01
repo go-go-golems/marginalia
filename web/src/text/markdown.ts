@@ -18,8 +18,9 @@ function note(name: string, words: string | undefined, ctx: Context) {
 
 // One line: `code`, **bold**, *italics*, [links](to), files and names. A link's
 // own text gets no links inside it.
+// Code can stand between more than one `, and then have a ` in it.
 const PIECE =
-  /(`[^`]+`)|!?\[((?:`[^`]*`|[^\]`])+)\]\(([^()\s]+)\)|(https?:\/\/[^\s<)`]*[^\s<)`.,:;!?])|\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g;
+  /(?<!`)(`+)(?!`)([^]*?[^`])\1(?!`)|!?\[((?:`[^`]*`|[^\]`])+)\]\(([^()\s]+)\)|(https?:\/\/[^\s<)`]*[^\s<)`.,:;!?])|\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g;
 function inline(s: string, ctx: Context, old: boolean, inLink = false): string {
   const parts: string[] = [],
     keep = (h: string) => '\u0001' + (parts.push(h) - 1) + '\u0002',
@@ -28,9 +29,12 @@ function inline(s: string, ctx: Context, old: boolean, inLink = false): string {
   // what must stay in one piece is cut out first and put back at the end
   const cut = s
     .replace(/[\u0001\u0002]/g, '')
-    .replace(PIECE, (m, code, text, url, bare, name, words) => {
+    .replace(PIECE, (m, _, code, text, url, bare, name, words) => {
       if (name) return keep(note(name, words, ctx));
-      if (code) return keep(`<code>${links(code.slice(1, -1), true)}</code>`);
+      if (code)
+        return keep(
+          `<code>${links(code.replace(/^ ([^]*\S[^]*) $/, '$1'), true)}</code>`,
+        );
       if (bare) return keep(anchor(target(bare, ctx), esc(bare)));
       const shown = m[0] === '!' && picture(url, ctx),
         img = `<img src="${esc(shown)}" alt="${esc(text)}" loading="lazy">`;

@@ -264,6 +264,14 @@ describe('Markdown', () => {
       '<svg\n xmlns="http://www.w3.org/2000/svg"><use href="#a"/></svg>';
     expect(drawn(whole)).toBe(whole);
   });
+  it('shows code with a ` in it, if there are more around it', () => {
+    const code = (x: string) => `<p>a <code>${x}</code> b</p>`;
+    expect(one('a ```` ```svg ```` b')).toBe(code('```svg'));
+    expect(one('a `` ` `` b')).toBe(code('`'));
+    expect(one('a ``[x](`y`)`` b')).toBe(code('[x](`y`)'));
+    expect(one('a `![x](y)` b')).toBe(code('![x](y)'));
+    expect(one('a `` b')).toBe('<p>a `` b</p>');
+  });
   it('shows a block of code with a block in it', () => {
     expect(one('````md\n```c\nx\n```\n````')).toBe(
       '<pre><code>```c\nx\n```</code></pre>',

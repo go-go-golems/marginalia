@@ -23,7 +23,7 @@ var (
 	begins  = regexp.MustCompile(`^\s*(?:$|[-*+] |\d+[.)] |\||#|>)`)
 	comment = regexp.MustCompile(`(?s)<!--.*?-->`)
 	// The same pieces as in web/src/text/markdown.ts: code, a link, an address, [[a note]]
-	piece  = regexp.MustCompile("(`[^`]+`)|!?\\[((?:`[^`]*`|[^\\]`])+)\\]\\(([^()\\s]+)\\)|(https?://[^\\s<)`]*)|(\\[\\[[^\\]]+\\]\\])")
+	piece  = regexp.MustCompile("((?s:`{4}.*?[^`]`{4}|`{3}.*?[^`]`{3}|``.*?[^`]``)|`[^`]+`)|!?\\[((?:`[^`]*`|[^\\]`])+)\\]\\(([^()\\s]+)\\)|(https?://[^\\s<)`]*)|(\\[\\[[^\\]]+\\]\\])")
 	anchor = regexp.MustCompile(`<[^>]+ (?:id|name)="([^"]+)"`)
 )
 
@@ -158,7 +158,9 @@ func pieces(s string, line int) []said {
 		add(at, m[0], false, false)
 		switch at = m[1]; {
 		case m[2] >= 0:
-			add(m[2]+1, m[3]-1, true, false)
+			c := s[m[2]:m[3]]
+			n := len(c) - len(strings.TrimLeft(c, "`"))
+			add(m[2]+n, m[3]-n, true, false)
 		case m[6] >= 0:
 			add(m[6], m[7], false, true)
 		}

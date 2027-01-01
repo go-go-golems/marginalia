@@ -112,6 +112,11 @@ func TestAlive(t *testing.T) {
 	}, Options{}))
 }
 
+func TestCode(t *testing.T) {
+	require.Equal(t, []string{"file a.md:3 gone.md: there is no file gone.md"}, run(t, map[string]string{"a.md": "# A\n\n" +
+		"[x](gone.md) ```` ```svg ```` and `![x](address)`, `` ` `` and `[x](address)`, ``[`x`](address)``\n"}, Options{}))
+}
+
 func TestHTML(t *testing.T) {
 	require.Equal(t, []string{
 		"heading book/ch1.html:2 #nowhere: book/ch1.html has no such place",
