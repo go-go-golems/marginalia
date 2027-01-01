@@ -197,8 +197,7 @@ func (s *Script) renew(ctx context.Context) {
 
 // Version changes with the rules, and Problems says why they are not those of the files.
 func (s *Script) Version(ctx context.Context) uint64 {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer s.lock(ctx)()
 	s.renew(ctx)
 	return s.version
 }

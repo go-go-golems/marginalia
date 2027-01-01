@@ -113,6 +113,16 @@ func TestPassage(t *testing.T) {
 	if _, value := passage(blocks, wordsOf("25 26"), true); value != far {
 		t.Error("two blocks are two paragraphs")
 	}
+	// the words in quotes stand together, and the other one far from them
+	apart := "deep idle\n\nidle\n\npower\ndeep\n\nidle\n"
+	for typed, want := range map[string]float64{`"deep idle" power`: far, `power "deep idle"`: far, `"idle power"`: 0, `"power deep" idle`: far, `"deep power" idle`: 0} {
+		if _, value := passage(apart, wordsOf(typed), false); value != want {
+			t.Errorf("%s: %v, and not %v", typed, value, want)
+		}
+	}
+	if _, value := passage(apart, wordsOf(`"power deep" idle`), true); value != 0 {
+		t.Error("two blocks are two paragraphs, also for words in quotes")
+	}
 	if s := excerpt(blocks, 3, []string{"26"}, true); s != "paragraph 26" {
 		t.Errorf("one block: %q", s)
 	}

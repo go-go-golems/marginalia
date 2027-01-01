@@ -360,14 +360,17 @@ const answers = {
   typed({ n, typed, today }) {
     const r = host.site.searches[n],
       { c } = context({ params: {}, today });
-    return within(r, () =>
-      [f(r.answer)(typed, c)]
-        .flat()
-        .filter(x => x != null && x !== false && x !== '')
-        .map(x =>
-          typeof x === 'object' && 'path' in x ? found(x) : found(null, x),
-        ),
-    );
+    return within(r, () => {
+      const out = [];
+      for (const x of [f(r.answer)(typed, c)].flat()) {
+        if (x == null || x === false || x === '') continue;
+        const entry = typeof x === 'object' && 'path' in x,
+          line = entry ? found(x) : found(null, x);
+        // they come first anyway, in this order. So a rank only says whether one counts
+        if (weighed(r, entry ? x : new Proxy(line, OWN), c)) out.push(line);
+      }
+      return out;
+    });
   },
 
   give({ tickets, texts }) {
