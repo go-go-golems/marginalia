@@ -160,6 +160,20 @@ test('the menu of a tab closes the others, or those on one side', async () => {
   await p.keyboard.press('ArrowDown');
   await p.keyboard.press('Enter');
   await expect.poll(tabs).toEqual(['Tickets']);
+  // and the keyboard is on a tab again, whether that one is still there or not
+  const at = () =>
+    p.evaluate(() => document.activeElement?.closest('.dtab')?.textContent);
+  expect(await at()).toContain('Tickets');
+  await fill('Diary', 'Commits');
+  await tab(p, 'Diary').locator('.lbl').focus();
+  await p.keyboard.press('ContextMenu');
+  await menu.waitFor();
+  await p.keyboard.press('Enter'); // Close
+  await expect.poll(tabs).toEqual(['Tickets', 'Commits']);
+  expect(await at()).toContain('Commits');
+  await p.keyboard.press('Delete');
+  await expect.poll(tabs).toEqual(['Tickets']);
+  expect(await at()).toContain('Tickets');
 });
 
 test('the gutter follows the pointer', async () => {
