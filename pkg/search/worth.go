@@ -40,20 +40,6 @@ func fields(counts float64, texts ...string) []field {
 	return out
 }
 
-// wordsOf gives the words of a typed text in small letters. What stands in double quotes is
-// one word.
-func wordsOf(typed string) []string {
-	out := []string{}
-	for i, part := range strings.Split(strings.ToLower(typed), `"`) {
-		some := strings.Fields(part)
-		if i%2 == 1 && len(some) > 0 {
-			some = []string{strings.Join(some, " ")}
-		}
-		out = append(out, some...)
-	}
-	return out
-}
-
 func letter(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
 
 // starts says whether a word begins at i.

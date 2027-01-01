@@ -1,7 +1,14 @@
-const MANY = 8;
+const MANY = 8,
+  LONG = 200; // letters
 
 // "1 ticket", "2 tickets"
 export const count = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
+
+// the beginning of a paragraph, which ends with a word
+export const short = text => {
+  const line = text.replace(/\s+/g, ' ');
+  return line.length > LONG ? line.slice(0, LONG).replace(/ \S*$/, ' …') : line;
+};
 
 // a list in Markdown; of a long one, the beginning
 export const bullets = all => {

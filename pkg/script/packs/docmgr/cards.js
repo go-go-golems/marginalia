@@ -16,7 +16,8 @@ const ticket = of => c =>
       Tasks: x => done(of(x)),
       Topics: x => of(x).topics.join(', '),
       Begun: x => of(x).date,
-    });
+    })
+    .facts(x => of(x).fields); // what the repository adds with .field(…)
 
 const TASK = /^\s*- \[ \] (.*?)\s*(?:<!--.*)?$/gm;
 const open = d =>

@@ -13,6 +13,8 @@ declare module 'marginalia' {
   export function tickets(): Query<Ticket>;
   /** The texts of one collection, or of all */
   export function texts(collection?: string): Query<Text>;
+  /** What .records(name, …) of the site finds in the texts */
+  export function records(name: string): Query<Recorded>;
   /** What the source in these files defines, such as "pkg/*.go" */
   export function symbols(files: string): Query<SourceSymbol>;
   /** Something that a reader can set on a page: c.params.name has its value */
@@ -41,9 +43,9 @@ declare module 'marginalia' {
     ((b: B) => unknown) | { [Word in keyof B]?: First<B[Word]> };
   type Key = string | number | null | undefined;
   /** The name of a folder, or of several */
-  export type Keys = Key | Key[];
+  export type Keys = Key | readonly Key[];
   type Compare<T> = (a: T, b: T) => number;
-  export type Entry = Ticket | Text | SourceSymbol;
+  export type Entry = Ticket | Text | SourceSymbol | Recorded;
   export interface Param {
     readonly name: string;
   }
@@ -66,7 +68,7 @@ declare module 'marginalia' {
   }
   /** What a rule can say about a line in a list */
   export interface Line {
-    to?: string | Entry | null;
+    to?: string | Entry | Section | null;
     title?: unknown;
     side?: unknown;
     about?: unknown;
@@ -80,7 +82,22 @@ declare module 'marginalia' {
     /** other words by which it is found: a text, or several */
     words?: unknown;
   }
-  type Found = Ticket | Text | SourceSymbol | SearchLine;
+  type Found = Entry | SearchLine;
+  /** What a rule for records gives for a document. What is nothing is left out */
+  export type RecordLines = readonly (
+    RecordLine | null | undefined | false | ''
+  )[];
+  /** One of them. Other names are your own */
+  export interface RecordLine {
+    title: unknown;
+    /** an address, a section, or the number of a line. Without it, the record leads to its document */
+    to?: string | number | Entry | Section | Alone | null;
+    side?: unknown;
+    about?: unknown;
+    /** such as 2026-12-31; without it, that of the document or of its ticket */
+    date?: string | null;
+    [own: string]: unknown;
+  }
   export interface Context {
     /** what the reader has set */
     params: Record<string, any>;
@@ -98,7 +115,31 @@ declare module 'marginalia' {
   }
 
   // ---- what the rules get
+  /** The values of each field, which .field(…) of the site has made. A list can be empty */
+  export type Fields = Readonly<Record<string, readonly string[]>>;
   /*entries*/
+  /** A document for rules that are asked again only when its file changes. Its ticket can
+   *  change without it */
+  export interface Alone extends Omit<Document, 'ticket' | 'fields'> {
+    /** the whole file. Of an HTML text, it has one line for each block */
+    text: string;
+  }
+  /** One of the records, as other rules get it */
+  export interface Recorded {
+    title: string;
+    to: string;
+    date: string;
+    path: string;
+    ticket: Ticket | null;
+    fields: Fields;
+    /** what else the rule gives */
+    [own: string]: any;
+  }
+  /** What a field can be of, beside the records of a script */
+  export interface Fielded {
+    ticket: Ticket;
+    text: Alone;
+  }
   /** What a card can be for */
   export interface Things {
     symbol: SourceSymbol;

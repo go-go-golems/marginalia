@@ -108,6 +108,23 @@ func TestDocmgr(t *testing.T) {
   0 active tickets where all tasks are done.
 `, written(now.Blocks, ""))
 
+	// what can be searched for inside of the texts
+	found := func(name string) []string {
+		out := []string{}
+		all, wrong := s.Items(ctx, name)
+		require.Empty(t, wrong)
+		for _, x := range all {
+			_, at, _ := strings.Cut(x.To, "#")
+			out = append(out, strings.Join([]string{x.Title, x.Side, x.About, at, strings.Join(x.Fields["task"], "")}, " | "))
+		}
+		return out
+	}
+	require.Equal(t, []string{"Step 1: A guide | XG-10-SHAKE | Wrote it. | L9 | ", "Step 2: The code | XG-10-SHAKE | It is shorter now. | L21 | "}, found("Steps"))
+	require.Equal(t, []string{"Guide | XG-10-SHAKE |  | L3 | done", "Code | XG-10-SHAKE |  | L4 | open", "**Help** page | XG-10-SHAKE |  | L5 | open"}, found("Tasks"))
+	types, wrong := s.Values(ctx, "text")
+	require.Empty(t, wrong)
+	require.Equal(t, Values{"type": {"design-doc"}}, types["ttmp/2026/02/03/XG-10-SHAKE--b/design-doc/01-guide.md"])
+
 	at := "ttmp/2026/02/03/XG-10-SHAKE--b/"
 	ticket := "**Shake**\nLess code.\nTicket: [XG-10-SHAKE](/ticket/XG-10-SHAKE)\nStatus: active\nTasks: 1 of 3 done\nTopics: js, size\nBegun: 2026-02-03\n"
 	for _, x := range []struct{ kind, path, want string }{
@@ -171,7 +188,7 @@ func TestPackWithoutAScript(t *testing.T) {
 	require.EqualError(t, err, `.marginalia.yaml: there is no pack "docmr". There is: docmgr`)
 
 	_, s, _ := attached(t, files{index: aTicket("XG-10", "active", "")})
-	require.Equal(t, Finding{"pack docmgr", "tickets, links, cards, diary, files, now", 0,
+	require.Equal(t, Finding{"pack docmgr", "tickets, links, cards, diary, files, now, records", 0,
 		"because there are tickets and no script. Without it: packs: [] in .marginalia.yaml"}, s.Report(context.Background())[0])
 	_, s, _ = attached(t, files{index: aTicket("XG-10", "active", ""), Name: `import { site } from "marginalia";
 import docmgr from "marginalia/docmgr";

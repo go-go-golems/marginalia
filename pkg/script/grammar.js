@@ -216,15 +216,21 @@ const BLOCKS = {
     },
   ],
   facts: [
-    'a name and a value in each line; without a value there is no line',
-    '(facts: Record<string, string | ((...given: Given) => unknown)>)',
+    'a name and a value in each line; without a value there is no line. A function can give all of them, such as x => x.fields',
+    '(facts: Record<string, string | ((...given: Given) => unknown)> | ((...given: Given) => Readonly<Record<string, unknown>>))',
     (n, all) =>
-      block(n, 'facts', {
-        facts: Object.entries(all ?? {}).map(([name, x]) => [
-          name,
-          told(x, 'facts'),
-        ]),
-      }),
+      block(
+        n,
+        'facts',
+        isFunction(all)
+          ? { of: keep(all, 'facts') }
+          : {
+              facts: Object.entries(all ?? {}).map(([name, x]) => [
+                name,
+                told(x, 'facts'),
+              ]),
+            },
+      ),
   ],
 };
 const pattern = (x, word, such) =>
@@ -258,6 +264,9 @@ function lineOf(x) {
 }
 // what Marginalia finds by itself
 const FOUND = ['page', 'ticket', 'text', 'symbol', 'file', 'commit', 'passage'];
+
+// what can have a field, beside the records of a script
+const FIELDED = ['ticket', 'text'];
 
 // what a link can lead to, and what a card can be for
 const THINGS = ['symbol', 'word', 'file', 'text', 'ticket', 'commit'];
@@ -333,6 +342,38 @@ const KINDS = {
       },
     ],
     view: several('view', 'views', 'how documents of one kind are shown'),
+    field: [
+      `something that can be typed as name:value, and read as x.fields.name: for ${FIELDED.join(', ')}, or the name of records. What belongs to a ticket or a text has its fields, too`,
+      '<K extends keyof Fielded | (string & {})>(name: string, of: K, value: (x: K extends keyof Fielded ? Fielded[K] : any) => unknown)',
+      (n, name, of, f) => {
+        if (!/^[\p{Ll}\p{Lo}\d][\p{Ll}\p{Lo}\d-]*$/u.test(name))
+          fail(
+            `a field needs a name of small letters, digits and "-", and not "${name}"`,
+          );
+        const x = placed({
+            name,
+            of: text(of, 'field'),
+            value: keep(f, 'field'),
+          }),
+          same = n.fields?.find(y => sameField(x, y));
+        if (same)
+          fail(`there is already a field "${name}" of ${of}, at ${same.at}`);
+        push(n, 'fields', x);
+      },
+    ],
+    records: [
+      'things inside of texts, each with a title and an address: their name, patterns for the files, and a function that finds them in a document',
+      '(name: string, files: string | string[], find: (document: Alone) => RecordLines | null | undefined)',
+      (n, name, files, f) => {
+        if (typeof name !== 'string' || !name) fail('records need a name');
+        const same = n.records?.find(x => x.name === name);
+        if (same) fail(`there are already records "${name}", at ${same.at}`);
+        const x = placed({ name, files: texts([files], 'records') });
+        if (!x.files.length) fail(`records "${name}" need patterns for files`);
+        x.find = keep(f, 'records');
+        push(n, 'records', x);
+      },
+    ],
     search: several(
       'search',
       'searches',
@@ -572,6 +613,11 @@ const KINDS = {
       (n, ...all) => (n.choice = texts(all, 'choice')),
     ],
     toggle: ['yes or no', '()', n => (n.toggle = true)],
+    field: [
+      'one of the values of a field, or at first none, which is an empty text',
+      '(name: string)',
+      (n, name) => (n.field = text(name, 'field')),
+    ],
     label: one('label', 'what stands beside it'),
     ...DOC,
     start: [
@@ -720,7 +766,10 @@ function below(b, { pack, parts }) {
   }
   part = before;
 }
+const sameField = (a, b) => a.name === b.name && a.of === b.of;
 const NAMED = {
+  records: 'records',
+  fields: 'field',
   collections: 'collection',
   pages: 'page',
   links: 'link',
@@ -744,7 +793,17 @@ function whole(site, wrong) {
           (x.at ? `\n  at ${x.at}` : ''),
       );
     };
-    for (const [k, x] of Object.entries(whole(node, wrong).site)) {
+    const own = whole(node, wrong).site,
+      // with records of the repository, rules that read those of the pack make no sense
+      gone = (own.records ?? []).filter(x =>
+        site.records?.some(y => y.name === x.name),
+      );
+    own.fields = own.fields?.filter(x => !gone.some(y => y.name === x.of));
+    own.searches = own.searches?.filter(
+      x => !gone.some(y => y.name === x.name),
+    );
+    for (const [k, x] of Object.entries(own)) {
+      if (x === undefined) continue;
       if (k === 'cards') out.cards = [...(out.cards ?? []), ...x];
       else if (k === 'sidebar')
         out.sidebar = {
@@ -752,7 +811,9 @@ function whole(site, wrong) {
         };
       else if (NAMED[k]) {
         const same = (a, b) =>
-          a.name === b.name || (k === 'pages' && a.address === b.address);
+          k === 'fields'
+            ? sameField(a, b)
+            : a.name === b.name || (k === 'pages' && a.address === b.address);
         for (const y of x) {
           const was = out[k]?.find(z => same(z, y));
           if (was) loses(`.${NAMED[k]}("${was.name}", …)`, was, was.at, y);
@@ -827,21 +888,23 @@ function param(name, how) {
     );
   const n = placed({ name, param: true });
   configure('param', n, how);
-  const kinds = ['range', 'choice', 'toggle'].filter(k => n[k]);
+  const kinds = ['range', 'choice', 'toggle', 'field'].filter(k => n[k]);
   if (kinds.length !== 1)
-    fail(`param "${name}" needs one of range(…), choice(…) and toggle()`);
-  n.start ??= n.toggle ? false : (n.choice?.[0] ?? n.range[0]);
+    fail(
+      `param "${name}" needs one of range(…), choice(…), toggle() and field(…)`,
+    );
+  n.start ??= n.toggle ? false : n.field ? '' : (n.choice?.[0] ?? n.range[0]);
   if (!fits(n, n.start)) fail(`${n.start} is no value of param "${name}"`);
   const b = Object.freeze({ name });
   nodes.set(b, n);
   return b;
 }
-const fits = ({ range, choice }, x) =>
+const fits = ({ range, choice, field }, x) =>
   range
     ? typeof x === 'number' && x >= range[0] && x <= range[1]
     : choice
       ? choice.includes(x)
-      : typeof x === 'boolean';
+      : typeof x === (field ? 'string' : 'boolean');
 
 // ---- what a script gets from require("marginalia")
 // an object that says so when it is asked for a name that it does not have
@@ -861,6 +924,7 @@ exports.site = title => {
 exports.tickets = () => made({ of: 'tickets' });
 exports.texts = name =>
   made({ of: 'texts', name: name === undefined ? '' : text(name, 'texts') });
+exports.records = name => made({ of: 'records', name: text(name, 'records') });
 exports.symbols = files =>
   made({ of: 'symbols', files: text(files, 'symbols') });
 exports.param = param;
@@ -900,6 +964,7 @@ const host = {
     ),
   THINGS,
   FOUND,
+  noRecords,
   address,
   lineOf,
   some,
@@ -965,14 +1030,29 @@ const host = {
     return described(nodes.get(s));
   },
 };
+function noRecords(name, all) {
+  return all.length
+    ? unknown('this repository', name, all).replace('has no', 'has no records')
+    : `this repository has no records "${name}". .records("${name}", …) makes them`;
+}
 // The settings, with the names of the YAML file, and beside them what only a script can
 // say. Each part has the line where it stands, for the messages.
 // collections: those of the settings, if they are not in the script
 function described(node, collections) {
   const wrong = [],
     { site, packs: report } = whole(node, wrong),
-    { tickets, pages, links, cards, views, searches, sidebar, ...settings } =
-      site,
+    {
+      tickets,
+      pages,
+      links,
+      cards,
+      views,
+      searches,
+      sidebar,
+      fields = [],
+      records = [],
+      ...settings
+    } = site,
     { choose, ...source } = settings.source ?? {},
     lists = [{ of: 'tickets', ...tickets?.list }];
   for (const c of settings.collections ?? []) {
@@ -983,8 +1063,12 @@ function described(node, collections) {
   // without a collection, the settings make one
   const names = collections ??
     settings.collections?.map(c => c.name) ?? ['Documents'];
+  const kept = records.map(r => r.name),
+    fielded = [...FIELDED, ...kept];
   for (const q of queries)
-    if (q.name && !names.includes(q.name))
+    if (q.of === 'records' && !kept.includes(q.name))
+      wrong.push(noRecords(q.name, kept) + `\n  at ${q.at}`);
+    else if (q.of === 'texts' && q.name && !names.includes(q.name))
       wrong.push(
         unknown('this repository', q.name, names).replace(
           'has no',
@@ -1015,13 +1099,36 @@ function described(node, collections) {
         `card "${c.name}" is for nothing. It can be for: ` +
           `${[...new Set(things)].join(', ')}\n  at ${c.at}`,
       );
+  for (const x of fields)
+    if (!fielded.includes(x.of))
+      wrong.push(
+        `field "${x.name}" is of nothing. It can be of: ${fielded.join(', ')}\n  at ${x.at}`,
+      );
+  for (const x of records)
+    if (FOUND.includes(x.name) || FIELDED.includes(x.name))
+      wrong.push(
+        `records cannot be called "${x.name}", as what Marginalia has\n  at ${x.at}`,
+      );
+  for (const p of pages ?? [])
+    for (const x of p.params ?? [])
+      if (x.field && !fields.some(f => f.name === x.field))
+        wrong.push(
+          unknown('this repository', x.field, [
+            ...new Set(fields.map(f => f.name)),
+          ]).replace('has no', 'has no field') + `\n  at ${x.at}`,
+        );
   for (const x of searches ?? []) {
     const is = `search "${x.name}"`,
       own = ['entries', 'answer'].filter(k => x[k]);
-    if (!FOUND.includes(x.name) && !own.length)
+    if (kept.includes(x.name) && (own.length || x.start))
+      wrong.push(
+        `${is} is for the records of this name, and cannot have entry(…), ` +
+          `entries(…), answer(…) or start(). Give yours another name\n  at ${x.at}`,
+      );
+    if (![...FOUND, ...kept].includes(x.name) && !own.length)
       wrong.push(
         `${is} finds nothing: it needs entry(…), entries(…) or answer(…). ` +
-          unknown('Marginalia', x.name, FOUND).replace(
+          unknown('Marginalia', x.name, [...FOUND, ...kept]).replace(
             'has no',
             'has no kind',
           ) +
@@ -1061,6 +1168,8 @@ function described(node, collections) {
     cards: withLines(cards),
     views: withLines(views),
     searches: withLines(searches),
+    fields: withLines(fields),
+    records: withLines(records),
     sidebar: withLines(sidebar?.rules),
     choose,
     docs,

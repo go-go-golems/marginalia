@@ -105,7 +105,8 @@ comments, an outline and links to the source:
 **Tickets** of docmgr need no collection. Each `ttmp/<date>/<folder>/index.md` with a `Ticket:` in its front matter is one. The page has
 them in `/tickets`, and the steps of their diaries in `/diary`. So call a diary of your own something else than "Diary".
 If there are tickets, a set of rules for them counts by itself: the pack `docmgr`. It puts them into folders by day, gives them cards and a page "Now",
-and begins their diaries with the newest step. `packs: []` turns it off. `marginalia help javascript` says what is in it, and how a script uses or changes it.
+begins their diaries with the newest step, and lets Ctrl-K find steps and tasks. `packs: []` turns it off. `marginalia help javascript` says what is
+in it, and how a script uses or changes it.
 
 `marginalia texts` lists all of it in the reader's order.
 

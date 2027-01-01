@@ -161,7 +161,7 @@ module.exports = site("Sample")
 		"kind=ticket&id=A-1&rule=A&word=A-1&to=/ticket/A-1&from=x": "The first of 1 from x|" + own + "|More(active)",
 		"kind=text&id=labs/01-start.md":                            "Labs, null|**Lab 1: Start**|It calls `start()` in a.py and <b>old_thing()</b>.|File=labs/01-start.md;Words=11;",
 		"kind=text&id=ttmp/2026/12/30/A-1--first/index.md":         "index.md, active: , A-1",
-		"kind=file&id=a.py":                                        "<mistake>card \"file\": a file has no \"nme\". Did you mean \"name\"?\n  It has: path, name, title, front, ticket\n  at .marginalia.js:12",
+		"kind=file&id=a.py":                                        "<mistake>card \"file\": a file has no \"nme\". Did you mean \"name\"?\n  It has: path, name, title, front, ticket, fields\n  at .marginalia.js:12",
 		"kind=symbol&id=a.py/start":                                "<own>|function a.py:1",
 		"kind=&rule=text&word=lab&to=/":                            "",
 	} {

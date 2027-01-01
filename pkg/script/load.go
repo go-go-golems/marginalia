@@ -19,6 +19,8 @@ import (
 	"github.com/go-go-golems/go-go-goja/pkg/engine"
 	"github.com/go-go-golems/marginalia/pkg/config"
 	"github.com/go-go-golems/marginalia/pkg/names"
+	"github.com/go-go-golems/marginalia/pkg/project"
+	"github.com/go-go-golems/marginalia/pkg/repo"
 	"github.com/pkg/errors"
 )
 
@@ -40,10 +42,13 @@ type rules struct {
 	from    *origin
 	modules map[string]goja.Value // that only a program has
 	timer   *timer                // of the call that runs now; nil if it has no limit
-	names   *names.Names          // of the source; nil until Attach
-	program context.Context       // of the program that runs now, or nil
-	unasked bool                  // they are those of a pack that nobody has asked for
-	asked   bool                  // whether a rule wants to know them: then its answers depend on them
+	names   *names.Names          // of the source; nil until Attach, as the next two
+	project *project.Project
+	theirs  *Script // of a program: the rules of its repository, or nil
+	repo    *repo.Repo
+	program context.Context // of the program that runs now, or nil
+	unasked bool            // they are those of a pack that nobody has asked for
+	asked   bool            // whether a rule wants to know them: then its answers depend on them
 	description
 }
 
@@ -71,8 +76,17 @@ type description struct {
 		Name string `json:"name"`
 	} `json:"cards"`
 	Searches []Search `json:"searches"`
-	Packs    []Used   `json:"packs"`
-	Sidebar  []struct {
+	Fields   []struct {
+		Name string `json:"name"`
+		Of   string `json:"of"`
+	} `json:"fields"`
+	Records []struct {
+		Name  string          `json:"name"`
+		Files config.Patterns `json:"files"`
+		At    string          `json:"at"`
+	} `json:"records"`
+	Packs   []Used `json:"packs"`
+	Sidebar []struct {
 		Files string `json:"files"`
 		At    string `json:"at"` // the line where it stands
 	} `json:"sidebar"`
@@ -109,6 +123,11 @@ func (d *description) check(c *config.Config) error {
 	for _, q := range d.Symbols {
 		if !doublestar.ValidatePattern(q.Files) {
 			return errors.Errorf("symbols: %q is not a pattern for files\n  at %s", q.Files, q.At)
+		}
+	}
+	for _, r := range d.Records {
+		if !r.Files.Valid() {
+			return errors.Errorf("records %q: %q is not a pattern for files\n  at %s", r.Name, r.Files, r.At)
 		}
 	}
 	for _, v := range d.Views {
@@ -212,15 +231,7 @@ func (r *rules) close() {
 // gone: others get the result, too.
 func (r *rules) call(ctx context.Context, d time.Duration, f func(vm *goja.Runtime) (goja.Value, error)) (string, error) {
 	v, err := r.runtime.Owner.Call(context.WithoutCancel(ctx), "script", func(_ context.Context, vm *goja.Runtime) (any, error) {
-		before := r.timer
-		r.timer = limited(vm, d)
-		defer func() {
-			r.timer.end()
-			r.timer = before
-			if r.program != nil && r.program.Err() != nil { // end has taken this away, too
-				vm.Interrupt(stopped)
-			}
-		}()
+		defer r.within(vm, d)()
 		v, err := f(vm)
 		if err != nil {
 			return "", err
@@ -232,6 +243,22 @@ func (r *rules) call(ctx context.Context, d time.Duration, f func(vm *goja.Runti
 	}
 	return v.(string), nil
 }
+
+// within begins a limit of time, and gives a function that ends it.
+func (r *rules) within(vm *goja.Runtime, d time.Duration) func() {
+	before := r.timer
+	r.timer = limited(vm, d)
+	return func() {
+		r.timer.end()
+		r.timer = before
+		if r.ends() { // end has taken this away, too
+			vm.Interrupt(stopped)
+		}
+	}
+}
+
+// ends says whether the program was told to stop.
+func (r *rules) ends() bool { return r.program != nil && r.program.Err() != nil }
 
 func asJSON(x any) (string, error) {
 	b, err := json.Marshal(x)
@@ -336,8 +363,11 @@ func (r *rules) prepare(vm *goja.Runtime) (*goja.Object, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := host.Set("symbols", r.symbols); err != nil {
-		return nil, err
+	for name, f := range map[string]any{"symbols": r.symbols, "documents": r.documents, "matching": r.matching, "front": r.front,
+		"text": r.text, "others": r.others, "theirs": r.found, "sections": r.sections, "apart": func(f goja.Callable) (string, error) { return r.apart(vm, f) }} {
+		if err := host.Set(name, f); err != nil {
+			return nil, err
+		}
 	}
 	if r.answers, err = ours(vm, "run.js", answers, "host", host); err != nil {
 		return nil, err

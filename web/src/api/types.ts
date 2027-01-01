@@ -212,6 +212,7 @@ export interface Hit {
   about?: string;
   copy?: string;
   beside?: string; // a second address
+  fill?: string; // what is to stand in the field after this line was chosen
 }
 export interface Found {
   kinds: { name: string; title: string; n: number }[]; // n: of all, also those not in hits

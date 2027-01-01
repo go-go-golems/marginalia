@@ -58,6 +58,7 @@ type Question struct {
 	Typed string
 	Kind  string // only this one, or "" for all
 	Old   bool   // whether the reader may see the earlier project
+	Help  bool   // whether to give lines that help with typing the fields
 }
 
 type Answer struct {
@@ -83,6 +84,7 @@ type Hit struct {
 	About  string `json:"about,omitempty"`
 	Copy   string `json:"copy,omitempty"`
 	Beside string `json:"beside,omitempty"` // a second address
+	Fill   string `json:"fill,omitempty"`   // what stands in the input after this line was chosen
 }
 
 // entry is something that can be found.
@@ -97,6 +99,7 @@ type entry struct {
 	rank   float64
 	value  float64 // for what was typed: what its fields are worth, multiplied by its rank
 	line   int     // of a place in a text
+	values values  // of its fields
 }
 
 // Search finds things in one repository.
@@ -128,8 +131,11 @@ type made struct {
 	text    map[string]*entry // the same by path
 	paths   []string          // of all texts, also of those that a rule leaves out
 
+	fields map[string]*known // by name
+
 	// of the script:
-	own      []script.Search // kinds of its own
+	records  []string        // kinds of things inside of texts
+	own      []script.Search // other kinds of its own
 	late     map[string]bool // kinds whose rules are asked for what was found
 	problems []string
 }
@@ -140,12 +146,27 @@ func New(c *config.Config, r *repo.Repo, p *project.Project, n *names.Names, own
 
 // Find answers a question. Who asks with Complete waits until all texts were read.
 func (s *Search) Find(ctx context.Context, q Question) Answer {
-	m, words := s.now(ctx), wordsOf(q.Typed)
+	m := s.now(ctx)
+	typed := take(q.Typed, func(name string) bool { return m.fields[name] != nil })
+	words, wants := typed.words, []fits{}
+	for _, w := range typed.wants {
+		wants = append(wants, m.meaning(w))
+	}
+	none, order := len(words)+len(wants) == 0, better // none: nothing was typed
+	if len(words) == 0 {
+		order = newest
+	}
 	out := Answer{Kinds: []Kind{}, Hits: []Hit{}, Words: words, Problems: append([]string{}, m.problems...)}
 	all, found := slices.Clone(kinds), []entry{}
+	for i, name := range m.records {
+		all = slices.Insert(all, 3+i, Kind{Name: name, Title: name}) // after the texts
+	}
+	if q.Help && !none {
+		all = slices.Insert(all, 0, Kind{Name: help, Title: "Fields"})
+	}
 	for i, x := range m.own {
 		k := Kind{Name: x.Name, Title: x.Name}
-		if len(words) == 0 { // the pages would hide them
+		if none { // the pages would hide them
 			all = slices.Insert(all, i, k)
 		} else {
 			all = append(all, k)
@@ -154,29 +175,34 @@ func (s *Search) Find(ctx context.Context, q Question) Answer {
 	for _, k := range all {
 		some, n := []entry{}, 0
 		switch {
-		case len(words) == 0:
+		case k.Name == help:
+			some = m.helps(typed, wants)
+			n = len(some)
+		case none:
 			for _, e := range m.entries[k.Name] {
 				if e.start {
 					some = append(some, e)
 				}
 			}
 			n = len(some)
+		case k.Name == file:
+			some, n = fitting(m.files, words, wants, q.Old)
+		case len(wants) > 0 && m.without(k.Name):
 		case k.Name == symbol:
 			some, n = s.symbols(words, q.Old)
-		case k.Name == file:
-			some, n = fitting(m.files, words, q.Old)
 		case k.Name == commit:
-			some, n = fitting(s.commits(), words, q.Old)
+			some, n = fitting(s.commits(), words, wants, q.Old)
+		case k.Name == place && len(words) == 0:
 		case k.Name == place:
-			all, ready, err := s.places(ctx, m, words)
+			all, ready, err := s.places(ctx, m, words, wants)
 			if err != nil {
 				out.Problems = append(out.Problems, err.Error())
 			}
 			some, n, out.Reading = all, len(all), !ready
 		default:
-			some, n = fitting(m.entries[k.Name], words, q.Old)
+			some, n = fitting(m.entries[k.Name], words, wants, q.Old)
 		}
-		if len(words) > 0 {
+		if !none && (len(wants) == 0 || !m.without(k.Name)) {
 			var err error
 			if some, n, err = s.said(ctx, m, k.Name, q.Typed, some, n); err != nil {
 				out.Problems = append(out.Problems, err.Error())
@@ -190,17 +216,19 @@ func (s *Search) Find(ctx context.Context, q Question) Answer {
 		if q.Kind != "" && q.Kind != k.Name {
 			continue
 		}
-		if len(words) > 0 {
-			slices.SortStableFunc(some, better)
+		if !none {
+			slices.SortStableFunc(some, order)
 		}
 		limit := many
-		if q.Kind == "" && len(words) > 0 {
+		if k.Name == help {
+			limit = choices
+		} else if q.Kind == "" && !none {
 			limit = few
 		}
 		found = append(found, some[:min(limit, len(some))]...)
 	}
-	if len(words) > 0 {
-		slices.SortStableFunc(found, better)
+	if !none {
+		slices.SortStableFunc(found, order)
 	}
 	quoted := []string{}
 	for _, e := range found {
@@ -226,20 +254,35 @@ func better(a, b entry) int {
 	return cmp.Or(cmp.Compare(b.value, a.value), cmp.Compare(size(a), size(b)), cmp.Compare(b.date, a.date))
 }
 
-// fitting gives the best of those that have all words, and how many there are.
-func fitting(all []entry, words []string, old bool) ([]entry, int) {
-	out := []entry{}
+// newest is the order of what fits conditions without any word: things of one day stay as they are. The
+// lines that help come first.
+func newest(a, b entry) int {
+	if (a.Kind == help) != (b.Kind == help) {
+		return better(a, b)
+	}
+	return cmp.Or(cmp.Compare(b.date, a.date), cmp.Compare(b.value, a.value))
+}
+
+// fitting gives the best of those that have all words and fit all conditions, and how many there are.
+func fitting(all []entry, words []string, wants []fits, old bool) ([]entry, int) {
+	out, order := []entry{}, better
+	if len(words) == 0 {
+		order = newest
+	}
 	for _, e := range all {
-		if e.old && !old {
+		if e.old && !old || !e.fits(wants) {
 			continue
 		}
-		if e.value = worth(e.fields, words) * e.rank; e.value > 0 {
+		if e.value = e.rank; len(words) > 0 {
+			e.value *= worth(e.fields, words)
+		}
+		if e.value > 0 {
 			out = append(out, e)
 		}
 	}
 	n := len(out)
 	if n > most {
-		slices.SortStableFunc(out, better)
+		slices.SortStableFunc(out, order)
 		out = out[:most]
 	}
 	return out, n
@@ -266,7 +309,8 @@ func (s *Search) make(ctx context.Context) *made {
 		labels = s.script.Labels(ctx).Names
 	}
 	m := &made{entries: map[string][]entry{page: s.pages(ctx, w)}}
-	index, of, folder := map[string]bool{}, map[string]string{}, map[string]string{} // the index.md of tickets; the collection of a text; the ID for a folder
+	h := s.having(ctx, m, w)
+	index, of, folder := map[string]bool{}, map[string]string{}, map[string]project.Ticket{} // the index.md of tickets; the collection of a text; what has a folder
 	ids := map[string]bool{}
 	for _, t := range w.Tickets {
 		to := "/ticket/" + escaped(t.ID)
@@ -274,10 +318,10 @@ func (s *Search) make(ctx context.Context) *made {
 			to = "/doc/" + escaped(t.Index)
 		}
 		ids[t.ID] = true
-		index[t.Index], folder[strings.TrimSuffix(t.Base, "/")] = true, t.ID
+		index[t.Index], folder[strings.TrimSuffix(t.Base, "/")] = true, t
 		m.entries[ticket] = append(m.entries[ticket], entry{
 			Hit:  Hit{Kind: ticket, To: to, Title: clean.Replace(t.Title), Side: t.ID},
-			date: t.Date, key: t.Index, rank: usual[ticket],
+			date: t.Date, key: t.Index, rank: usual[ticket], values: h.tickets[t.Index],
 			fields: slices.Concat(fields(asName, t.Title, t.ID), fields(asMore, strings.Join(t.Topics, " "), t.Status), fields(asAbout, t.About)),
 		})
 	}
@@ -286,24 +330,27 @@ func (s *Search) make(ctx context.Context) *made {
 			of[t.Path] = c.Name
 		}
 	}
-	owner := func(f string) string {
+	owner := func(f string) project.Ticket {
 		for d := path.Dir(f); d != "."; d = path.Dir(d) {
-			if id, ok := folder[d]; ok {
-				return id
+			if t, ok := folder[d]; ok {
+				return t
 			}
 		}
-		return ""
+		return project.Ticket{}
 	}
+	values := map[string]values{} // of each text
 	for _, f := range s.repo.Files("") {
 		label, name, short := labels[f].Label, path.Base(f), slug.ReplaceAllString(f, "$1/")
 		d, ok := s.project.Document(f)
+		in := owner(f)
 		if !ok {
-			m.files = append(m.files, entry{Hit: Hit{Kind: file, To: "/src/" + escaped(f), Title: name, Side: short}, key: f, rank: usual[file],
+			m.files = append(m.files, entry{Hit: Hit{Kind: file, To: "/src/" + escaped(f), Title: name, Side: short}, date: in.Date, key: f, rank: usual[file], values: below(nil, h.tickets[in.Index]),
 				fields: append(fields(asName, name), fields(asMore, short, label)...)})
 			continue
 		}
 		title := clean.Replace(cmp.Or(d.Title, label, name))
-		e := entry{Hit: Hit{Kind: text, To: "/doc/" + escaped(f), Title: title, Side: cmp.Or(owner(f), of[f], short)}, date: d.Date, key: f, rank: usual[text],
+		values[f] = h.text(f, of[f], in.Index)
+		e := entry{Hit: Hit{Kind: text, To: "/doc/" + escaped(f), Title: title, Side: cmp.Or(in.ID, of[f], short)}, date: cmp.Or(d.Date, in.Date), key: f, rank: usual[text], values: values[f],
 			// its first paragraph is a place in it, and is found as that
 			fields: append(fields(asName, title, strings.TrimSuffix(name, path.Ext(name))), fields(asMore, short, of[f], label)...)}
 		if !index[f] { // it is found as a ticket
@@ -320,7 +367,12 @@ func (s *Search) make(ctx context.Context) *made {
 			fields: append(fields(asName, name), fields(asMore, f)...)})
 	}
 	if s.script != nil {
+		s.records(ctx, m, values)
 		s.ask(ctx, m)
+	}
+	m.learn(m.entries[ticket], m.texts)
+	for _, name := range m.records {
+		m.learn(m.entries[name])
 	}
 	m.text = make(map[string]*entry, len(m.texts))
 	for i := range m.texts {

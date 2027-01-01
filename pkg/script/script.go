@@ -84,7 +84,12 @@ func Load(ctx context.Context, root string) (*config.Config, *Script, error) {
 // Attach gives the script what its rules are about. It is a step of its own, because
 // these need the settings first.
 func (s *Script) Attach(r *repo.Repo, p *project.Project, n *names.Names) {
-	s.repo, s.project, s.rules.names = r, p, n
+	s.repo, s.project = r, p
+	s.rules.attach(r, p, n)
+}
+
+func (r *rules) attach(files *repo.Repo, p *project.Project, n *names.Names) {
+	r.repo, r.project, r.names = files, p, n
 }
 
 func (s *Script) Close() {

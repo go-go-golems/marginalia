@@ -403,7 +403,7 @@ module.exports = site("x")
 func TestMistakesInRules(t *testing.T) {
 	t.Parallel()
 	for script, says := range map[string]string{
-		`t.folders(x => x.topic)`:                              "a ticket has no \"topic\". Did you mean \"topics\"?\n  It has: path, id, title, status, date, topics, about, open, done\n  at .marginalia.js:2",
+		`t.folders(x => x.topic)`:                              "a ticket has no \"topic\". Did you mean \"topics\"?\n  It has: path, id, title, status, date, topics, about, open, done, fields\n  at .marginalia.js:2",
 		`t.folders(x => { x.title = "mine"; })`:                "a ticket is only for reading: \"title\" cannot be set\n  at .marginalia.js:2",
 		`t.folders(x => x.topics.push("mine"))`:                "object is not extensible\n  at .marginalia.js:2",
 		`t.folders(x => { for (;;); })`:                        "it took longer than 2s\n  at .marginalia.js:2",

@@ -85,9 +85,9 @@ There is no limit for its time. Ctrl-C ends it at any place.
 | `m.comments.all({ state, path })` | all of them, or only some |
 | `m.ask(path, lines, text)` | begins a comment on a line, or on `[first, last]` |
 | `m.doing("Now", "Next")` | says on the page what is being worked on; `m.doing()` ends it |
-| `m.get(query)` | tickets, texts or names: the same queries as in a page |
+| `m.get(query)` | tickets, texts, names or records: the same queries as in a page. `fields` has what the script of the repository says |
 | `m.symbols.find(text)` | names of the source that fit, the best first |
-| `m.search(text, { kind })` | what Ctrl-K finds, the best first. Each has `kind`, `title`, `to`, `side`, `about`, `copy` and `beside`, or `null` for what it does not have |
+| `m.search(text, { kind })` | what Ctrl-K finds, the best first; also with conditions, such as `"status:active wake"`. Each has `kind`, `title`, `to`, `side`, `about`, `copy` and `beside`, or `null` for what it does not have |
 | `m.check({ paths, tickets })` | references that lead nowhere, as `marginalia check` |
 | `m.read(path, tag)` | the text of a file, now or at a tag |
 

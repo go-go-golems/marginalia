@@ -133,16 +133,16 @@ func (s *Search) all(m *made) []fulltext.Text {
 	return out
 }
 
-// places gives the best place of each text that has all words in one of its sections. The second value
+// places gives the best place of each text that has all words in one of its sections, and fits. The second value
 // says whether all texts were looked at.
-func (s *Search) places(ctx context.Context, m *made, words []string) ([]entry, bool, error) {
+func (s *Search) places(ctx context.Context, m *made, words []string, wants []fits) ([]entry, bool, error) {
 	index, ready, err := s.read(ctx, m)
 	if index == nil || err != nil {
 		return nil, ready, err
 	}
 	var fits func(string) bool
-	if len(m.texts) < len(m.paths) { // a rule leaves some out
-		fits = func(p string) bool { return m.text[p] != nil }
+	if len(m.texts) < len(m.paths) || len(wants) > 0 { // a rule leaves some out
+		fits = func(p string) bool { return m.text[p] != nil && m.text[p].fits(wants) }
 	}
 	all, err := index.Find(ctx, words, fits)
 	out := []entry{}

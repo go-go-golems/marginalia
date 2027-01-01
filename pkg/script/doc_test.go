@@ -45,7 +45,7 @@ module.exports = site(JSON.stringify(words()));`})
 		_, _, err := load(t, files{Name: m[1]})
 		require.NoError(t, err, m[1])
 	}
-	require.Equal(t, 21, single)
+	require.Equal(t, 25, single)
 	require.Len(t, folder, 4)
 	_, _, err = load(t, folder)
 	require.NoError(t, err)

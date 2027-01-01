@@ -60,7 +60,7 @@ module.exports = site("x").sidebar(b => b
   .file("**/*.md", f => f.label(d => d.title)));`}))
 	l := s.Labels(context.Background())
 	require.Equal(t, []string{"sidebar, \"ttmp/**/*.md\": a file has no \"tittle\". Did you mean \"title\"?\n" +
-		"  It has: path, name, title, front, ticket\n  at .marginalia.js:3"}, l.Problems, "once for each rule")
+		"  It has: path, name, title, front, ticket, fields\n  at .marginalia.js:3"}, l.Problems, "once for each rule")
 	require.Equal(t, map[string]Label{"docs/start.md": {Label: "Start here"}}, l.Names, "the other rule still counts")
 
 	_, _, err := load(t, files{Name: `const { site } = require("marginalia");

@@ -69,9 +69,15 @@ func documentOf(p *project.Project, f string, lines []string) document {
 	if config.IsHTML(f) {
 		return out
 	}
+	out.Sections = sectionsOf(lines)
+	return out
+}
+
+func sectionsOf(lines []string) []section {
+	out := []section{}
 	for _, x := range links.Sections(lines) {
 		text := strings.Join(lines[x.First:x.End], "\n")
-		out.Sections = append(out.Sections, section{x.Title, x.Level, x.First, len(strings.Fields(text)), text})
+		out = append(out, section{x.Title, x.Level, x.First, len(strings.Fields(text)), text})
 	}
 	return out
 }

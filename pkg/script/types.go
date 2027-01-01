@@ -58,12 +58,16 @@ func Types(ctx context.Context) (string, error) {
 	}
 	entries, builders := &strings.Builder{}, &strings.Builder{}
 	for _, x := range []struct {
-		name string
-		of   any
-	}{{"Ticket", ticket{}}, {"Text", text{}}, {"SourceSymbol", Symbol{}}, {"File", file{}}, {"Document", document{}},
-		{"Section", section{}}, {"Word", Word{}}, {"Commit", Commit{}}} {
+		name   string
+		of     any
+		fields bool // whether .field(…) can be about it, or about what it belongs to
+	}{{"Ticket", ticket{}, true}, {"Text", text{}, true}, {"SourceSymbol", Symbol{}, false}, {"File", file{}, true}, {"Document", document{}, true},
+		{"Section", section{}, false}, {"Word", Word{}, false}, {"Commit", Commit{}, false}} {
 		fmt.Fprintf(entries, "  export interface %s {\n", x.name)
 		fields(entries, reflect.TypeOf(x.of))
+		if x.fields {
+			entries.WriteString("    fields: Fields;\n")
+		}
 		entries.WriteString("  }\n")
 	}
 	for _, k := range kinds {

@@ -37,6 +37,7 @@ const ONE = new Map([
   ['file', 'File'],
   ['commit', 'Commit'],
   ['passage', 'In the text'],
+  ['field', 'Field'],
 ]);
 const LAST = 6, // of what was opened last
   AGAIN = 700; // ms, as long as the server has not read all texts
@@ -140,7 +141,7 @@ function Window({ into }: SearchState) {
     if (!waits || (!currentData && !answer.isError)) return;
     setWaits(null);
     const h = hits[now];
-    if (h) send(choose(h, waits === 'beside', into));
+    if (h) take(h, waits === 'beside');
   });
 
   const ask = (words: string, kind: string) => {
@@ -148,6 +149,12 @@ function Window({ into }: SearchState) {
     setKind(kind);
     setAt(0);
     setWaits(null);
+  };
+  // a line that helps with typing keeps the window open
+  const take = (h: Hit, beside: boolean) => {
+    if (h.fill === undefined) return send(choose(h, beside, into));
+    ask(h.fill, '');
+    field.current!.focus();
   };
   const keys = (e: KeyboardEvent) => {
     const step = { ArrowDown: 1, ArrowUp: -1 }[e.key],
@@ -169,7 +176,7 @@ function Window({ into }: SearchState) {
   const press = (e: MouseEvent, h: Hit) => {
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return; // a tab of the browser
     e.preventDefault();
-    send(choose(h, false, into));
+    take(h, false);
   };
   const chip = (name: string, title: string, n: number) => (
     <button
@@ -237,7 +244,7 @@ function Window({ into }: SearchState) {
             </a>
           ))}
           {words && currentData && !hits.length && !currentData.reading && (
-            <p className="dim">Nothing has all these words.</p>
+            <p className="dim">Nothing fits all of this.</p>
           )}
           {words && data?.reading && (
             <p className="dim">The texts are still being read.</p>
