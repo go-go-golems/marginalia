@@ -274,6 +274,20 @@ details[open] > summary::before {
 #files details > :not(summary) {
   margin-left: 13px;
 }
+/* how many are in it stands at the right of its first line */
+#files summary:has(> small) {
+  display: flex;
+  align-items: baseline;
+}
+#files summary:has(> small)::before {
+  flex: none;
+}
+#files summary > small {
+  margin-left: auto;
+  padding-left: 8px;
+  color: var(--quiet);
+  font-size: 11px;
+}
 #files details > a {
   padding-left: 16px;
   margin-left: 7px;

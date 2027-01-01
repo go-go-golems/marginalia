@@ -28,6 +28,7 @@ const w = useWindow({
     ticket('2026/01/05', 'NEW-1', 'boot, page tables'),
     ticket('2026/02/05', 'NEW-2', 'a/b'),
     ticket('2026/02/06', 'NEW-2', 'a/b'), // the same name again
+    ['repo/ttmp/2026/02/07/LOOSE--x/notes.md', '# No ticket\n'],
   ]),
 });
 
@@ -68,6 +69,41 @@ test('from the list down to a ticket, and back', async () => {
   await page.getByText('February', { exact: true }).waitFor();
   await page.locator('.eyebrow').getByText('Tickets').click();
   await p.waitForURL('**/tickets');
+});
+
+// the sample has a ticket of its own, in January and without a topic
+test('the list at the left has the same folders', async () => {
+  const p = await w.open('/tickets'),
+    part = p.locator('#files details[data-part="Tickets"]'),
+    rows = () => part.locator('details > summary').allInnerTexts(),
+    row = (words: string) => part.locator('summary').getByText(words);
+  await part.locator('> summary').click();
+  await row('2026').waitFor();
+  expect(await rows()).toEqual(['2026\n4', '2025\n1', 'LOOSE']);
+  await row('2026').click();
+  await row('January').click();
+  await row('page tables').click();
+  expect(await rows()).toEqual([
+    ...['2026\n4', 'January\n2', 'boot\n1', 'page tables\n1', 'NEW-1'],
+    ...['Other\n1', 'February\n2', '2025\n1', 'LOOSE'],
+  ]);
+  await w.picture(p, 'folders-left');
+  // what was opened stays open
+  await p.reload();
+  await row('NEW-1').waitFor();
+
+  // the folders of the text in use are open by themselves, and can be closed
+  const q = await w.open('/doc/ttmp/2025/03/04/OLD-1--x/index.md');
+  await q.locator('#files a[aria-current="page"]').waitFor();
+  const old = q.locator('#files details[data-part="Tickets"]');
+  expect(await old.locator('details[open] > summary').allInnerTexts()).toEqual([
+    '2025\n1',
+    'March\n1',
+    'boot\n1',
+    'OLD-1',
+  ]);
+  await old.getByText('2025').click();
+  await old.getByText('OLD-1').waitFor({ state: 'detached' });
 });
 
 test('a key with a slash, and two tickets of one name', async () => {

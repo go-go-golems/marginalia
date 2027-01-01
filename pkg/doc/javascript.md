@@ -133,6 +133,8 @@ module.exports = site("go-go-goja")
 | `where(x => …)` | only these entries are in the list |
 | `order(…)` | the order of the entries: `"newest"`, `"oldest"`, `"name"`, or a function that compares two entries |
 
+The list of files at the left shows the tickets in the same folders. Folders of a collection are only on its page.
+
 The address of a folder is made from the keys, not from the titles: `/tickets/2026/06`. So a link to it stays right when its title changes.
 
 An entry is only for reading. A field that it does not have is a mistake, not `undefined`.
