@@ -105,3 +105,263 @@ other technical book.
 
 - The book's licence does not allow passing on a changed version. Its text, its figures and the converted chapter stay out of this
   repository, which is public. All tests have examples of their own.
+
+## Step 2: Parts for one facet in HTML texts
+
+The marks `<!-- arm -->` and `<!-- both -->` now work in HTML as they do in Markdown. The page needed no change: it already hides blocks
+with a field `only`, whoever has made them.
+
+### Prompt Context
+
+**User prompt (verbatim):** (see Step 1)
+
+**Assistant interpretation:** Part 1 of the design.
+
+**Inferred user intent:** Read the book for one processor.
+
+**Commit (code):** da74047 — "Parts for one facet in HTML texts, with the marks that Markdown has"
+
+### What I did
+
+- `Options.Facets` and `Block.Only` in `pkg/htmltext/read.go`, `walker.facet` in `write.go`. `project.Blocks` passes the ids of the settings.
+- The end of a block no longer includes a line with only a mark (`nothing` in `read.go`).
+- `TestFacets`, and the first test in the new file `web/e2e/book.test.ts`.
+
+### Why
+
+- A comment stores the lines of its block. With the mark in the last line, the quote would contain `<!-- arm -->`, which belongs to the next
+  block.
+
+### What worked
+
+- Everything at the first attempt.
+
+### What didn't work
+
+- No failures observed.
+
+### What I learned
+
+- Loose words behind a comment of several lines got a number that was too small: `walk` did not count the line breaks inside of a comment.
+  It does now.
+
+### What was tricky to build
+
+- To decide what a mark inside of a `<section>` means. It counts until the next mark, also behind the section.
+
+### What warrants a second pair of eyes
+
+- A mark inside of a list or a table has no effect and gives no message. `marginalia check` could report it.
+
+### What should be done in the future
+
+- N/A
+
+### Code review instructions
+
+- Begin with `walker.facet` in `pkg/htmltext/write.go`. `go test ./pkg/htmltext -run TestFacets`.
+
+### Technical details
+
+- A facet that the settings do not name stays a comment.
+
+## Step 3: Formulas
+
+MathML gets out of an HTML text now, written anew from lists of its own in `pkg/htmltext/math.go`. Columns and the colour gray are kept as
+`data-align` and `data-quiet`. Everything else that a style says is lost.
+
+### Prompt Context
+
+**User prompt (verbatim):** (see Step 1)
+
+**Assistant interpretation:** Part 2 of the design.
+
+**Inferred user intent:** Formulas and grammars that one can read at each size and in the dark, instead of pictures.
+
+**Commit (code):** 1ffc099 — "Formulas in HTML texts"
+
+### What I did
+
+- `math.go` with the lists, `formula` for elements of MathML, `inFormula` for the words in them.
+- 13 more files in `TestHostile`, and a new test with 20,000 random files.
+- `htmlblock.ts` looks for names in a formula only within `<code>`.
+- Styles for columns, for gray, and for wide formulas, which can be scrolled.
+
+### Why
+
+- Temml writes `class="tml-left"` for a column and `style="color:#808080;"` for gray. Passing classes and styles on would let a file use
+  each class of our own page.
+
+### What worked
+
+- The output is read again as a browser does it, and the elements have to be the same in the same order. All hostile files passed.
+- A program with 400,000 random files, which I ran once, found no forbidden element and no forbidden attribute in 152,984 blocks.
+
+### What didn't work
+
+- That program reported 5,700 blocks in which a browser sees other elements than we have written. I looked at them: all come from a list
+  item outside of a list, or from a `<div>` within a paragraph. Both were so before, and none of these elements is a forbidden one. None
+  comes from a formula. The permanent test therefore checks the lists for random files, and the order only for the chosen ones.
+- My browser test for "a formula stays in its place" first passed for the wrong reason: the formula was moved 900 pixels down, outside of
+  the window, where no element can be found. I saw it because I took the protection away and the test still passed. With 150 pixels upwards
+  it fails without the protection.
+
+### What I learned
+
+- `mpadded` can move its content anywhere. Without `overflow: clip` a file could draw words over the bar of Marginalia.
+- In the golang parser, elements of MathML have the namespace `math`, and HTML inside of `<mtext>` has none. So one switch is enough to
+  tell them apart.
+
+### What was tricky to build
+
+- The words of a formula are collected in two places: by the writer, and by `words`, which the other functions use. Both have to leave out
+  the same things, such as the LaTeX behind `<semantics>`. `TestEveryFile` compares them.
+
+### What warrants a second pair of eyes
+
+- `inFormula` lets eight elements of HTML through: `code b i em strong sub sup var span`, without any attribute.
+
+### What should be done in the future
+
+- Lines between rows of a table (`\hline`) are a style of each cell, and are lost.
+
+### Code review instructions
+
+- Begin with `pkg/htmltext/math.go`, then `listed` and `allowed` in `read_test.go`. `go test ./pkg/htmltext`.
+
+### Technical details
+
+- Values of attributes have to fit `^[\w.%+-]{1,20}$`.
+
+## Step 4: The card of a place
+
+When the pointer rests on "figure 3.1", the card shows this figure. On a link to a section it shows the heading and the beginning, with
+the parts for the chosen processor only.
+
+### Prompt Context
+
+**User prompt (verbatim):** (see Step 1)
+
+**Assistant interpretation:** Part 3 of the design.
+
+**Inferred user intent:** Look at a figure from another page without losing the sentence.
+
+**Commit (code):** d219f72 — "The card of a place in an HTML text shows the figure or the section"
+
+### What I did
+
+- `htmltext.At` chooses the blocks. It is a function of the blocks alone, so it can be tested without a server.
+- A new kind of block, `part`, in `pkg/script/blocks.go` and `web/src/pages/blocks.tsx`. The card asks with `facet`.
+
+### Why
+
+- The blocks are written by the same function as in the text. So names in the figure are links, and the code has its colours.
+
+### What worked
+
+- Links to another chapter needed nothing: `Elsewhere` had already found in which file the place is.
+
+### What didn't work
+
+- The browser test for a section waited 8 seconds for a card that never came. The link was below the edge of the window. The test moved the
+  pointer there, which scrolled the page, and a card goes away when the page scrolls. That is right; the test scrolls first now.
+
+### What I learned
+
+- The limit for a section has to be counted after the other processors are left out. Otherwise a long part for x86 would leave an empty card
+  for Arm.
+
+### What was tricky to build
+
+- A heading directly below another heading. The card of "Two" would have been only its title, so a deeper heading stays as long as no words
+  have been shown.
+
+### What warrants a second pair of eyes
+
+- `At` gives nothing for everything up to the first `<h1>`. A file with its title at the end would have no cards.
+
+### What should be done in the future
+
+- N/A
+
+### Code review instructions
+
+- Begin with `pkg/htmltext/place.go` and its test.
+
+### Technical details
+
+- `GET /api/card?kind=text&id=book/ch3.html&place=s3-1&facet=arm`
+
+## Step 5: Comments on single lines of a listing
+
+Each line of a listing has a `+` of its own. A comment on it stands below this line, in Markdown and in HTML texts. This was the largest
+part, and its tests found a weakness that was there before.
+
+### Prompt Context
+
+**User prompt (verbatim):** (see Step 1)
+
+**Assistant interpretation:** Part 4 of the design.
+
+**Inferred user intent:** Ask about one line of a program in the book, and find the answer there.
+
+**Commit (code):** a4b99c3 — "Comments on single lines of a listing in a text"
+
+### What I did
+
+- The server writes `data-line` on a `<pre>`: the line of the file on which the code begins. `web/src/text/codelines.ts` makes an element of
+  each line.
+- `web/src/views/InCode.tsx` adds an element behind the line and lets React draw the comment in there.
+- The drag over numbers, which the view of a source file had, became a hook of its own: `web/src/views/usePick.ts`.
+- `keep` in `web/src/views/sections.ts` lets the blocks keep their identity when the file changes.
+- `web/e2e/lines.test.ts` with four tests.
+
+### Why
+
+- See "Where the comment stands" in the design. The string of the listing must not change while somebody writes.
+
+### What worked
+
+- The format of the comments did not change, and neither did the commands for agents. They get the number and the text of the line.
+
+### What didn't work
+
+- `TypeError: Cannot read properties of null (reading 'querySelectorAll')` in all four tests. The component with the effect was *inside* of
+  the block. React runs the effects of a child before the element around it is known. It stands behind the block now.
+- The cursor was lost when a new paragraph appeared above. The blocks were numbered by their position, so each block below became another
+  one. This was so before, and for comments on paragraphs, too. Blocks are now recognized by their text.
+- The lines of a listing were 15 pixels high instead of 20. I saw it in a picture of the page, and no test had noticed. `code` sets its font
+  with a short form that also resets the height of a line. A test measures it now.
+- I wrote my tests into `web/src/views/sections.test.ts` and did not see that this file existed. `git status` showed it as changed and not
+  as new. The five tests in it are back, and mine stand below them.
+
+### What I learned
+
+- In HTML a line break directly behind `<pre>` does not count, and one behind `<pre><code>` does. So the first line of the code depends on
+  where the line break is. `TestLinesOfCode` has eleven ways to begin a listing.
+
+### What was tricky to build
+
+- An element that is moved loses the cursor, even if it is the same element. `InCode` looks at which field has the cursor before the change,
+  and gives it back after the move.
+- A listing can begin in the first line of its block. Then the comment on the block and the one on the first line would have shared one
+  draft. The draft of a line has another key.
+
+### What warrants a second pair of eyes
+
+- `InCode` changes elements that React has made from a string. It adds only siblings of a line, and React does not look at them.
+- `keep` is greedy. If a new paragraph has the same text as one far below, the blocks between are taken for new. Nothing is wrong then, but
+  a cursor there is lost.
+
+### What should be done in the future
+
+- On a screen without a pointer, the `+` of a line is invisible, like the one of a paragraph. A long press opens the menu.
+
+### Code review instructions
+
+- Begin with `web/src/views/InCode.tsx`, then `codelines.ts`. The second test in `web/e2e/lines.test.ts` describes what must not happen.
+- `make test test-web`, then the browser tests. All 17 files with 64 tests passed.
+
+### Technical details
+
+- `<span class="cl" data-n="14"><button class="on"></button>code↵</span>`; the line break is inside, so that copied text is unchanged.

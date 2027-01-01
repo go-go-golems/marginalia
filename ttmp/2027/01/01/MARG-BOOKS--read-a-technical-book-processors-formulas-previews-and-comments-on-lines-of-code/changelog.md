@@ -7,3 +7,13 @@
 ## 2027-01-01
 
 Design: parts for one facet, MathML, cards of places and comments on lines of code, after a trial with a real book
+
+## 2027-01-01
+
+Built: parts for one facet (da74047), formulas (1ffc099), the card of a place (d219f72), comments on lines of a listing (a4b99c3)
+
+### Related Files
+
+- /home/manuel/code/wesen/go-go-golems/marginalia/pkg/htmltext/math.go — lists for MathML
+- /home/manuel/code/wesen/go-go-golems/marginalia/pkg/htmltext/place.go — what stands at a place
+- /home/manuel/code/wesen/go-go-golems/marginalia/web/src/views/InCode.tsx — comments within a listing
