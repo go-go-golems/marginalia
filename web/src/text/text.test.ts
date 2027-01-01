@@ -436,6 +436,17 @@ describe('files, lines and names become links', () => {
       names('```racket\n(map-all map_two x-map-all)\n(cart)\n```'),
     ).toEqual(['map-all', 'map_two', 'cart']);
   });
+  it('a name that is a part of a word in Racket', () => {
+    const h = (lang: string) =>
+      highlight(
+        '(c:map 1 x)',
+        lang,
+        { world, path: 'a.rkt' },
+        { links: [[1, 4, 0, 0]], names: [map] },
+      )[0]!.replace(/<a [^>]*>/g, '<a>');
+    expect(h('racket')).toBe('(<a>c:map</a> <span class="n">1</span> x)');
+    expect(h('c')).toContain('c:<a>map</a>');
+  });
   it('the earlier project, if the text speaks of it', () => {
     // two of our files are called main.c: then no guess, but devloop has only one
     expect(to('`main.c:3`', { path: 'x.md' })).toBe('');

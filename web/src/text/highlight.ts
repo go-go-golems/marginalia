@@ -273,7 +273,11 @@ export function highlight(
     return world.files.has(p) || world.old.has(p) ? p : '';
   };
   const name = (w: string) => {
-    const s = spots.get(lines.length + ':' + (i - from + 1));
+    const at = (k: number) =>
+      spots.get(lines.length + ':' + (i - from + 1 + k));
+    let s = at(0);
+    // c:total is total behind a prefix, and set-item-price! is made from item
+    for (let k = 1; L.lisp && !s && k < w.length; k++) s = at(k);
     if (s) {
       const n = known.names![s[2]]!,
         url = srcURL(world, n.path, n.line, 0, ctx.at);

@@ -1,0 +1,281 @@
+#!/usr/bin/env racket
+#lang racket/base
+;; Tells marginalia what the names in Racket files mean. In .marginalia.yaml:
+;;
+;;     names:
+;;       - files: "**/*.rkt"
+;;         command: [examples/racket-names]
+;;
+;; It gets the paths on its input, one in a line, and prints a definition or a use as JSON
+;; in each line. What a name means comes from check-syntax, with which DrRacket draws its
+;; arrows: it expands a file, so the macros of the file run. This program adds the kinds of
+;; names, and the methods of a class inside of this class. In (send x m), nobody knows the
+;; class of x, so m is left out unless x is this: no link is better than a wrong one.
+;;
+;; A file that cannot be expanded is left out, and so is one without #lang. What was found is
+;; kept in ~/.cache/racket/marginalia-racket-names until the file or one that it requires changes.
+(require drracket/check-syntax file/sha1 json racket/class racket/file racket/list racket/path
+         racket/port racket/string)
+
+(define top (simplify-path (current-directory)))
+(define ns (make-base-namespace)) ; one for all files: a module is compiled once
+
+(define (relative p) ; from the top of the repository, or #f
+  (define r (find-relative-path top (simplify-path p) #:more-than-root? #t))
+  (and (path? r) (relative-path? r) (not (regexp-match? #rx"^[.][.](/|$)" (path->string r)))
+       (path->string r)))
+
+;; ---- what check-syntax says
+
+(define found%
+  (class (annotations-mixin object%)
+    (super-new)
+    (field [definitions '()] [jumps '()] [arrows '()])
+    (define/override (syncheck:find-source-object stx)
+      (define s (syntax-source stx))
+      (and (path? s) s))
+    (define/override (syncheck:add-definition-target _src from to id _mods)
+      (set! definitions (cons (list from to (symbol->string id)) definitions)))
+    (define/override (syncheck:add-jump-to-definition _src from to id file _mods)
+      (when file (set! jumps (cons (list from to (symbol->string id) file) jumps))))
+    (define/override (syncheck:add-arrow/name-dup/pxpy _s from to _x _y _e use-from use-to _ex _ey
+                                                       _actual _level require? _dup)
+      (unless require? (set! arrows (cons (list from to use-from use-to) arrows))))))
+
+(define (expanded path)
+  (define in (open-input-file path))
+  (port-count-lines! in)
+  (define found (new found%))
+  (parameterize ([current-load-relative-directory (path-only path)]
+                 [current-namespace ns]
+                 [read-accept-reader #t]
+                 [current-output-port (open-output-nowhere)] ; a macro can print
+                 [current-annotations found])
+    (define-values (each done) (make-traversal ns (path-only path)))
+    (define stx (read-syntax path in))
+    (each (expand stx))
+    (done)
+    (close-input-port in)
+    (values found stx)))
+
+;; ---- what the text says: the kind of a definition, its last line, and methods
+
+(define (head stx)
+  (define l (and (syntax? stx) (syntax->list stx)))
+  (and l (pair? l) (identifier? (car l)) (syntax-e (car l))))
+(define (innermost stx) ; f for (f x) and for ((f x) y)
+  (define e (syntax-e stx))
+  (if (pair? e) (innermost (car e)) stx))
+(define (start stx) (sub1 (syntax-position stx)))
+(define (after stx) (+ (start stx) (syntax-span stx)))
+(define (tail l from [to (length l)]) ; what there is of it
+  (for/list ([x l] [i (in-naturals)] #:when (and (>= i from) (< i to))) x))
+(define (word stx) (and (identifier? stx) (symbol->string (syntax-e stx))))
+
+(define methods '(define/public define/override define/public-final define/override-final define/pubment
+                  define/augment define/augride define/overment define/private))
+
+(define (kind-of form)
+  (define l (syntax->list form))
+  (define h (symbol->string (head form)))
+  (define value (head (last l)))
+  (cond [(regexp-match? #rx"^(struct|define-(struct|type|signature))" h) "type"]
+        [(regexp-match? #rx"^define-(syntax|match-expander|simple-macro)" h) "macro"]
+        [(and (pair? (cdr l)) (pair? (syntax-e (cadr l))) (not (eq? (head form) 'define-values))) "function"]
+        [(memq value '(lambda λ case-lambda opt-lambda curry curryr compose)) "function"]
+        [(memq value '(class class* mixin interface unit)) "type"]
+        [else "variable"]))
+
+(struct class-of (name from to methods)) ; methods: names
+
+(define (forms stx) ; the definitions of a file, and its classes
+  (define definitions '())
+  (define classes '())
+  (let walk ([x stx] [name #f])
+    (define l (and (syntax? x) (syntax->list x)))
+    (when (and l (pair? l))
+      (define h (head x))
+      (define defines? (and h (pair? (cdr l)) (regexp-match? #rx"^(define|struct)" (symbol->string h))))
+      (when defines? (set! definitions (cons x definitions)))
+      (when (memq h '(class class*))
+        (set! classes
+              (cons (class-of (or name "") (start x) (after x)
+                              (for*/list ([m l] #:when (memq (head m) methods))
+                                (define form (syntax->list m))
+                                (cons (innermost (cadr form)) m)))
+                    classes)))
+      (for ([y l]) (walk y (if defines? (or (word (innermost (cadr l))) name) name)))))
+  (values definitions classes))
+
+;; ---- one file
+
+(define (read-file path rel)
+  (define-values (found stx) (expanded path))
+  (define text (file->string path))
+  (define lines ; where each one begins
+    (list->vector (cons 0 (map cdar (regexp-match-positions* #rx"(\n)" text #:match-select values)))))
+  (define (line-of pos) ; counted from 1
+    (let loop ([a 0] [b (vector-length lines)])
+      (define m (quotient (+ a b) 2))
+      (cond [(= (add1 a) b) b]
+            [(<= (vector-ref lines m) pos) (loop m b)]
+            [else (loop a m)])))
+  (define (place pos)
+    (define line (line-of pos))
+    (hasheq 'path rel 'line line 'col (add1 (- pos (vector-ref lines (sub1 line))))))
+  (define (stands? from to id) (and (<= to (string-length text)) (equal? (substring text from to) id)))
+  (define (call? from) ; a name can be a part of a word: (c:total x)
+    (and (> from 0)
+         (let ([before (string-ref text (sub1 from))])
+           (or (char=? before #\()
+               (and (not (char-whitespace? before)) (not (memv before (string->list ")[]{}\"',`;")))
+                    (call? (sub1 from)))))))
+  (define out '())
+  (define (say . parts) (set! out (cons (for*/fold ([h (hasheq)]) ([p parts] [(k v) p]) (hash-set h k v)) out)))
+  (define (use key from) (say (hasheq 'use key 'call (call? from)) (place from)))
+  (define-values (definitions classes) (forms stx))
+  (define (form-at pos) ; the smallest one around a name
+    (for/fold ([best #f]) ([d definitions]
+                           #:when (and (<= (start d) pos) (< pos (after d)))
+                           ;; in (define-syntax-rule (define-two a b) …), the inner list defines nothing
+                           #:unless (= pos (start (car (syntax->list d))))
+                           #:when (or (not best) (< (syntax-span d) (syntax-span best))))
+      d))
+  (define known (make-hasheqv)) ; a place in the text: what is there
+
+  (define in-classes ; the inner ones first
+    (for/list ([c (sort classes > #:key class-of-from)])
+      (cons c (for/hash ([m (class-of-methods c)] #:when (word (car m)))
+                (define from (start (car m)))
+                (define key (format "~a:~a.~a@~a" rel (class-of-name c) (word (car m)) from))
+                (hash-set! known from key)
+                (say (hasheq 'def key 'name (word (car m)) 'kind "function" 'of (class-of-name c)
+                             'last (line-of (sub1 (after (cdr m)))))
+                     (place from))
+                (values (syntax-e (car m)) key)))))
+  (for ([d (get-field definitions found)])
+    (define-values (from to id) (apply values d))
+    ;; a struct defines more names at the same place, and only one of them stands there. The
+    ;; others have it as a part: Int-value, set-Int-value!
+    (define part (and (not (stands? from to id)) (<= to (string-length text))
+                      (regexp-match-positions (regexp-quote (substring text from to)) id)))
+    (when part
+      (say (hasheq 'also (string-append rel ":" id) 'is (string-append rel ":" (substring text from to))
+                   'after (caar part))))
+    (when (and (stands? from to id) (not (hash-ref known from #f)))
+      (define form (form-at from))
+      (hash-set! known from (string-append rel ":" id))
+      (say (hasheq 'def (string-append rel ":" id) 'name id 'kind (if form (kind-of form) "variable")
+                   'last (if form (line-of (sub1 (after form))) (line-of from)))
+           (place from))))
+  (for ([j (get-field jumps found)])
+    (define-values (from to id file) (apply values j))
+    (define where (relative file))
+    (define at (- to (string-length id))) ; behind what (prefix-in …) puts before it
+    (when (and where (>= at from) (stands? at to id) (not (hash-ref known from #f)))
+      (hash-set! known from #t)
+      (use (string-append where ":" id) at)))
+  (for ([a (get-field arrows found)])
+    (define-values (from to use-from use-to) (apply values a))
+    (when (and (< from to) (<= to (string-length text)) (not (hash-ref known use-from #f)))
+      (define id (substring text from to))
+      (when (stands? use-from use-to id)
+        (unless (hash-ref known from #f)
+          (define key (format "~a:~a@~a" rel id from))
+          (hash-set! known from key)
+          (say (hasheq 'def key 'name id 'kind "local" 'last (line-of from)) (place from)))
+        (define key (hash-ref known from))
+        (when (string? key)
+          (hash-set! known use-from #t)
+          (use key use-from)))))
+  (for ([c+own in-classes]) ; where check-syntax says nothing
+    (define-values (c own) (values (car c+own) (cdr c+own)))
+    (let walk ([x stx])
+      (cond [(not (syntax? x)) (when (pair? x) (walk (car x)) (walk (cdr x)))]
+            [(and (identifier? x) (hash-ref own (syntax-e x) #f))
+             => (lambda (key)
+                  (define from (start x))
+                  (when (and (<= (class-of-from c) from) (< from (class-of-to c))
+                             (stands? from (after x) (word x)) (not (hash-ref known from #f)))
+                    (hash-set! known from #t)
+                    (use key from)))]
+            [(eq? (head x) 'quote) (void)]
+            ;; (super m) and (send x m) mean the method of another class, but (send this m) does not
+            [(memq (head x) '(super inner)) (for-each walk (tail (syntax->list x) 2))]
+            [(and (eq? (head x) 'send) (not (equal? (map word (tail (syntax->list x) 1 2)) '("this"))))
+             (for-each walk (append (tail (syntax->list x) 1 2) (tail (syntax->list x) 3)))]
+            [else (define e (syntax-e x)) (when (pair? e) (walk (car e)) (walk (cdr e)))])))
+  (reverse out))
+
+;; ---- what was found before
+
+(define cache (build-path (find-system-path 'cache-dir) "marginalia-racket-names"))
+(define this (resolved-module-path-name (variable-reference->resolved-module-path (#%variable-reference))))
+(define hashes (make-hash))
+(define (hash-of path)
+  (hash-ref! hashes path (lambda () (if (file-exists? path) (call-with-input-file path sha1) ""))))
+
+;; the files of this repository that a file requires, and those that these require
+(define (required path)
+  (define seen (make-hash))
+  (let walk ([p (simplify-path path)])
+    (unless (or (hash-ref seen p #f) (not (relative p)))
+      (hash-set! seen p #t)
+      (parameterize ([current-namespace ns])
+        (define all (with-handlers ([exn:fail? (lambda (_) '())]) (module->imports p)))
+        (for* ([level all] [i (cdr level)])
+          (define-values (name _) (module-path-index-split i))
+          (define r (resolved-module-path-name
+                     (module-path-index-resolve (module-path-index-join name (make-resolved-module-path p)))))
+          (define file (if (pair? r) (car r) r))
+          (when (path? file) (walk (simplify-path file)))))))
+  (hash-keys seen))
+
+(define (kept path rel)
+  (define file (build-path cache (string-append (sha1 (open-input-string (format "~a ~a ~a" (hash-of this) (version) path)))
+                                                ".rktd")))
+  (define old (and (file-exists? file)
+                   (with-handlers ([exn:fail? (lambda (_) #f)]) (call-with-input-file file read))))
+  (cond [(and old (for/and ([d (car old)]) (equal? (cdr d) (hash-of (string->path (car d)))))) (cdr old)]
+        [else
+         (define lines (read-file path rel))
+         ;; expanding a file does not make it a module that can be asked, so this looks at what it requires
+         (define all (cons path (append-map required (requires-of path))))
+         (make-directory* cache)
+         (call-with-atomic-output-file
+          file (lambda (out _)
+                 (write (cons (for/list ([p (remove-duplicates all)]) (cons (path->string p) (hash-of p))) lines) out)))
+         lines]))
+
+(define (requires-of path) ; "a.rkt" and (file "a.rkt"), wherever they stand in a (require …)
+  (define in (open-input-file path))
+  (define stx (parameterize ([read-accept-reader #t]) (begin0 (read in) (close-input-port in))))
+  (define out '())
+  (let walk ([x stx] [inside #f])
+    (cond [(and inside (string? x)) (set! out (cons (simplify-path (build-path (path-only path) x)) out))]
+          [(pair? x) (define in? (or inside (memq (car x) '(require lazy-require dynamic-require include))))
+                     (walk (car x) in?)
+                     (walk (cdr x) in?)]))
+  out)
+
+(define (module? path) ; (let ([x 1]) x) alone is no program
+  (regexp-match? #px"^(?:\\s|;[^\n]*\n|#!/[^\n]*\n)*(?:#lang|#reader|\\(module)" (file->string path)))
+
+(define all
+  (for/list ([rel (port->lines)] #:unless (string=? rel ""))
+    (define path (simplify-path (path->complete-path rel top)))
+    (with-handlers ([exn:fail? (lambda (e)
+                                 (eprintf "~a: ~a\n" rel (car (string-split (exn-message e) "\n" #:trim? #f)))
+                                 '())])
+      (if (module? path) (kept path rel) '()))))
+
+;; a use of Int-value, which (struct Int (value)) has made, is one of Int
+(define told (for*/hash ([lines all] [l lines] #:when (hash-ref l 'def #f)) (values (hash-ref l 'def) #t)))
+(define made (for*/hash ([lines all] [l lines] #:when (hash-ref l 'also #f)) (values (hash-ref l 'also) l)))
+(define (say l) (write-json l) (newline))
+(for* ([lines all] [l lines])
+  (define key (hash-ref l 'use #f))
+  (define from (hash-ref made key #f))
+  (cond [(or (hash-ref l 'def #f) (hash-ref told key #f)) (say l)]
+        [(and from (hash-ref told (hash-ref from 'is) #f))
+         (say (hash-set* l 'use (hash-ref from 'is) 'col (+ (hash-ref l 'col) (hash-ref from 'after))))]))
