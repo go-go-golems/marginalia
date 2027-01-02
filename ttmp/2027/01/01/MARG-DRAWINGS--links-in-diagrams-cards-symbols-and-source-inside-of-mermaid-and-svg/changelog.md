@@ -11,3 +11,7 @@ Links in Mermaid and SVG (a43eedd), the check reads diagrams (38f86ef), help and
 ### Related Files
 
 - web/src/text/drawing.ts — Links and names in a drawing
+
+## 2027-01-01
+
+Merged with pull request #16; ticket closed

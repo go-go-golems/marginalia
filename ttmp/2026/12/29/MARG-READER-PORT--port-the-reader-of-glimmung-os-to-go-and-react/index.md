@@ -1,7 +1,7 @@
 ---
 Title: Port the reader of Glimmung OS to Go and React
 Ticket: MARG-READER-PORT
-Status: active
+Status: complete
 Topics:
     - reader
 DocType: index
@@ -10,7 +10,7 @@ Owners: []
 RelatedFiles: []
 ExternalSources: []
 Summary: 'The beginning of Marginalia: the page for the labs of Glimmung OS as one Go program for any repository'
-LastUpdated: 2026-12-29T13:15:45.40653336-05:00
+LastUpdated: 2027-01-01T19:10:49.208037215-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
@@ -32,7 +32,7 @@ It is merged. The guide still explains the architecture, but newer parts have gu
 
 ## Status
 
-Current status: **active**
+Current status: **complete**
 
 ## Topics
 

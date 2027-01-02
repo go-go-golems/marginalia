@@ -7,4 +7,5 @@
 - [x] The check compared with the version before it, in five repositories
 - [x] Each copy compared with its image, in a book with 200 drawings
 - [x] Help pages, README with pictures, AGENT.md, front pages of the earlier tickets
-- [ ] Later: SVG files that a text shows as a picture
+
+For later, SVG files that a text shows as a picture: entry 11 in the list of ideas of MARG-UX.

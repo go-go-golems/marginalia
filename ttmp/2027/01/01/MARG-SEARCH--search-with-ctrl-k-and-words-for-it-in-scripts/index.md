@@ -1,7 +1,7 @@
 ---
 Title: Search with Ctrl-K, and words for it in scripts
 Ticket: MARG-SEARCH
-Status: active
+Status: complete
 Topics:
     - marginalia
     - reader
@@ -11,8 +11,8 @@ Intent: long-term
 Owners: []
 RelatedFiles: []
 ExternalSources: []
-Summary: 'Ctrl-K finds everything in a repository, and a script can add to it and order it'
-LastUpdated: 2027-01-01T15:33:57.704770492-05:00
+Summary: Ctrl-K finds everything in a repository, and a script can add to it and order it
+LastUpdated: 2027-01-01T19:07:48.893758802-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
@@ -32,7 +32,7 @@ script adds entries and answers, and says what comes first.
 
 ## Status
 
-Current status: **active**
+Current status: **complete**
 
 ## Topics
 

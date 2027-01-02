@@ -11,4 +11,4 @@
 - [x] SCIP, with TypeScript
 - [x] Help page, guidebook, browser test, Marginalia's own settings
 - [x] Report for the vault, reviewed by DeepSeek
-- [ ] Permission for Glimmung OS on Manuel's computer (`marginalia names allow`, by Manuel)
+- [x] Permission for Glimmung OS on Manuel's computer (`marginalia names allow`, by Manuel)

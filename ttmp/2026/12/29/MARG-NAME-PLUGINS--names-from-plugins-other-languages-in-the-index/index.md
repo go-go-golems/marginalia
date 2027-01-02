@@ -1,7 +1,7 @@
 ---
 Title: 'Names from plugins: other languages in the index'
 Ticket: MARG-NAME-PLUGINS
-Status: active
+Status: complete
 Topics:
     - marginalia
     - go
@@ -11,7 +11,7 @@ Owners: []
 RelatedFiles: []
 ExternalSources: []
 Summary: 'Programs that know a language say what a name means: clang, Go, SCIP, or a command of the repository'
-LastUpdated: 2026-12-29T15:20:15.688404854-05:00
+LastUpdated: 2027-01-01T19:10:49.396533368-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
@@ -33,7 +33,7 @@ repository. They run in the background, and only with the permission of the pers
 
 ## Status
 
-Current status: **active**
+Current status: **complete**
 
 ## Topics
 
