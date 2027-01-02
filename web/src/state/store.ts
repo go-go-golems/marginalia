@@ -65,14 +65,16 @@ function remember(now: RootState, was: RootState) {
 }
 
 // the browser tells a window what another one has written into the storage
-function keepDrafts(store: Store) {
+function hearDrafts(store: Store, take: (change: () => void) => void) {
   addEventListener('storage', e => {
     if (!e.key?.startsWith(DRAFT)) return;
     const key = e.key.slice(DRAFT.length),
       theirs = draftFrom(storage.get(e.key)),
       mine = store.getState().drafts[key];
     if (follows(key, mine, e.oldValue, theirs))
-      store.dispatch(theirs ? drafts.put(theirs) : drafts.ended(key));
+      take(() =>
+        store.dispatch(theirs ? drafts.put(theirs) : drafts.ended(key)),
+      );
   });
 }
 
@@ -82,13 +84,20 @@ export function makeStore() {
     preloadedState: remembered(),
     middleware: usual => usual().concat(api.middleware),
   });
-  let was = store.getState();
+  let was = store.getState(),
+    taking = false;
   store.subscribe(() => {
     const now = store.getState();
-    remember(now, was);
+    if (!taking) remember(now, was);
     was = now;
   });
-  keepDrafts(store);
+  // What comes from the storage is there already. To write it back could undo what the
+  // other window has written since
+  hearDrafts(store, change => {
+    taking = true;
+    change();
+    taking = false;
+  });
   return store;
 }
 export type Store = ReturnType<typeof makeStore>;
