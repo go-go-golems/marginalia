@@ -70,6 +70,19 @@ func (t *Thread) Locate(lines []string) (int, int, bool) {
 	return first, max(first, min(first+n-1, max(1, len(lines)))), false
 }
 
+// Nearest says where the lines of a comment are that nobody has saved yet: the place with the same
+// text that is nearest to the old one, or 0 if it is gone. web/src/state/drafts.ts has the same rule.
+func Nearest(lines, quote []string, line int) int {
+	best := 0
+	far := func(i int) int { return max(i-line, line-i) }
+	for i := 1; len(quote) > 0 && i+len(quote)-1 <= len(lines); i++ {
+		if same(lines[i-1:i-1+len(quote)], quote) && (best == 0 || far(i) < far(best)) {
+			best = i
+		}
+	}
+	return best
+}
+
 func same(a, b []string) bool {
 	for i := range a {
 		if a[i] != b[i] {

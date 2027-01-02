@@ -10,6 +10,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -28,7 +29,7 @@ const (
 	Comment = "comment"
 	Note    = "note" // to oneself. One without text is a bookmark
 	Colours = 8
-	version = 4
+	version = 5
 	around  = 3 // lines kept before and after the commented ones
 )
 
@@ -41,7 +42,8 @@ CREATE TABLE threads (
   quote TEXT, before TEXT, after TEXT,      -- the lines as they were, in JSON
   "commit" TEXT, resolved INTEGER NOT NULL DEFAULT 0, ts REAL NOT NULL,
   area TEXT,                                -- a frame in a picture: [x, y, w, h], from 0 to 1
-  seen TEXT);                               -- the picture's hash as it was
+  seen TEXT,                                -- the picture's hash as it was
+  nth TEXT);                                -- of several places with the words: [2, 3] is the 2nd of 3
 CREATE TABLE messages (
   id INTEGER PRIMARY KEY, thread TEXT NOT NULL REFERENCES threads(id),
   author TEXT NOT NULL,                     -- 'reader', or 'claude': the LLM
@@ -53,15 +55,15 @@ CREATE INDEX by_thread ON messages(thread);
 CREATE TABLE people (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, colour INTEGER NOT NULL,
   ts REAL NOT NULL);
-PRAGMA user_version = 4;
 `
 
-// areas are new in format 4
-const areas = `
-ALTER TABLE threads ADD COLUMN area TEXT;
-ALTER TABLE threads ADD COLUMN seen TEXT;
-PRAGMA user_version = 4;
-`
+// What a file of an older format lacks. It goes through all steps from its own on.
+var steps = map[int]string{
+	3: "ALTER TABLE threads ADD COLUMN area TEXT; ALTER TABLE threads ADD COLUMN seen TEXT",
+	4: "ALTER TABLE threads ADD COLUMN nth TEXT",
+}
+
+var setVersion = "PRAGMA user_version = " + strconv.Itoa(version)
 
 type Store struct {
 	Folder string
@@ -70,6 +72,12 @@ type Store struct {
 
 // Area is a frame in a picture.
 type Area = picture.Area
+
+// Nth says which place with the words is meant, if there are several: {2, 3} is the 2nd of 3.
+// They are counted in the text that a person sees of the lines.
+type Nth [2]int
+
+func (n Nth) Valid() bool { return n[0] >= 1 && n[0] <= n[1] }
 
 type Message struct {
 	ID     int64   `json:"id"`
@@ -93,6 +101,7 @@ type Thread struct {
 	Area     *Area     `json:"area"`
 	Seen     *string   `json:"-"`
 	Sel      *string   `json:"sel"`
+	Nth      *Nth      `json:"nth"`
 	Quote    []string  `json:"quote"`
 	Before   []string  `json:"before"`
 	After    []string  `json:"after"`
@@ -157,19 +166,27 @@ func (s *Store) prepare(ctx context.Context) error {
 		if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v); err != nil {
 			return err
 		}
-		switch v {
-		case version:
+		if v == version {
 			return nil
-		case 0:
-			if _, err := tx.ExecContext(ctx, schema); err != nil {
+		}
+		if v == 0 {
+			if _, err := tx.ExecContext(ctx, schema+setVersion); err != nil {
 				return err
 			}
 			return s.ignore()
-		case 3: // the file is the only copy of what people wrote, so it goes on
-			_, err := tx.ExecContext(ctx, areas)
-			return err
 		}
-		return errors.Errorf("has the format %d, and this program knows only %d", v, version)
+		// the file is the only copy of what people wrote, so it goes on
+		at := v
+		for ; steps[at] != ""; at++ {
+			if _, err := tx.ExecContext(ctx, steps[at]); err != nil {
+				return err
+			}
+		}
+		if at != version {
+			return errors.Errorf("has the format %d, and this program knows only %d", v, version)
+		}
+		_, err := tx.ExecContext(ctx, setVersion)
+		return err
 	})
 }
 
@@ -240,7 +257,7 @@ func (s *Store) Threads(ctx context.Context, kind string) ([]Thread, error) {
 	// one statement reads one state of the file, and needs no lock for writing
 	rows, err := s.db.QueryContext(ctx, `
 SELECT t.id, t.kind, t.path, t.line, t.end, t.url, t.title, t.sel, t.quote, t.before,
-  t.after, t."commit", t.resolved, t.ts, t.area, t.seen,
+  t.after, t."commit", t.resolved, t.ts, t.area, t.seen, t.nth,
   m.id, m.author, m.text, m.ts, m.person, m.ask, p.name, p.colour
 FROM threads t JOIN messages m ON m.thread = t.id LEFT JOIN people p ON p.id = m.person
 WHERE NOT m.withdrawn AND (?1 = '' OR t.kind = ?1) ORDER BY t.ts, t.id, m.id`, kind)
@@ -252,9 +269,9 @@ WHERE NOT m.withdrawn AND (?1 = '' OR t.kind = ?1) ORDER BY t.ts, t.id, m.id`, k
 	for rows.Next() {
 		var t Thread
 		var m Message
-		var quote, before, after, area sql.NullString
+		var quote, before, after, area, nth sql.NullString
 		if err := rows.Scan(&t.ID, &t.Kind, &t.Path, &t.Line, &t.End, &t.URL, &t.Title,
-			&t.Sel, &quote, &before, &after, &t.Commit, &t.Resolved, &t.TS, &area, &t.Seen,
+			&t.Sel, &quote, &before, &after, &t.Commit, &t.Resolved, &t.TS, &area, &t.Seen, &nth,
 			&m.ID, &m.Author, &m.Text, &m.TS, &m.Person, &m.Ask, &m.Name, &m.Colour); err != nil {
 			return nil, err
 		}
@@ -263,6 +280,11 @@ WHERE NOT m.withdrawn AND (?1 = '' OR t.kind = ?1) ORDER BY t.ts, t.id, m.id`, k
 			if area.Valid {
 				if err := json.Unmarshal([]byte(area.String), &t.Area); err != nil {
 					return nil, errors.Wrapf(err, "the area of %s", t.ID)
+				}
+			}
+			if nth.Valid {
+				if err := json.Unmarshal([]byte(nth.String), &t.Nth); err != nil {
+					return nil, errors.Wrapf(err, "the place of the words of %s", t.ID)
 				}
 			}
 			out = append(out, t)
@@ -314,6 +336,7 @@ type Draft struct {
 	Ask    bool
 }
 
+// say adds a message. One from a person opens the thread again.
 func say(ctx context.Context, tx *sql.Tx, thread string, d Draft) error {
 	var person any
 	if d.Person != "" {
@@ -321,6 +344,10 @@ func say(ctx context.Context, tx *sql.Tx, thread string, d Draft) error {
 	}
 	_, err := tx.ExecContext(ctx, `INSERT INTO messages (thread, author, text, ts, person, ask)
 VALUES (?, ?, ?, ?, ?, ?)`, thread, d.Author, d.Text, now(), person, asks(d.Text, d.Ask))
+	if err != nil || d.Author != Reader {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, "UPDATE threads SET resolved = 0 WHERE id = ?", thread)
 	return err
 }
 
@@ -329,11 +356,70 @@ type Place struct {
 	Path, URL, Title, Sel, Commit string
 	Line, End                     int // from 1; 0 for the file as a whole
 	Lines                         []string
+	Nth                           *Nth   // which place with the words Sel; nil if nobody has counted
 	Area                          *Area  // of a picture; nil for all of it
 	Seen                          string // the hash of the picture
 }
 
+// A Write is one thing to save: a new thread, a message on one, or another text for a message.
+type Write struct {
+	Thread  string // empty: a new one
+	Kind    string // of a new one: Comment or Note
+	At      Place  // what a new one is about
+	Message int64  // another text for this message; 0: one message more
+	Draft   Draft
+}
+
+// Refused says which of several things cannot be saved: a message that is not its author's to
+// change, or that has been answered.
+type Refused struct{ Items []int }
+
+func (r Refused) Error() string { return fmt.Sprintf("cannot be changed: %v", r.Items) }
+
+// SaveAll saves all of them or nothing, so who waits for comments gets all of them at once. It
+// gives the thread of each.
+func (s *Store) SaveAll(ctx context.Context, ws []Write) ([]string, error) {
+	ids, refused := make([]string, len(ws)), []int(nil)
+	err := s.do(ctx, func(tx *sql.Tx) error {
+		for i, w := range ws {
+			ids[i] = w.Thread
+			done, err := true, error(nil)
+			switch {
+			case w.Thread == "":
+				ids[i], err = begin(ctx, tx, w.Kind, w.At, w.Draft)
+			case w.Message != 0:
+				done, err = one(ctx, tx, "UPDATE messages SET text = ?4, ts = ?5, ask = ?6"+own+" AND NOT withdrawn",
+					w.Message, w.Thread, w.Draft.Person, w.Draft.Text, now(), asks(w.Draft.Text, w.Draft.Ask))
+			default:
+				err = say(ctx, tx, w.Thread, w.Draft)
+			}
+			if err != nil {
+				return err
+			}
+			if !done {
+				refused = append(refused, i)
+			}
+		}
+		if refused != nil {
+			return Refused{refused}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return ids, nil
+}
+
 func (s *Store) NewThread(ctx context.Context, kind string, at Place, d Draft) (string, error) {
+	ids, err := s.SaveAll(ctx, []Write{{Kind: kind, At: at, Draft: d}})
+	if err != nil {
+		return "", err
+	}
+	return ids[0], nil
+}
+
+func begin(ctx context.Context, tx *sql.Tx, kind string, at Place, d Draft) (string, error) {
 	b := make([]byte, 3)
 	if _, err := rand.Read(b); err != nil {
 		return "", err
@@ -359,7 +445,7 @@ func (s *Store) NewThread(ctx context.Context, kind string, at Place, d Draft) (
 		before = text(at.Lines[max(0, at.Line-1-around) : at.Line-1])
 		after = text(at.Lines[at.End:min(len(at.Lines), at.End+around)])
 	}
-	var area any
+	var area, nth any
 	if at.Area != nil {
 		j, err := json.Marshal(at.Area)
 		if err != nil {
@@ -367,27 +453,25 @@ func (s *Store) NewThread(ctx context.Context, kind string, at Place, d Draft) (
 		}
 		area = string(j)
 	}
-	return id, s.do(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO threads
-(id, kind, path, line, end, url, title, sel, quote, before, after, "commit", ts, area, seen)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, kind, null(at.Path), line, end, null(at.URL),
-			null(at.Title), null(at.Sel), quote, before, after, null(at.Commit), now(), area, null(at.Seen))
+	if at.Nth != nil {
+		j, err := json.Marshal(at.Nth)
 		if err != nil {
-			return err
+			return "", err
 		}
-		return say(ctx, tx, id, d)
-	})
+		nth = string(j)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO threads
+(id, kind, path, line, end, url, title, sel, quote, before, after, "commit", ts, area, seen, nth)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, kind, null(at.Path), line, end, null(at.URL),
+		null(at.Title), null(at.Sel), quote, before, after, null(at.Commit), now(), area, null(at.Seen), nth); err != nil {
+		return "", err
+	}
+	return id, say(ctx, tx, id, d)
 }
 
-// Say adds a message. One from a person opens the thread again.
 func (s *Store) Say(ctx context.Context, thread string, d Draft) error {
-	return s.do(ctx, func(tx *sql.Tx) error {
-		if err := say(ctx, tx, thread, d); err != nil || d.Author != Reader {
-			return err
-		}
-		_, err := tx.ExecContext(ctx, "UPDATE threads SET resolved = 0 WHERE id = ?", thread)
-		return err
-	})
+	_, err := s.SaveAll(ctx, []Write{{Thread: thread, Draft: d}})
+	return err
 }
 
 // Only its author can change a message, and only until the LLM has answered. One
@@ -396,8 +480,11 @@ const own = ` WHERE id = ?1 AND thread = ?2 AND author = 'reader'
  AND (person IS NULL OR person = ?3)
  AND id > (SELECT COALESCE(MAX(id), 0) FROM messages WHERE thread = ?2 AND author <> 'reader')`
 
-func (s *Store) one(ctx context.Context, q string, args ...any) (bool, error) {
-	r, err := s.db.ExecContext(ctx, q, args...)
+// one changes one row. True if there was such a row.
+func one(ctx context.Context, db interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}, q string, args ...any) (bool, error) {
+	r, err := db.ExecContext(ctx, q, args...)
 	if err != nil {
 		return false, err
 	}
@@ -408,13 +495,16 @@ func (s *Store) one(ctx context.Context, q string, args ...any) (bool, error) {
 // Withdraw takes a message back, or brings it back. The text stays in the file, and
 // nobody is shown it. True if it was done.
 func (s *Store) Withdraw(ctx context.Context, thread string, message int64, person string, value bool) (bool, error) {
-	return s.one(ctx, "UPDATE messages SET withdrawn = ?4"+own, message, thread, person, value)
+	return one(ctx, s.db, "UPDATE messages SET withdrawn = ?4"+own, message, thread, person, value)
 }
 
 // Edit changes a message. True if it was done.
 func (s *Store) Edit(ctx context.Context, thread string, message int64, d Draft) (bool, error) {
-	return s.one(ctx, "UPDATE messages SET text = ?4, ts = ?5, ask = ?6"+own+" AND NOT withdrawn",
-		message, thread, d.Person, d.Text, now(), asks(d.Text, d.Ask))
+	_, err := s.SaveAll(ctx, []Write{{Thread: thread, Message: message, Draft: d}})
+	if errors.As(err, &Refused{}) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 func (s *Store) Resolve(ctx context.Context, thread string, value bool) error {
