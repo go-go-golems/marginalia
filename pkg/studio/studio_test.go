@@ -3,9 +3,11 @@ package studio
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -169,6 +171,29 @@ INSERT INTO picture (person, key, name, sheet, file, at) VALUES ('mist', ?1, 'r'
 	close(stop)
 	require.NoError(t, <-done)
 	require.Greater(t, seen, 1)
+}
+
+// The desk writes into the file, waits for the disk, and only then others can see it. Who reads
+// in between gets the old state, and must not keep it as the new one.
+func TestWhatTheDeskHasSavedIsSeen(t *testing.T) {
+	s, desk := made(t)
+	ctx, stop := context.WithCancel(context.Background())
+	var others sync.WaitGroup
+	for range 3 {
+		others.Go(func() {
+			for ctx.Err() == nil {
+				_, _ = s.Now(ctx)
+			}
+		})
+	}
+	defer others.Wait()
+	defer stop()
+	for i := range 60 {
+		note := fmt.Sprint("note ", i)
+		_, err := desk.Exec("UPDATE round SET note = ?", note)
+		require.NoError(t, err)
+		require.Equal(t, note, now(t, s).Work("mist").Rounds[0].Note)
+	}
 }
 
 func TestNoStudio(t *testing.T) {
