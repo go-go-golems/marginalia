@@ -69,18 +69,24 @@ interface Lines {
   line?: number | null;
   end?: number | null;
 }
-// what is saved of a selection in these lines
-export function wordsIn(root: Element, on: Lines, range: Range): Chosen | null {
+// The words of a selection in these lines: all of them, and what is saved of them
+export function wordsIn(
+  root: Element,
+  on: Lines,
+  range: Range,
+): { all: string; saved: Chosen } | null {
   for (const { text, nodes } of textsOf(root, on.line, on.end)) {
     const some = nodes.filter(x => range.intersectsNode(x.node)),
       a = some[0],
       b = some.at(-1);
     if (!a || !b) continue;
-    const it = chosen(text, [
-      a.at + (a.node === range.startContainer ? range.startOffset : 0),
-      b.at + (b.node === range.endContainer ? range.endOffset : b.node.length),
-    ]);
-    if (it) return it;
+    const place: Place = [
+        a.at + (a.node === range.startContainer ? range.startOffset : 0),
+        b.at +
+          (b.node === range.endContainer ? range.endOffset : b.node.length),
+      ],
+      saved = chosen(text, place);
+    if (saved) return { all: text.slice(...place).trim(), saved };
   }
   return null;
 }

@@ -360,8 +360,8 @@ function TheRound({ w, round: r, picture }: { w: StudioWork } & Shown) {
           : null;
     if (e.shiftKey || !words) return; // the browser's own
     e.preventDefault();
-    const on = { url, ...words },
-      { sel } = words;
+    const on = { url, ...words.saved },
+      sel = words.all;
     showMenu({
       by: { x: e.clientX, y: e.clientY },
       items: [

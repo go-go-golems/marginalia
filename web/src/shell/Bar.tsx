@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { shallowEqual } from 'react-redux';
 import { People } from '../people/People.tsx';
 import { api } from '../api/client.ts';
-import { sendAside } from '../comments/actions.ts';
+import { MOST, sendAside } from '../comments/actions.ts';
 import { parse } from '../navigation/address.ts';
 import { dock, type Arrangement } from '../dock/slice.ts';
 import { aside } from '../state/drafts.ts';
@@ -144,10 +144,16 @@ function NotSent() {
         disabled={busy}
         onClick={() => {
           setBusy(true);
-          void send(sendAside(some)).finally(() => setBusy(false));
+          void send(sendAside(some.slice(0, MOST))).finally(() =>
+            setBusy(false),
+          );
         }}
       >
-        {some.length > 1 ? 'Send all' : 'Send'}
+        {some.length > MOST
+          ? `Send ${MOST}`
+          : some.length > 1
+            ? 'Send all'
+            : 'Send'}
       </button>
     </span>
   );

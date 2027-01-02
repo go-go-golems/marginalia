@@ -295,3 +295,38 @@ test('on a narrow screen, the bar keeps its place for the pages', async () => {
   await bar(p).locator('button').click();
   await bar(p).waitFor({ state: 'detached' });
 });
+
+test('more than one request can take are sent one after the other', async () => {
+  const p = await w.open('/comments'),
+    before = (await w.get('/api/threads')).length;
+  await p.evaluate(() => {
+    for (let i = 1; i <= 101; i++) {
+      const key = 'later:many' + i;
+      localStorage.setItem(
+        'draft:' + key,
+        JSON.stringify({
+          key,
+          home: 'comments',
+          kind: 'comment',
+          on: null,
+          text: 'Question ' + i,
+          ask: true,
+          later: true,
+          when: i,
+          once: key,
+        }),
+      );
+    }
+  });
+  await p.reload();
+  await expect
+    .poll(() => bar(p).innerText())
+    .toMatch(/^101 not sent\s*Send 100$/);
+  await bar(p).locator('button').click();
+  await expect.poll(() => bar(p).innerText()).toMatch(/^1 not sent\s*Send$/);
+  expect(await w.get('/api/threads')).toHaveLength(before + 100);
+  await aside(p, 'Question 101').waitFor();
+  await bar(p).locator('button').click();
+  await bar(p).waitFor({ state: 'detached' });
+  expect(await w.get('/api/threads')).toHaveLength(before + 101);
+});

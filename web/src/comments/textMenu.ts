@@ -70,8 +70,8 @@ export const textMenu =
     if (!first || !last) return;
     const spot = p.on(first, last),
       words = chosen && range && wordsIn(p.root, spot, range),
-      on = { ...spot, ...words },
-      sel = words?.sel,
+      on = { ...spot, ...words?.saved },
+      sel = words?.all,
       name = p.name(first, last),
       // a document has one address for each paragraph, a file for some lines
       lines = first.dataset.n && on.end > on.line ? '-' + on.end : '',

@@ -409,3 +409,29 @@ The same load then showed a second mistake, which was new in this branch. A wind
 
 - https://sqlite.org/walformat.html, section 2.1: bytes 0 to 47 are the information about the WAL, 48 to 95 a second copy, and from 96 on there are checkpoints and locks, which readers also write.
 - `comments.db` has no WAL. There the file changes while it is locked, so nobody can read the old state at that moment.
+
+## Step 8: The second review
+
+Codex read the branch once more and found two more mistakes, again real ones. One was made by me while the words came to have one source: "Copy" in the menu got only the first 2000 letters. The other was a dead end: with more than 100 finished comments, each attempt to send them was refused.
+
+### Prompt Context
+
+**User prompt (verbatim):** (see Step 1)
+
+**Assistant interpretation:** (see Step 6)
+
+**Inferred user intent:** (see Step 1)
+
+### Evidence and commits
+
+- `wordsIn` gives all words and what is saved of them. Test: "very many words are copied as a whole, and marked to their end" in `web/e2e/words.test.ts`.
+- The page sends at most 100 at once, and the button says so. The server takes as many bytes as 100 single requests, so what can be sent one by one can also be sent together. Tests: "more than one request can take are sent one after the other" in `web/e2e/later.test.ts`, and `TestSendAll`.
+- All of these tests failed before the repair.
+
+### Noteworthy decisions or failures
+
+- The copy test first failed for another reason: the paragraph was taller than the window, and the click went beside it. A test that fails before the repair has to fail at the right line.
+
+### Remaining requirements and next action
+
+- To merge the pull request, and then to replace the servers and the waiting commands together.

@@ -160,7 +160,7 @@ export function choose(all: Place[], nth: Nth | null): Place | null
 
 Two places can overlap: "aa" is in "aaa" twice. That does not matter, as long as both sides count in the same way. Empty words have no place.
 
-The server keeps at most 2000 letters of the words. So the page cuts them before it counts, and `nth` is about the words that are saved. When it draws such a mark, it goes on to the end of the last line, since the real end is not known.
+The server keeps at most 2000 letters of the words. ("Copy" in the same menu gets all of them, so `wordsIn` gives both.) So the page cuts them before it counts, and `nth` is about the words that are saved. When it draws such a mark, it goes on to the end of the last line, since the real end is not known.
 
 ## How a mark is drawn
 
@@ -303,7 +303,7 @@ POST /api/send
 ```
 
 An item without `thread` is a new comment, and has the same fields as `POST /api/threads`: also `at`, `area` for a frame on a picture, or `url` for something in the studio. One with only `text` and `ask` is a general question. An item with `thread` has the fields of
-`POST /api/threads/{thread}/{act}`, and `act` is `message` or `edit`. The single requests stay, and use the same functions of the server.
+`POST /api/threads/{thread}/{act}`, and `act` is `message` or `edit`. The single requests stay, and use the same functions of the server. One request takes at most 100 items. If there are more, the button says "Send 100", and the rest stays for the next time.
 
 The server works in two steps. First it **checks** each item: may this person see the file, are the lines still there, is the thread still there. This only reads. The result of a check is a `comments.Write`, which says what is to be saved:
 

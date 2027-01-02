@@ -99,8 +99,9 @@ export const giveUp =
     if (d.text.trim())
       toast('Discarded.', { name: 'Undo', run: () => send(drafts.put(d)) });
   };
-// Everything that was put aside, in one request: whoever waits for comments gets all of
-// them at once. If one cannot be saved, none is, and that one is open again.
+export const MOST = 100; // in one request, as in pkg/server/write.go
+// What was put aside, in one request: whoever waits for comments gets all of it at once. If
+// one cannot be saved, none is, and that one is open again. some: at most MOST
 export const sendAside =
   (some: Draft[]): Thunk<Promise<void>> =>
   async (send, state) => {

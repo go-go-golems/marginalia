@@ -18,14 +18,18 @@ int a = map(a, a);
 int b = map(a, a);
 \`\`\`
 `,
+  long = Array.from({ length: 700 }, (_, i) => 'word' + i).join(' '),
   w = useWindow({
     studio: true,
-    files: Object.fromEntries(
-      ['words', 'two', 'three', 'four', 'five'].map(f => [
-        `repo/docs/${f}.md`,
-        text,
-      ]),
-    ),
+    files: {
+      ...Object.fromEntries(
+        ['words', 'two', 'three', 'four', 'five'].map(f => [
+          `repo/docs/${f}.md`,
+          text,
+        ]),
+      ),
+      'repo/docs/long.md': `# Long\n\n${long}\n`,
+    },
   });
 const write = (s: string) => writeFileSync(join(w.repo, 'docs/words.md'), s);
 const comment = async (p: Page, words: string) => {
@@ -236,4 +240,21 @@ test('in a round and in a paper of the studio', async () => {
   await expect
     .poll(async () => (await marks(p)).join())
     .toContain(`[${some.trim()}]`);
+});
+
+test('very many words are copied as a whole, and marked to their end', async () => {
+  const p = await w.open('/doc/docs/long.md', {
+    viewport: { width: 1440, height: 2600 }, // all of it is visible
+    permissions: ['clipboard-read', 'clipboard-write'],
+  });
+  await select(p.locator('.blk.p'), 'word1 ', { to: 'word699' });
+  await p.getByRole('button', { name: 'Copy', exact: true }).last().click();
+  await expect
+    .poll(() => p.evaluate(() => navigator.clipboard.readText()))
+    .toBe(long.slice('word0 '.length));
+  await select(p.locator('.blk.p'), 'word1 ', { to: 'word699' });
+  await choose(p, 'Comment on');
+  await comment(p, 'Too long.');
+  await away(p);
+  await poll(p).toEqual([expect.stringMatching(/^said: .*word699\]$/)]);
 });

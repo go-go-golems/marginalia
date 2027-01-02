@@ -367,6 +367,11 @@ func TestSendAll(t *testing.T) {
 	was = all(ann)
 	refused(`{"thread":"`+ts[0].ID+`","act":"message","text":"x"}`, 0) // she does not know of it
 
+	// what can be sent one by one can also be sent together
+	long := `,{"text":"` + strings.Repeat("x", 190_000) + `"}`
+	f.ok(request{path: "/api/send", cookie: ann, body: `{"items":[{"text":"x"}` + strings.Repeat(long, 15) + `]}`}, &sent)
+	require.Len(t, sent.IDs, 16)
+
 	require.Equal(t, 400, f.do(request{path: "/api/send", body: `{"items":[]}`, cookie: ann}).Code)
 	require.Equal(t, 400, f.do(request{path: "/api/send", body: `[]`, cookie: ann}).Code)
 	require.Equal(t, 413, f.do(request{path: "/api/send", body: `{"items":[{}` + strings.Repeat(",{}", 100) + `]}`, cookie: ann}).Code)

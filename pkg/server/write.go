@@ -25,7 +25,7 @@ type ok struct {
 
 const (
 	longest = 200_000 // bytes of a request
-	most    = 100     // things in one that saves several
+	most    = 100     // things in one that saves several, as in web/src/comments/actions.ts
 )
 
 func (s *Server) read(r *http.Request, into any) error { return readUpTo(longest, r, into) }
@@ -131,7 +131,8 @@ func (s *Server) postAll(r *http.Request, who asker) (any, error) {
 			ID                *int64
 		}
 	}
-	if err := readUpTo(10*longest, r, &d); err != nil {
+	// what can be sent one by one can also be sent together
+	if err := readUpTo(most*longest, r, &d); err != nil {
 		return nil, err
 	}
 	if len(d.Items) == 0 {
