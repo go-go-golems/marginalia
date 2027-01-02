@@ -3,6 +3,7 @@
 import { type MouseEvent, type ReactNode, useEffect, useState } from 'react';
 import type { Picture, Round, StudioWork, Thread } from '../api/types.ts';
 import { beginOn, bookmark } from '../comments/actions.ts';
+import { wordsIn } from '../comments/words.ts';
 import { NewThread } from '../comments/Composer.tsx';
 import { threadURL } from '../comments/thread.ts';
 import { ThreadView } from '../comments/ThreadView.tsx';
@@ -343,15 +344,15 @@ function TheRound({ w, round: r, picture }: { w: StudioWork } & Shown) {
     artist = w.state === 'director' ? 'The art director' : 'The artist';
   const menu = (e: MouseEvent<HTMLElement>) => {
     const s = getSelection(),
-      sel = s?.toString().trim();
-    if (
-      e.shiftKey ||
-      !sel ||
-      !e.currentTarget.contains(s!.getRangeAt(0).commonAncestorContainer)
-    )
-      return; // the browser's own
+      range = s?.rangeCount && !s.isCollapsed ? s.getRangeAt(0) : null,
+      words =
+        range && e.currentTarget.contains(range.commonAncestorContainer)
+          ? wordsIn(e.currentTarget.closest('.round')!, {}, range)
+          : null;
+    if (e.shiftKey || !words) return; // the browser's own
     e.preventDefault();
-    const on = { url, sel };
+    const on = { url, ...words },
+      { sel } = words;
     showMenu({
       by: { x: e.clientX, y: e.clientY },
       items: [

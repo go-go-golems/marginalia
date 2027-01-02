@@ -1,12 +1,13 @@
 // The field for one draft. Its text is in the store, so it survives a reload, a
 // failed save, and that the text around it is drawn again.
-import { type FormEvent, type KeyboardEvent, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, useRef, useState } from 'react';
 import { why } from '../api/client.ts';
 import { type Draft, drafts, type Thing } from '../state/drafts.ts';
 import { useServer } from '../state/selectors.ts';
 import { useApp, useSend } from '../state/store.ts';
 import { save } from './actions.ts';
 import { mentionsLLM } from './thread.ts';
+import { useWords } from './words.ts';
 
 export function Composer({
   draftKey,
@@ -123,8 +124,11 @@ export function NewThread(props: {
   name: string;
   on?: Thing | null;
 }) {
+  const root = useRef<HTMLElement>(null);
+  // the selection is gone as soon as the field has the keyboard
+  useWords(root, props.on ?? {}, 'near');
   return (
-    <section className="thread fresh">
+    <section className="thread fresh" ref={root}>
       {props.on?.sel && <OnWords words={props.on.sel} />}
       <Composer {...props} />
     </section>

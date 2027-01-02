@@ -1,6 +1,7 @@
 // The server's answers, in RTK Query's cache. live/live.ts says when they are out
 // of date.
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
+import type { Nth } from '../text/places.ts';
 import type {
   Area,
   Brief,
@@ -34,6 +35,7 @@ export interface NewThread {
   end?: number;
   quote?: string[];
   sel?: string;
+  nth?: Nth;
   area?: Area;
   url?: string; // a page that is not a file
   title?: string;

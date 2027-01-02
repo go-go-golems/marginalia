@@ -98,13 +98,12 @@ function Source({
       const [line, end] = locate(lines, begun);
       return { ...begun, line, end, quote: lines.slice(line - 1, end) };
     }, [begun, lines]),
-    onLines = ([line, end]: Range, sel?: string): On => ({
+    onLines = ([line, end]: Range): On => ({
       path: f.path,
       at: f.at,
       line,
       end,
       quote: lines.slice(line - 1, end),
-      sel,
     }),
     ask = (r: Range) => send(beginOn(key, onLines(r), draft?.kind === 'note')),
     pick = usePick(LINES, on && [on.line, on.end], ask),
@@ -142,7 +141,7 @@ function Source({
                 a === b
                   ? 'line ' + a.dataset.n
                   : `lines ${a.dataset.n} to ${b.dataset.n}`,
-              on: (a, b, sel) => onLines([+a.dataset.n!, +b.dataset.n!], sel),
+              on: (a, b) => onLines([+a.dataset.n!, +b.dataset.n!]),
               draft: () => key,
             }),
           )

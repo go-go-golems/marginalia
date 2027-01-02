@@ -2,6 +2,7 @@
 // drawn again while somebody writes on it. It is only given up by the person.
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import type { Area } from '../api/types.ts';
+import type { Nth } from '../text/places.ts';
 
 // what a comment is about: a file or a page, and perhaps a part of it
 export interface Thing {
@@ -9,6 +10,7 @@ export interface Thing {
   at?: string;
   url?: string;
   sel?: string; // some words
+  nth?: Nth; // and which of their places
   area?: Area; // of a picture
 }
 // some lines of it, with their text: they may move
