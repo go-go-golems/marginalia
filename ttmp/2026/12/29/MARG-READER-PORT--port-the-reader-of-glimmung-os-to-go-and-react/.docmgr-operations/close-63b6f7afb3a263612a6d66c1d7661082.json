@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "digest": "f1feb39fdbffe7ddd9a9985d2b4b53e2e73a1ff89da8c263bf0b23ab5f3740f7",
+  "request": {
+    "ticket": "MARG-READER-PORT",
+    "status": "complete",
+    "intent": "",
+    "entry": "Glimmung OS uses Marginalia on port 8767 since 2026-12-29, and its old reader is removed (commit 19614d2 there); ticket closed"
+  },
+  "receipt": {
+    "sequence": 1,
+    "operation_id": "close-63b6f7afb3a263612a6d66c1d7661082",
+    "state": "committed",
+    "created_at": "2027-01-02T00:10:49.208112344Z",
+    "changed_paths": [
+      "changelog.md",
+      "index.md"
+    ],
+    "before": {
+      "changelog.md": "fd0ca73fd8218224871bb1e8feec0d9b542368695bcfe37b79d22c59517298fd",
+      "index.md": "864ee8f35e0f0f55bf71c0c1ae4e6172440ff5f21a9aa38536cb88616b8d5f57"
+    },
+    "after": {
+      "changelog.md": "ee8a831cdd4810a3b352878b1768ce258a4965e49af713c0215ec73e4efccc39",
+      "index.md": "dd09b65747835623877a990b9e41b4a3dfee074d7e332b0071ff65f492391ebf"
+    }
+  },
+  "changes": [
+    {
+      "path": "changelog.md",
+      "before": "fd0ca73fd8218224871bb1e8feec0d9b542368695bcfe37b79d22c59517298fd",
+      "after": "IyBDaGFuZ2Vsb2cKCiMjIDIwMjYtMTItMjkKCi0gSW5pdGlhbCB3b3Jrc3BhY2UgY3JlYXRlZAoKIyMgMjAyNi0xMi0yOQoKUGFnZSBpbiBSZWFjdCwgb25lIHByb2dyYW0gd2l0aCBpdCBpbnNpZGUsIG5hbWVzIGNvbW1hbmRzLCBSRUFETUUsIGd1aWRlYm9vaywgYnJvd3NlciB0ZXN0cwoKIyMgMjAyNi0xMi0yOQoKUmVwb3J0IGZvciB0aGUgdmF1bHQgd2l0aCBEZWVwU2VlaydzIHJldmlldzsgcHJpdmF0ZSBuYW1lcyByZW1vdmVkIGJlZm9yZSB0aGUgZmlyc3QgcHVzaAoKIyMgMjAyNy0wMS0wMQoKR2xpbW11bmcgT1MgdXNlcyBNYXJnaW5hbGlhIG9uIHBvcnQgODc2NyBzaW5jZSAyMDI2LTEyLTI5LCBhbmQgaXRzIG9sZCByZWFkZXIgaXMgcmVtb3ZlZCAoY29tbWl0IDE5NjE0ZDIgdGhlcmUpOyB0aWNrZXQgY2xvc2VkCg=="
+    },
+    {
+      "path": "index.md",
+      "before": "864ee8f35e0f0f55bf71c0c1ae4e6172440ff5f21a9aa38536cb88616b8d5f57",
+      "after": "LS0tClRpdGxlOiBQb3J0IHRoZSByZWFkZXIgb2YgR2xpbW11bmcgT1MgdG8gR28gYW5kIFJlYWN0ClRpY2tldDogTUFSRy1SRUFERVItUE9SVApTdGF0dXM6IGNvbXBsZXRlClRvcGljczoKICAgIC0gcmVhZGVyCkRvY1R5cGU6IGluZGV4CkludGVudDogbG9uZy10ZXJtCk93bmVyczogW10KUmVsYXRlZEZpbGVzOiBbXQpFeHRlcm5hbFNvdXJjZXM6IFtdClN1bW1hcnk6ICdUaGUgYmVnaW5uaW5nIG9mIE1hcmdpbmFsaWE6IHRoZSBwYWdlIGZvciB0aGUgbGFicyBvZiBHbGltbXVuZyBPUyBhcyBvbmUgR28gcHJvZ3JhbSBmb3IgYW55IHJlcG9zaXRvcnknCkxhc3RVcGRhdGVkOiAyMDI3LTAxLTAxVDE5OjEwOjQ5LjIwODAzNzIxNS0wNTowMApXaGF0Rm9yOiAiIgpXaGVuVG9Vc2U6ICIiCi0tLQoKIyBQb3J0IHRoZSByZWFkZXIgb2YgR2xpbW11bmcgT1MgdG8gR28gYW5kIFJlYWN0CgojIyBPdmVydmlldwoKVGhlIGJlZ2lubmluZyBvZiBNYXJnaW5hbGlhLiBUaGUgcGFnZSBvbiB3aGljaCB0aGUgbGFicyBvZiBHbGltbXVuZyBPUyB3ZXJlIHJlYWQgYmVjYW1lIG9uZSBwcm9ncmFtIGluIEdvLCB3aXRoIHRoZSBwYWdlIGluIFJlYWN0IGluc2lkZSwgdGhhdCB3b3JrcyBpbiBhbnkgZ2l0IHJlcG9zaXRvcnkuCkl0IGlzIG1lcmdlZC4gVGhlIGd1aWRlIHN0aWxsIGV4cGxhaW5zIHRoZSBhcmNoaXRlY3R1cmUsIGJ1dCBuZXdlciBwYXJ0cyBoYXZlIGd1aWRlcyBvZiB0aGVpciBvd24uCgotIGBkZXNpZ24tZG9jL2A6IHRoZSBndWlkZSwgd2l0aCB3aGF0IHdhcyBkZWNpZGVkIGFuZCB3aHkKLSBgcmVmZXJlbmNlLzAxLWRpYXJ5Lm1kYDogd2hhdCB3YXMgZG9uZSwgYW5kIHdoYXQgd2VudCB3cm9uZwoKIyMgS2V5IExpbmtzCgotICoqUmVsYXRlZCBGaWxlcyoqOiBTZWUgZnJvbnRtYXR0ZXIgUmVsYXRlZEZpbGVzIGZpZWxkCi0gKipFeHRlcm5hbCBTb3VyY2VzKio6IFNlZSBmcm9udG1hdHRlciBFeHRlcm5hbFNvdXJjZXMgZmllbGQKCiMjIFN0YXR1cwoKQ3VycmVudCBzdGF0dXM6ICoqY29tcGxldGUqKgoKIyMgVG9waWNzCgotIHJlYWRlcgoKIyMgVGFza3MKClNlZSBbdGFza3MubWRdKC4vdGFza3MubWQpIGZvciB0aGUgY3VycmVudCB0YXNrIGxpc3QuCgojIyBDaGFuZ2Vsb2cKClNlZSBbY2hhbmdlbG9nLm1kXSguL2NoYW5nZWxvZy5tZCkgZm9yIHJlY2VudCBjaGFuZ2VzIGFuZCBkZWNpc2lvbnMuCgojIyBTdHJ1Y3R1cmUKCi0gZGVzaWduLyAtIEFyY2hpdGVjdHVyZSBhbmQgZGVzaWduIGRvY3VtZW50cwotIHJlZmVyZW5jZS8gLSBQcm9tcHQgcGFja3MsIEFQSSBjb250cmFjdHMsIGNvbnRleHQgc3VtbWFyaWVzCi0gcGxheWJvb2tzLyAtIENvbW1hbmQgc2VxdWVuY2VzIGFuZCB0ZXN0IHByb2NlZHVyZXMKLSBzY3JpcHRzLyAtIFRlbXBvcmFyeSBjb2RlIGFuZCB0b29saW5nCi0gdmFyaW91cy8gLSBXb3JraW5nIG5vdGVzIGFuZCByZXNlYXJjaAotIGFyY2hpdmUvIC0gRGVwcmVjYXRlZCBvciByZWZlcmVuY2Utb25seSBhcnRpZmFjdHMK"
+    }
+  ]
+}
