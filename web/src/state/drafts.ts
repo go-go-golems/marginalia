@@ -29,6 +29,9 @@ interface Common {
   later?: boolean;
   home?: string; // the key that it had before it was put aside: where it is shown
   when?: number; // it was put aside
+  // Another one each time that it is put aside. The server saves it once under this name,
+  // also if two windows send it, or if the answer to the first attempt was lost
+  once?: string;
   problem?: string; // why it could not be sent
 }
 export type Draft = Common &
@@ -75,7 +78,7 @@ const slice = createSlice({
         payload: { key, as, on, when },
       }: PayloadAction<{
         key: string;
-        as: string;
+        as: string; // a name that nothing else has
         on: Thing | null; // with its lines as they are now
         when: number;
       }>,
@@ -88,7 +91,7 @@ const slice = createSlice({
         d.on = on ?? d.on;
         if (!d.home) d.key = as;
       }
-      s[d.key] = { ...d, home: homeOf(d, key), later: true, when };
+      s[d.key] = { ...d, home: homeOf(d, key), later: true, when, once: as };
     },
     again: (s, a: PayloadAction<string>) => {
       const d = s[a.payload];

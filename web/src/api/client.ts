@@ -131,7 +131,10 @@ export const api = createApi({
       invalidatesTags: ['State', 'Talk'],
     }),
     // all of them, or none
-    sendAll: b.mutation<{ ids: string[] }, (NewThread | OnThread)[]>({
+    sendAll: b.mutation<
+      { ids: string[] },
+      ((NewThread | OnThread) & { once?: string })[]
+    >({
       query: items => ({ url: 'send', method: 'POST', body: { items } }),
       invalidatesTags: ['State', 'Talk'],
     }),

@@ -85,29 +85,32 @@ export function wordsIn(root: Element, on: Lines, range: Range): Chosen | null {
   return null;
 }
 
-function rangeOf({ nodes }: Seen, [from, to]: Place): Range {
-  const a = nodes.findLast(x => x.at <= from)!,
-    b = nodes.findLast(x => x.at < to)!,
-    r = document.createRange();
-  r.setStart(a.node, from - a.at);
-  r.setEnd(b.node, to - b.at);
-  return r;
-}
+// One range for each node. A single one from the first to the last would also have the
+// comments that stand between them.
+const rangesOf = ({ nodes }: Seen, [from, to]: Place): Range[] =>
+  nodes
+    .filter(x => x.at < to && x.at + x.node.length > from)
+    .map(({ node, at }) => {
+      const r = document.createRange();
+      r.setStart(node, Math.max(from - at, 0));
+      r.setEnd(node, Math.min(to - at, node.length));
+      return r;
+    });
 interface Words extends Lines {
   sel?: string | null;
   nth?: Nth | null;
 }
-function find(root: Element, { line, end, sel, nth }: Words): Range | null {
+function find(root: Element, { line, end, sel, nth }: Words): Range[] {
   for (const seen of textsOf(root, line, end)) {
     const all = places(seen.text, sel ?? '');
     if (!all.length) continue;
     const it = choose(all, nth);
-    if (!it) return null;
+    if (!it) return [];
     // only the beginning of very many words is saved, and the rest is in the same lines
     const cut = [...sel!].length >= LONGEST;
-    return rangeOf(seen, cut ? [it[0], seen.text.trimEnd().length] : it);
+    return rangesOf(seen, cut ? [it[0], seen.text.trimEnd().length] : it);
   }
-  return null;
+  return [];
 }
 
 // said: open comments. noted: what one has written to oneself. near: the one under the
@@ -123,12 +126,8 @@ function highlightOf(how: How) {
   }
   return h;
 }
-// when its text is replaced, a range is left without any, and nobody is told
-const isWhole = (r: Range) =>
-  !r.collapsed &&
-  [r.startContainer, r.endContainer].every(
-    x => x instanceof Text && x.isConnected,
-  );
+const isInComment = (x: Node) =>
+  !!(x instanceof Element ? x : x.parentElement)?.closest('.thread');
 
 // Marks the words of a comment in the text around it, as long as the comment is there.
 export function useWords(
@@ -142,19 +141,23 @@ export function useWords(
     if (!root || !sel || !how || !globalThis.CSS?.highlights) return;
     const h = highlightOf(how),
       nth: Nth | null = which && of ? [which, of] : null;
-    let range: Range | null = null;
-    const look = () => {
-      if (range && isWhole(range)) return;
-      if (range) h.delete(range);
-      range = find(root, { line, end, sel, nth });
-      if (range) h.add(range);
+    let ranges: Range[] = [];
+    const draw = (now: Range[]) => {
+      ranges.forEach(r => h.delete(r));
+      ranges = now;
+      ranges.forEach(r => h.add(r));
     };
+    const look = () => draw(find(root, { line, end, sel, nth }));
     look();
-    const eye = new MutationObserver(look);
-    eye.observe(root, { childList: true, subtree: true });
+    // Every change of the text counts, also in another line of the comment: there can be
+    // more or fewer places then. And when its text is replaced, a range is left empty.
+    const eye = new MutationObserver(all => {
+      if (!all.every(x => isInComment(x.target))) look();
+    });
+    eye.observe(root, { childList: true, characterData: true, subtree: true });
     return () => {
       eye.disconnect();
-      if (range) h.delete(range);
+      draw([]);
     };
   }, [comment, line, end, sel, which, of, how]);
 }

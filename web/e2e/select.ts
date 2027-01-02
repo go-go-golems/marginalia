@@ -43,19 +43,44 @@ export async function select(
 export const choose = (p: Page, name: string) =>
   p.locator('.menu button', { hasText: name }).click();
 
-// the marked words, each with the letters in front of it
+// the marked words, each with the letters in front of it. Words in several elements have
+// several ranges, which belong together if there is no other text of the file between them
 export const marks = (p: Page) =>
   p.evaluate(() => {
-    const out: string[] = [];
-    for (const how of ['said', 'noted', 'near'])
-      for (const r of CSS.highlights.get(how) ?? []) {
-        const before = document.createRange(),
-          e = r.startContainer.parentElement!.closest('.blk, .tx, .cl, .say')!;
-        before.setStart(e, 0);
-        before.setEnd(r.startContainer, r.startOffset);
-        out.push(
-          `${how}: ${before.toString().replace(/\s+/g, ' ').slice(-12).trimStart()}[${r.toString().replace(/\s+/g, ' ')}]`,
-        );
+    const out: string[] = [],
+      one = (s: string) => s.replace(/\s+/g, ' '),
+      between = (a: Range, b: Range) => {
+        const r = document.createRange();
+        r.setStart(a.endContainer, a.endOffset);
+        r.setEnd(b.startContainer, b.startOffset);
+        const part = r.cloneContents();
+        part
+          .querySelectorAll('button, .thread, .incode, .no')
+          .forEach(e => e.remove());
+        return r.collapsed && a.endContainer !== b.startContainer
+          ? 'not in this order'
+          : part.textContent;
+      };
+    for (const how of ['said', 'noted', 'near']) {
+      let last: Range | null = null;
+      for (const x of CSS.highlights.get(how) ?? []) {
+        const r = x as Range;
+        if (last && !between(last, r).trim()) {
+          const space = between(last, r) && ' ';
+          out.push(out.pop()!.slice(0, -1) + space + one(r.toString()) + ']');
+        } else {
+          const before = document.createRange(),
+            e = r.startContainer.parentElement!.closest(
+              '.blk, .tx, .cl, .say',
+            )!;
+          before.setStart(e, 0);
+          before.setEnd(r.startContainer, r.startOffset);
+          out.push(
+            `${how}: ${one(before.toString()).slice(-12).trimStart()}[${one(r.toString())}]`,
+          );
+        }
+        last = r;
       }
+    }
     return out;
   });

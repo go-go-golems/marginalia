@@ -267,6 +267,9 @@ func TestFormat4(t *testing.T) {
 	id, err := f.NewThread(f.ctx, Comment, Place{Path: "a.py", Sel: "the", Nth: &Nth{2, 3}}, Draft{"which?", Reader, "", true})
 	require.NoError(t, err)
 	require.Equal(t, Nth{2, 3}, *f.one(id).Nth)
+	was, err := f.Sent(f.ctx, "a")
+	require.NoError(t, err)
+	require.False(t, was)
 }
 
 func TestNth(t *testing.T) {
@@ -331,6 +334,57 @@ func TestSaveAllOrNothing(t *testing.T) {
 	require.Len(t, ids, 3)
 	require.Equal(t, "changed", f.one(hers).Messages[0].Text)
 	require.False(t, f.one(his).Resolved, "a message of a person opens it again")
+}
+
+// Two windows send the same, or one sends it again because it has not heard of the first time.
+func TestOnce(t *testing.T) {
+	f := open(t, t.TempDir())
+	his := f.ask("his", "bob", true)
+	named := func(once, text string) Write {
+		return Write{Once: once, Kind: Comment, Draft: Draft{text, Reader, "ann", true}}
+	}
+	ws := []Write{named("a", "first"), {Once: "b", Thread: his, Draft: Draft{"and here?", Reader, "ann", true}}}
+	type result struct {
+		ids []string
+		err error
+	}
+	got := make(chan result)
+	for range 2 {
+		other := open(t, f.Folder)
+		go func() {
+			ids, err := other.SaveAll(f.ctx, ws)
+			got <- result{ids, err}
+		}()
+	}
+	one, two := <-got, <-got
+	require.NoError(t, one.err)
+	require.NoError(t, two.err)
+	require.Equal(t, one.ids, two.ids)
+	count := func() int {
+		all, err := f.Threads(f.ctx, "")
+		require.NoError(t, err)
+		n := 0
+		for _, th := range all {
+			n += len(th.Messages)
+		}
+		return n
+	}
+	require.Equal(t, 3, count())
+	// one more in the same request is saved
+	ids, err := f.SaveAll(f.ctx, append(ws, named("c", "second"), named("", "no name"), named("", "no name")))
+	require.NoError(t, err)
+	require.Equal(t, one.ids, ids[:2])
+	require.Equal(t, 6, count())
+
+	// what was refused has not been sent
+	hers := Write{Once: "d", Thread: his, Message: f.one(his).Messages[0].ID, Draft: Draft{"x", Reader, "ann", true}}
+	_, err = f.SaveAll(f.ctx, []Write{named("e", "third"), hers})
+	require.Equal(t, Refused{[]int{1}}, err)
+	for once, want := range map[string]bool{"a": true, "b": true, "c": true, "d": false, "e": false, "": false} {
+		was, err := f.Sent(f.ctx, once)
+		require.NoError(t, err)
+		require.Equal(t, want, was, once)
+	}
 }
 
 func TestNearest(t *testing.T) {

@@ -137,7 +137,7 @@ The file has a new column, and so a new format. A file of before is changed when
 
 ### What should be done in the future
 
-- If the connection breaks after the saving, the page does not know it, and the person sends twice. This is so for single comments, too.
+- If the connection breaks after the saving, the page does not know it, and the person sends twice. This is so for single comments, too. (Step 6 repairs it for "Send all".)
 
 ### Code review instructions
 
@@ -296,3 +296,57 @@ The guidebook tells the LLM that several comments can arrive together, and that 
 ### Remaining requirements and next action
 
 - The pull request and its review. After it is merged, the servers and the waiting commands have to be replaced together.
+
+## Step 6: What the review of the pull request found
+
+Codex named three mistakes, and all three were real. Each has a test now that failed before the repair. The security scan of GitHub did not like that two constant pieces of SQL were put together in a call, so they are two calls now.
+
+### Prompt Context
+
+**User prompt (verbatim):** (see Step 1)
+
+**Assistant interpretation:** A pull request is ready when its comments are read and handled.
+
+**Inferred user intent:** (see Step 1)
+
+### What I did
+
+- **Two windows that send at the same moment saved everything twice.** The event `storage` only helps after the first request is done. Each finished comment now has a name, `once`, and the store remembers the names in the table `sent`.
+- **A mark stayed although the number of places had changed.** The hook asked only whether its range still had text. Now it searches again after each change of the text.
+- **Words over two paragraphs also marked the comment between them.** A range goes from its first to its last letter, with everything that is there. Now there is one range for each text node.
+
+### Why
+
+- The memory is in the database and not in the server, because then it is part of the same transaction, and still there after a restart.
+
+### What worked
+
+- The memory also settles something that the guide had left open: a connection that breaks after the saving.
+
+### What didn't work
+
+- In `go test ./pkg/comments`, without the look into `sent`, the second of two requests fails with `UNIQUE constraint failed: sent.once`. So the test notices it.
+
+### What I learned
+
+- `isWhole(range)` answered a question that was too small: whether the mark is still on a text, and not whether it is still the right one.
+
+### What was tricky to build
+
+- An item that is sent a second time can look wrong by then: the LLM has answered it, or has changed the line. So the names are looked up before the check.
+
+### What warrants a second pair of eyes
+
+- `before` and `SaveAll` in `pkg/comments/store.go`.
+
+### What should be done in the future
+
+- N/A
+
+### Code review instructions
+
+- `TestOnce` in `pkg/comments/store_test.go`; "two windows that send at the same moment save it once" in `web/e2e/later.test.ts`.
+
+### Technical details
+
+- No file with format 5 was in use yet, so the table came into the same step from 4 to 5.

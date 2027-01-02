@@ -55,12 +55,16 @@ CREATE INDEX by_thread ON messages(thread);
 CREATE TABLE people (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, colour INTEGER NOT NULL,
   ts REAL NOT NULL);
+` + sent
+
+// What was saved already, by the name that the page gave it: see Write.Once.
+const sent = `CREATE TABLE sent (once TEXT PRIMARY KEY, thread TEXT NOT NULL);
 `
 
 // What a file of an older format lacks. It goes through all steps from its own on.
 var steps = map[int]string{
 	3: "ALTER TABLE threads ADD COLUMN area TEXT; ALTER TABLE threads ADD COLUMN seen TEXT",
-	4: "ALTER TABLE threads ADD COLUMN nth TEXT",
+	4: "ALTER TABLE threads ADD COLUMN nth TEXT; " + sent,
 }
 
 var setVersion = "PRAGMA user_version = " + strconv.Itoa(version)
@@ -170,7 +174,10 @@ func (s *Store) prepare(ctx context.Context) error {
 			return nil
 		}
 		if v == 0 {
-			if _, err := tx.ExecContext(ctx, schema+setVersion); err != nil {
+			if _, err := tx.ExecContext(ctx, schema); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, setVersion); err != nil {
 				return err
 			}
 			return s.ignore()
@@ -368,6 +375,9 @@ type Write struct {
 	At      Place  // what a new one is about
 	Message int64  // another text for this message; 0: one message more
 	Draft   Draft
+	// A name that nothing else has, or empty. What is sent a second time under it is not
+	// saved again: from another window, or because the answer to the first one was lost.
+	Once string
 }
 
 // Refused says which of several things cannot be saved: a message that is not its author's to
@@ -382,8 +392,16 @@ func (s *Store) SaveAll(ctx context.Context, ws []Write) ([]string, error) {
 	ids, refused := make([]string, len(ws)), []int(nil)
 	err := s.do(ctx, func(tx *sql.Tx) error {
 		for i, w := range ws {
+			was, err := before(ctx, tx, w.Once)
+			if err != nil {
+				return err
+			}
+			if was != "" {
+				ids[i] = was
+				continue
+			}
 			ids[i] = w.Thread
-			done, err := true, error(nil)
+			done := true
 			switch {
 			case w.Thread == "":
 				ids[i], err = begin(ctx, tx, w.Kind, w.At, w.Draft)
@@ -399,6 +417,11 @@ func (s *Store) SaveAll(ctx context.Context, ws []Write) ([]string, error) {
 			if !done {
 				refused = append(refused, i)
 			}
+			if w.Once != "" {
+				if _, err := tx.ExecContext(ctx, "INSERT INTO sent VALUES (?, ?)", w.Once, ids[i]); err != nil {
+					return err
+				}
+			}
 		}
 		if refused != nil {
 			return Refused{refused}
@@ -409,6 +432,27 @@ func (s *Store) SaveAll(ctx context.Context, ws []Write) ([]string, error) {
 		return nil, err
 	}
 	return ids, nil
+}
+
+// Sent says whether something was saved under this name.
+func (s *Store) Sent(ctx context.Context, once string) (bool, error) {
+	was, err := before(ctx, s.db, once)
+	return was != "", err
+}
+
+// before gives the thread of what was saved under this name, or nothing.
+func before(ctx context.Context, db interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}, once string) (string, error) {
+	var thread string
+	if once == "" {
+		return "", nil
+	}
+	err := db.QueryRowContext(ctx, "SELECT thread FROM sent WHERE once = ?", once).Scan(&thread)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return thread, err
 }
 
 func (s *Store) NewThread(ctx context.Context, kind string, at Place, d Draft) (string, error) {

@@ -21,7 +21,10 @@ int b = map(a, a);
   w = useWindow({
     studio: true,
     files: Object.fromEntries(
-      ['words', 'two', 'three', 'four'].map(f => [`repo/docs/${f}.md`, text]),
+      ['words', 'two', 'three', 'four', 'five'].map(f => [
+        `repo/docs/${f}.md`,
+        text,
+      ]),
     ),
   });
 const write = (s: string) => writeFileSync(join(w.repo, 'docs/words.md'), s);
@@ -106,6 +109,38 @@ test('over two paragraphs, a link and code, without the button between them', as
     'waits for map() in the file, and the reader goes on.\nA second',
   );
   expect([t.line, t.end, t.nth]).toEqual([3, 6, [1, 1]]);
+
+  // a comment that stands between the two is not one of these words
+  await select(p.locator('.blk.p').first(), 'First');
+  await choose(p, 'Comment on');
+  await comment(p, 'Between them.');
+  await away(p);
+  await poll(p).toHaveLength(2);
+  expect(await marks(p)).toContain(mark);
+  expect(
+    await p.evaluate(() => {
+      const all = [...document.querySelectorAll('.thread')];
+      return [...CSS.highlights.get('said')!].some(r =>
+        all.some(e => (r as Range).intersectsNode(e)),
+      );
+    }),
+  ).toBe(false);
+});
+
+test('a mark goes away if another line of the comment changes the number of places', async () => {
+  const p = await w.open('/doc/docs/five.md');
+  await select(p.locator('.blk.p').first(), 'the reader', { nth: 2 });
+  await choose(p, 'Comment on');
+  await comment(p, 'The second.');
+  const q = await w.open('/src/docs/five.md');
+  await poll(q).toEqual(['said: asks. Then [the reader]']);
+  // the third one is in the next line, and the line with the mark stays as it is
+  writeFileSync(
+    join(w.repo, 'docs/five.md'),
+    text.replace('and the reader goes', 'and she goes'),
+  );
+  await q.locator('.ln', { hasText: 'and she goes' }).waitFor();
+  await poll(q).toEqual([]);
 });
 
 test('in a listing, in the source and in HTML', async () => {

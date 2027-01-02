@@ -351,6 +351,16 @@ func TestSendAll(t *testing.T) {
 	for _, act := range []string{"resolve", "withdraw", "delete", ""} {
 		refused(`{"thread":"`+hers+`","act":"`+act+`","id":1,"text":"x"}`, 0)
 	}
+	// the answer was lost, and meanwhile the line is another one
+	once := `{"items":[` + strings.Replace(strings.Replace(line, "def start", "def begin", 1), "{", `{"once":"n1",`, 1) + `]}`
+	var first struct{ IDs []string }
+	f.ok(request{path: "/api/send", cookie: ann, body: once}, &first)
+	was = all(ann)
+	require.NoError(t, os.WriteFile(filepath.Join(f.root, "a.py"), []byte("def last():\n    pass\n"), 0o600))
+	f.ok(request{path: "/api/send", cookie: ann, body: once}, &sent)
+	require.Equal(t, first.IDs, sent.IDs)
+	require.Equal(t, was, all(ann), "it is not saved a second time")
+
 	f.ok(request{path: "/api/threads", cookie: bob, body: `{"kind":"note","text":"private"}`}, nil)
 	ts, err := f.store.Threads(context.Background(), comments.Note)
 	require.NoError(t, err)

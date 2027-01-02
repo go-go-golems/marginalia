@@ -198,7 +198,8 @@ Each comment marks its own words. `ThreadView` (a thread) and `NewThread` (a dra
 useWords(element, { line, end, sel, nth }, how)     // how: 'said', 'noted', 'near' or null
 ```
 
-It goes from the comment's element up to the text around it (`.lines`, `.prose` or `.round`), finds the range, and gives it to the highlight `how`. When the comment goes away, or `how` changes, it takes the range back. On a page that has the comment
+It goes from the comment's element up to the text around it (`.lines`, `.prose` or `.round`), finds the words, and gives them to the highlight `how`: one range for each text node. One range for all of them would be simpler, but if the words go through two paragraphs, the
+comment that stands between the two would be marked as well. When the comment goes away, or `how` changes, it takes the ranges back. On a page that has the comment
 but not the text, such as the list of all comments, there is no text around it, and nothing happens.
 
 A range is tied to the elements of the page. What becomes of it when the page changes was tried, too:
@@ -209,11 +210,12 @@ A range is tied to the elements of the page. What becomes of it when the page ch
 | another paragraph changes | as before |
 | its own paragraph changes | **empty**: its text has been replaced |
 
-The last case gives no message. So the hook also watches the text with a `MutationObserver`, which the browser calls after elements were added or removed. It then asks whether its range still has text at both ends. Only if not, it searches again.
+The last case gives no message. So the hook also watches the text with a `MutationObserver`, which the browser calls after something was added, removed or changed. It then searches again. It is not enough to ask whether the range still has its text: if
+another line of the comment has changed, there can be more or fewer places now, and then the mark has to go. Changes inside of comments do not count, since nobody searches there. In a file of 5000 lines with 50 comments, one search for all of them takes 20 ms.
 
 ## What is saved
 
-`nth` is a new column of the table `threads`, as JSON, like `area`, the frame on a picture. So the file gets the format 5. A file with format 4 is brought to 5 when the program opens it, by one `ALTER TABLE … ADD COLUMN`, which touches no row.
+`nth` is a new column of the table `threads`, as JSON, like `area`, the frame on a picture. So the file gets the format 5. A file with format 4 is brought to 5 when the program opens it, by one `ALTER TABLE … ADD COLUMN`, which touches no row, and by one new table, `sent`, which belongs to part 2.
 
 This has a price, which is known from format 4: a program of before refuses the file and says so. Server and waiting commands have to be replaced together, as the guidebook says. An additional column would not hurt an old program, and one could
 leave the number of the format as it is. But then a file would no longer say which columns it has, and each program would have to look.
@@ -313,6 +315,7 @@ type Write struct {
 	At      Place  // what a new one is about
 	Message int64  // another text for this message; 0: a message more
 	Draft   Draft
+	Once    string // a name that nothing else has; what has it is saved once
 }
 
 // SaveAll saves all of them or nothing. So who waits for comments gets all of them at once.
@@ -321,6 +324,10 @@ func (s *Store) SaveAll(ctx context.Context, ws []Write) ([]string, error)
 ```
 
 Then it **saves** all of them with `SaveAll`, in one transaction. `NewThread`, `Say` and `Edit`, which save one thing, are this function with one `Write`, so there is one way into the file.
+
+An item can also have a field `once`, a name that nothing else has. The page gives a comment a new one each time that it is put aside. `SaveAll` writes the name into the table `sent`, in the same transaction, and skips an item whose name is there already. So if two windows press "Send all" at the
+same moment, the second request finds that everything is saved, and gets the same answer as the first. The same holds if the connection breaks after the server has saved and before the page knows it: the person presses "Send all" once more, and nothing is saved twice. This is looked up before the
+check, because the LLM may have changed the lines by then.
 
 One thing can still go wrong in the second step. A message can only be changed until the LLM has answered it, and the LLM can do so between the two steps. This condition is part of the SQL statement. If it does not hold, `SaveAll` takes everything back.
 
@@ -402,6 +409,6 @@ All of it is built, in this order. The diary, `reference/01-diary.md`, says what
 
 ## What stays open
 
-- If the connection breaks after the server has saved and before the page knows it, the drafts stay, and would be saved a second time. This is so for single comments, too.
+- If the connection breaks after the server has saved a single comment and before the page knows it, the draft stays, and would be saved a second time. What is sent with "Send all" is safe from this.
 - A picture can be made anew while a comment on it is put aside. The comment is then about the new one. The page cannot notice this yet, because it does not know which picture the person has seen.
 - Who uses two browsers has the drafts only in the one where they were written.

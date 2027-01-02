@@ -127,8 +127,8 @@ func (s *Server) postAll(r *http.Request, who asker) (any, error) {
 	var d struct {
 		Items []struct {
 			newThread
-			Thread, Act string
-			ID          *int64
+			Thread, Act, Once string
+			ID                *int64
 		}
 	}
 	if err := readUpTo(10*longest, r, &d); err != nil {
@@ -147,11 +147,20 @@ func (s *Server) postAll(r *http.Request, who asker) (any, error) {
 	}
 	ws, bad := make([]write, len(d.Items)), []failed{}
 	for i, x := range d.Items {
+		x.Once = cut(x.Once, 100)
+		// what it was about can be different by now, or answered
+		if was, err := s.store.Sent(ctx, x.Once); err != nil {
+			return nil, err
+		} else if was {
+			ws[i].Once = x.Once
+			continue
+		}
 		if x.Thread == "" {
 			ws[i], err = s.checkThread(ctx, x.newThread, who)
 		} else {
 			ws[i].Write, err = checkOn(ts, x.Thread, x.Act, onThread{x.ID, x.Text, x.Ask}, who)
 		}
+		ws[i].Once = x.Once
 		var w Wrong
 		if errors.As(err, &w) {
 			bad = append(bad, failed{i, w.Why})

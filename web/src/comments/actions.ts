@@ -81,7 +81,7 @@ export const putAside =
   async send => {
     if (name) await send(me.initiate({ name })).unwrap();
     send(
-      drafts.later({ key: d.key, as: LATER + nanoid(8), on, when: Date.now() }),
+      drafts.later({ key: d.key, as: LATER + nanoid(), on, when: Date.now() }),
     );
   };
 // and write it again. near: what was pressed. The same draft can be in two views
@@ -104,7 +104,10 @@ export const giveUp =
 export const sendAside =
   (some: Draft[]): Thunk<Promise<void>> =>
   async (send, state) => {
-    const items = some.map(d => itemOf(d, 'on' in d ? d.on : null));
+    const items = some.map(d => ({
+      ...itemOf(d, 'on' in d ? d.on : null),
+      once: d.once,
+    }));
     try {
       await send(all.initiate(items)).unwrap();
       // one that was changed meanwhile has words that are not sent

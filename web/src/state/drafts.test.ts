@@ -55,7 +55,13 @@ test('the next comment in a file does not take the place of one that is put asid
     later('later:a', 'later:c', 3),
   );
   expect(Object.keys(again).sort()).toEqual(['later:a', 'later:b']);
-  expect(again['later:a']).toMatchObject({ home: key, text: 'one!' });
+  // it is not what was put aside before, in case that was sent meanwhile
+  expect(both['later:a']!.once).toBe('later:a');
+  expect(again['later:a']).toMatchObject({
+    home: key,
+    text: 'one!',
+    once: 'later:c',
+  });
 });
 
 test('one answer to a thread: who presses Reply again goes on with it', () => {

@@ -206,6 +206,37 @@ test('two windows of one person do not send the same thing twice', async () => {
   ).toHaveLength(1);
 });
 
+test('two windows that send at the same moment save it once', async () => {
+  const p = await w.open('/src/boot/list.txt'),
+    q = w.watch(await p.context().newPage());
+  await q.goto(w.url('/comments'));
+  await number(p, 1);
+  await p.keyboard.type('Only once');
+  await p.keyboard.press(LATER);
+  await aside(q, 'Only once').waitFor();
+  let here = 0,
+    go = () => {};
+  const both = new Promise<void>(done => (go = done));
+  await p.context().route('**/api/send', async r => {
+    if (++here === 2) go();
+    await both;
+    await r.continue();
+  });
+  await Promise.all([
+    bar(p).locator('button').click(),
+    bar(q).locator('button').click(),
+  ]);
+  await bar(p).waitFor({ state: 'detached' });
+  await bar(q).waitFor({ state: 'detached' });
+  await p.locator('.toast', { hasText: 'Sent.' }).waitFor();
+  await q.locator('.toast', { hasText: 'Sent.' }).waitFor();
+  expect(
+    (await said('boot/list.txt')).filter(
+      t => t.messages[0]!.text === 'Only once',
+    ),
+  ).toHaveLength(1);
+});
+
 test('what one writes while the others are being sent is kept', async () => {
   const p = await w.open('/src/boot/list.txt');
   for (const [n, words] of [
