@@ -1,6 +1,7 @@
 // What the server sends. pkg/server has the same in Go.
 
 import type { Block } from '../text/markdown.ts';
+import type { Nth } from '../text/places.ts';
 
 export interface Collection {
   name: string;
@@ -270,6 +271,7 @@ export interface Thread extends Whereabouts {
   area: Area | null;
   cutout: boolean; // the server has kept what the area was like
   sel: string | null;
+  nth: Nth | null; // which of several places with these words
   quote: string[] | null;
   resolved: boolean;
   waiting: boolean;

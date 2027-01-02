@@ -18,7 +18,7 @@ import {
   resolve,
   takeBack,
 } from './actions.ts';
-import { Composer, OnWords } from './Composer.tsx';
+import { OnWords, Written } from './Composer.tsx';
 import {
   answerId,
   authorOf,
@@ -28,6 +28,7 @@ import {
   isNote,
   threadURL,
 } from './thread.ts';
+import { useWords } from './words.ts';
 
 // where: say which file it is on, for a list of threads
 export function ThreadView({ t, where }: { t: Thread; where?: boolean }) {
@@ -41,9 +42,24 @@ export function ThreadView({ t, where }: { t: Thread; where?: boolean }) {
     edited = t.messages.find(m => m.id === draft),
     state = isNote(t)
       ? ' mine'
-      : (t.waiting ? ' waiting' : '') + (t.resolved ? ' done' : '');
+      : (t.waiting ? ' waiting' : '') + (t.resolved ? ' done' : ''),
+    root = useRef<HTMLDetailsElement>(null),
+    [near, setNear] = useState(false);
+  useWords(
+    root,
+    { line: t.at, end: t.to, sel: t.sel, nth: t.nth },
+    // what is settled is not marked everywhere
+    near ? 'near' : t.resolved ? null : isNote(t) ? 'noted' : 'said',
+  );
   return (
-    <details className={'thread' + state} data-id={t.id} open={open}>
+    <details
+      className={'thread' + state}
+      data-id={t.id}
+      open={open}
+      ref={root}
+      onPointerEnter={() => setNear(true)}
+      onPointerLeave={() => setNear(false)}
+    >
       <Head t={t} open={open} />
       <div className="said">
         <About t={t} where={where} />
@@ -52,9 +68,9 @@ export function ThreadView({ t, where }: { t: Thread; where?: boolean }) {
         ))}
         {isNote(t) ? <NoteActions t={t} /> : <Actions t={t} />}
       </div>
-      {draft === 'reply' && <Composer draftKey={replyKey(t)} name="Reply" />}
+      {draft === 'reply' && <Written draftKey={replyKey(t)} name="Reply" />}
       {edited && (
-        <Composer
+        <Written
           draftKey={editKey(t, edited)}
           name={isNote(t) ? 'Save note' : 'Save'}
         />

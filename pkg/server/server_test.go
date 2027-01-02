@@ -283,6 +283,101 @@ func TestTalk(t *testing.T) {
 	f.ok(request{path: "/api/threads/" + made.ID + "/delete", body: `{}`, cookie: ann}, nil)
 }
 
+// Several at once: all of them are saved, or none, and the answer names each that is wrong.
+func TestSendAll(t *testing.T) {
+	f := start(t)
+	ask := func(text, cookie string) string {
+		var made struct{ ID string }
+		f.ok(request{path: "/api/threads", body: `{"text":"` + text + `"}`, cookie: cookie}, &made)
+		return made.ID
+	}
+	all := func(cookie string) string {
+		return f.do(request{path: "/api/threads", cookie: cookie}).Body.String()
+	}
+	hers, his := ask("hers", ann), ask("his", bob)
+	line := `{"path":"a.py","line":1,"end":1,"quote":["def start():"],"sel":"start","nth":[1,1],"text":"on a line"}`
+	var sent struct{ IDs []string }
+	f.ok(request{path: "/api/send", cookie: ann, body: `{"items":[` + line + `,
+		{"text":"in general"},
+		{"thread":"` + his + `","act":"message","text":"an answer"},
+		{"thread":"` + hers + `","act":"edit","id":1,"text":"hers, changed"},
+		{"path":"a.png","area":[0.1,0.1,0.5,0.5],"text":"this corner"}]}`}, &sent)
+	require.Len(t, sent.IDs, 5)
+	require.Equal(t, []string{his, hers}, sent.IDs[2:4])
+	for _, text := range []string{"on a line", "in general", "an answer", "hers, changed", "this corner", `"nth":[1,1]`} {
+		require.Contains(t, all(bob), text)
+	}
+	require.True(t, f.store.HasCutout(sent.IDs[4]))
+
+	// somebody has written above the line, and then changed it
+	require.NoError(t, os.WriteFile(filepath.Join(f.root, "a.py"), []byte("# new\n\ndef start():\n    pass\n"), 0o600))
+	f.ok(request{path: "/api/send", cookie: ann, body: `{"items":[` + strings.Replace(line, "on a line", "moved", 1) + `]}`}, &sent)
+	moved, err := f.store.Thread(context.Background(), sent.IDs[0])
+	require.NoError(t, err)
+	require.Equal(t, 3, *moved.Line)
+	require.Equal(t, []string{"# new", ""}, moved.Before)
+	require.NoError(t, os.WriteFile(filepath.Join(f.root, "a.py"), []byte("def begin():\n    pass\n"), 0o600))
+
+	was := all(ann)
+	type answer struct {
+		Error  string
+		Failed []struct {
+			Item int
+			Why  string
+		}
+	}
+	refused := func(items string, want ...int) answer {
+		t.Helper()
+		w := f.do(request{path: "/api/send", cookie: ann, body: `{"items":[` + items + `]}`})
+		require.Equal(t, 409, w.Code, w.Body.String())
+		var a answer
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &a))
+		got := []int{}
+		for _, x := range a.Failed {
+			got = append(got, x.Item)
+		}
+		require.Equal(t, want, got, w.Body.String())
+		require.Equal(t, was, all(ann), "nothing was saved")
+		return a
+	}
+	a := refused(`{"text":"good"},`+line, 1)
+	require.Contains(t, a.Error, "Nothing was sent")
+	require.Contains(t, a.Failed[0].Why, "These lines changed")
+	refused(line+`,{"text":" "},{"text":"good"},{"thread":"000000","act":"message","text":"x"},
+		{"path":"none.py","text":"x"},{"text":"x","sel":"a","nth":[3,2]},{"text":"x","nth":[1,1]}`, 0, 1, 3, 4, 5, 6)
+	a = refused(`{"text":"good"},{"thread":"`+his+`","act":"edit","id":2,"text":"not hers"}`, 1)
+	require.Contains(t, a.Failed[0].Why, "not yours")
+	// no way around the rules of the single requests
+	for _, act := range []string{"resolve", "withdraw", "delete", ""} {
+		refused(`{"thread":"`+hers+`","act":"`+act+`","id":1,"text":"x"}`, 0)
+	}
+	// the answer was lost, and meanwhile the line is another one
+	once := `{"items":[` + strings.Replace(strings.Replace(line, "def start", "def begin", 1), "{", `{"once":"n1",`, 1) + `]}`
+	var first struct{ IDs []string }
+	f.ok(request{path: "/api/send", cookie: ann, body: once}, &first)
+	was = all(ann)
+	require.NoError(t, os.WriteFile(filepath.Join(f.root, "a.py"), []byte("def last():\n    pass\n"), 0o600))
+	f.ok(request{path: "/api/send", cookie: ann, body: once}, &sent)
+	require.Equal(t, first.IDs, sent.IDs)
+	require.Equal(t, was, all(ann), "it is not saved a second time")
+
+	f.ok(request{path: "/api/threads", cookie: bob, body: `{"kind":"note","text":"private"}`}, nil)
+	ts, err := f.store.Threads(context.Background(), comments.Note)
+	require.NoError(t, err)
+	was = all(ann)
+	refused(`{"thread":"`+ts[0].ID+`","act":"message","text":"x"}`, 0) // she does not know of it
+
+	// what can be sent one by one can also be sent together
+	long := `,{"text":"` + strings.Repeat("x", 190_000) + `"}`
+	f.ok(request{path: "/api/send", cookie: ann, body: `{"items":[{"text":"x"}` + strings.Repeat(long, 15) + `]}`}, &sent)
+	require.Len(t, sent.IDs, 16)
+
+	require.Equal(t, 400, f.do(request{path: "/api/send", body: `{"items":[]}`, cookie: ann}).Code)
+	require.Equal(t, 400, f.do(request{path: "/api/send", body: `[]`, cookie: ann}).Code)
+	require.Equal(t, 413, f.do(request{path: "/api/send", body: `{"items":[{}` + strings.Repeat(",{}", 100) + `]}`, cookie: ann}).Code)
+	require.Equal(t, 403, f.do(request{path: "/api/send", body: `{"items":[{"text":"x"}]}`, origin: "https://evil.example"}).Code)
+}
+
 func TestEvents(t *testing.T) {
 	f := start(t)
 	v := httptest.NewServer(f.h)

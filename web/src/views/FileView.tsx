@@ -1,9 +1,9 @@
 // A source file, line by line: its names, what changed in it, and its comments.
-import { Fragment, memo, useMemo, useState } from 'react';
+import { Fragment, memo, useCallback, useMemo, useState } from 'react';
 import { api } from '../api/client.ts';
 import type { FileAnswer, Hunk, Thread } from '../api/types.ts';
 import { beginOn } from '../comments/actions.ts';
-import { NewThread } from '../comments/Composer.tsx';
+import { NewThread, useAside } from '../comments/Composer.tsx';
 import { textMenu } from '../comments/textMenu.ts';
 import { ThreadView } from '../comments/ThreadView.tsx';
 import { type Address, lastPart } from '../navigation/address.ts';
@@ -93,18 +93,26 @@ function Source({
     key = `line:${view}`,
     draft = useApp(s => s.drafts[key]),
     begun = linesOf(draft),
-    on = useMemo(() => {
-      if (!begun) return null;
-      const [line, end] = locate(lines, begun);
-      return { ...begun, line, end, quote: lines.slice(line - 1, end) };
-    }, [begun, lines]),
-    onLines = ([line, end]: Range, sel?: string): On => ({
+    now = useCallback(
+      (was: On | null): On | null => {
+        if (!was) return null;
+        const [line, end] = locate(lines, was);
+        return { ...was, line, end, quote: lines.slice(line - 1, end) };
+      },
+      [lines],
+    ),
+    on = useMemo(() => now(begun), [now, begun]),
+    aside = useAside(key),
+    later = useMemo(
+      () => aside.map(d => ({ d, on: now(linesOf(d)) })),
+      [aside, now],
+    ),
+    onLines = ([line, end]: Range): On => ({
       path: f.path,
       at: f.at,
       line,
       end,
       quote: lines.slice(line - 1, end),
-      sel,
     }),
     ask = (r: Range) => send(beginOn(key, onLines(r), draft?.kind === 'note')),
     pick = usePick(LINES, on && [on.line, on.end], ask),
@@ -142,22 +150,35 @@ function Source({
                 a === b
                   ? 'line ' + a.dataset.n
                   : `lines ${a.dataset.n} to ${b.dataset.n}`,
-              on: (a, b, sel) => onLines([+a.dataset.n!, +b.dataset.n!], sel),
+              on: (a, b) => onLines([+a.dataset.n!, +b.dataset.n!]),
               draft: () => key,
             }),
           )
         }
       >
         <Lines html={html} f={f} picked={pick.range} removed={removed}>
-          {n =>
-            on?.end === n && (
-              <NewThread
-                draftKey={key}
-                on={on}
-                name={nameOf(on, draft!.kind)}
-              />
-            )
-          }
+          {n => (
+            <>
+              {on?.end === n && (
+                <NewThread
+                  draftKey={key}
+                  on={on}
+                  name={nameOf(on, draft!.kind)}
+                />
+              )}
+              {later.map(
+                x =>
+                  x.on?.end === n && (
+                    <NewThread
+                      key={x.d.key}
+                      draftKey={x.d.key}
+                      on={x.on}
+                      name={nameOf(x.on, x.d.kind)}
+                    />
+                  ),
+              )}
+            </>
+          )}
         </Lines>
       </div>
     </Frame>

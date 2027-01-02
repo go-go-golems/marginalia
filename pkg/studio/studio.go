@@ -7,10 +7,12 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"hash/fnv"
 	"io"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 
 	"github.com/pkg/errors"
@@ -40,10 +42,24 @@ func (s *Studio) Stamp() string {
 		if i, err := os.Stat(s.file() + end); err == nil && i.Size() > 0 {
 			out += fmt.Sprintf("%d.%d ", i.Size(), i.ModTime().UnixNano())
 		} else {
-			out += "none "
+			return out + "none "
 		}
 	}
-	return out
+	return out + s.visible()
+}
+
+// visible changes when others can see what was written. The WAL has it earlier: SQLite then
+// waits for the disk, and who reads meanwhile gets the old state. At last it writes the head
+// of studio.db-shm, which readers leave alone: https://sqlite.org/walformat.html, 2.1.
+func (s *Studio) visible() string {
+	f, err := os.Open(s.file() + "-shm")
+	if err != nil {
+		return "none "
+	}
+	defer func() { _ = f.Close() }()
+	h := fnv.New64a()
+	_, _ = io.CopyN(h, f, 48)
+	return strconv.FormatUint(h.Sum64(), 16)
 }
 
 // Now gives everything as it is. The result is kept until the stamp changes, and nobody

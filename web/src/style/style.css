@@ -157,6 +157,17 @@ select.btn {
   background: var(--gone);
   color: var(--paper);
 }
+.unsent {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 8px;
+  white-space: nowrap;
+}
+.unsent a {
+  color: var(--gone);
+}
 .stat.on::before {
   content: '';
   display: inline-block;
@@ -1648,6 +1659,17 @@ label.ask {
   font: 400 12px var(--code);
   font-variant-ligatures: none;
 }
+/* finished, and not sent yet */
+.thread.later {
+  border-style: dashed;
+  border-left-style: solid;
+}
+.aside {
+  border-top: 1px dashed var(--line);
+}
+.fresh > .aside {
+  border-top: 0;
+}
 .list {
   margin-top: 18px;
 }
@@ -1878,6 +1900,16 @@ label.ask {
 ::highlight(person-7) {
   background: color-mix(in srgb, light-dark(#5c6670, #a9b3bd) 28%, transparent);
 }
+/* the words that a comment is about: comments are red, and notes are not */
+::highlight(said) {
+  background: color-mix(in srgb, var(--gone) 16%, transparent);
+}
+::highlight(noted) {
+  background: color-mix(in srgb, var(--quiet) 20%, transparent);
+}
+::highlight(near) {
+  background: color-mix(in srgb, var(--gone) 38%, transparent);
+}
 /* the pointer of another person: a line at a character, and their name */
 .flag {
   position: absolute;
@@ -2032,6 +2064,21 @@ label.ask {
   .brand, /* the first page is in the bar as well */
   #layouts {
     display: none;
+  }
+  .unsent {
+    /* the bar has no room for it */
+    position: fixed;
+    z-index: 30; /* above the list of files */
+    left: 12px;
+    bottom: 12px;
+    margin: 0;
+    padding: 6px 6px 6px 12px;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    background: var(--panel);
+  }
+  :root:has(.unsent) #corner {
+    bottom: 64px;
   }
   .head {
     flex-wrap: wrap;

@@ -36,6 +36,7 @@ export const threadsOn = (all: Thread[], kind: string, name = '') =>
 // shows it only while it is the chosen one, so a newer one must not take its place.
 export const writtenOn = (drafts: Draft[], w: StudioWork) =>
   drafts
+    .filter(d => !d.later) // what is finished can wait
     .map(d =>
       'thread' in d ? w.threads.find(t => t.id === d.thread)?.url : d.on?.url,
     )

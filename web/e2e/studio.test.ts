@@ -94,6 +94,51 @@ test('a comment on a picture goes to the art director, and stays with the view',
   expect(address(p)).toBe('/studio/work/evening#t-' + t.id);
 });
 
+test('two spots of a picture and a round are finished first, and sent together', async () => {
+  const p = await w.open('/studio/work/mist'),
+    LATER = 'Control+Shift+Enter',
+    before = (await w.get('/api/threads')).length;
+  await p.locator('.stage img').waitFor();
+  const shown = await stage(p);
+  await draw(p, [0.1, 0.1, 0.2, 0.2]);
+  await p.keyboard.type('Too dark here.');
+  await p.keyboard.press(LATER);
+  await p.locator('.thread.later', { hasText: 'Too dark here.' }).waitFor();
+  await draw(p, [0.6, 0.5, 0.2, 0.2]);
+  await p.keyboard.type('And here.');
+  await p.keyboard.press(LATER);
+  await p.locator('.thread.later', { hasText: 'And here.' }).waitFor();
+  expect(await p.locator('.stage .mark.fresh b').allInnerTexts()).toEqual([
+    '1',
+    '2',
+  ]);
+  const second = p.locator('.numbered', { hasText: 'And here.' });
+  expect(await second.locator('> b').innerText()).toBe('2');
+
+  await p.getByRole('button', { name: 'Comment on all of this work' }).click();
+  await p.keyboard.type('Otherwise good.');
+  await p.keyboard.press(LATER);
+  await p.locator('.thread.later', { hasText: 'Otherwise good.' }).waitFor();
+  await p.reload();
+  await p.locator('.thread.later').nth(2).waitFor();
+  expect(await stage(p)).toBe(shown);
+  await w.picture(p, 'later-studio');
+  expect(await w.get('/api/threads')).toHaveLength(before);
+  await p.locator('.unsent button').click();
+  await p.locator('.numbered details.thread').nth(1).waitFor();
+  await p.locator('.unsent').waitFor({ state: 'detached' });
+  const all = (await w.get('/api/threads')) as {
+    area: number[] | null;
+    messages: { text: string }[];
+  }[];
+  const at = (words: string) =>
+    all.find(t => t.messages[0]!.text === words)!.area;
+  expect(all).toHaveLength(before + 3);
+  expect(at('Too dark here.')![0]).toBeCloseTo(0.1, 1);
+  expect(at('And here.')![0]).toBeCloseTo(0.6, 1);
+  expect(at('Otherwise good.')).toBeFalsy();
+});
+
 test('words of a round, a paper, and all of a work', async () => {
   const p = await w.open('/studio/round/evening/2');
   const words = p.locator('.round .say', { hasText: 'most beautiful' });

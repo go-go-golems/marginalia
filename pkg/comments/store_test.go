@@ -211,16 +211,23 @@ func TestChanges(t *testing.T) {
 	require.NotEqual(t, b, stamp(), "changed by another program")
 }
 
-// The file is the only copy of what people wrote.
-func TestFormat3(t *testing.T) {
+// older makes a folder with a file of an older format.
+func older(t *testing.T, format string) string {
+	t.Helper()
 	folder := t.TempDir()
-	old, err := os.ReadFile("testdata/format-3.sql")
+	old, err := os.ReadFile("testdata/" + format + ".sql")
 	require.NoError(t, err)
 	db, err := sql.Open("sqlite", filepath.Join(folder, "comments.db"))
 	require.NoError(t, err)
 	_, err = db.Exec(string(old))
 	require.NoError(t, err)
 	require.NoError(t, db.Close())
+	return folder
+}
+
+// The file is the only copy of what people wrote.
+func TestFormat3(t *testing.T) {
+	folder := older(t, "format-3")
 	for range 2 { // the second time it is in the new format already
 		f := open(t, folder)
 		all, err := f.Threads(f.ctx, "")
@@ -243,6 +250,157 @@ func TestFormat3(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, Area{0.1, 0.2, 0.3, 0.4}, *f.one(id).Area)
 	require.Equal(t, "hash", *f.one(id).Seen)
+}
+
+func TestFormat4(t *testing.T) {
+	folder := older(t, "format-4")
+	for range 2 {
+		f := open(t, folder)
+		c, picture := f.one("c00001"), f.one("c00002")
+		require.Equal(t, "pass", *c.Sel)
+		require.Nil(t, c.Nth, "nobody has counted then")
+		require.True(t, c.Waiting)
+		require.Equal(t, Area{0.1, 0.2, 0.3, 0.4}, *picture.Area)
+		require.Equal(t, "Too dark", picture.Messages[0].Text)
+	}
+	f := open(t, folder)
+	id, err := f.NewThread(f.ctx, Comment, Place{Path: "a.py", Sel: "the", Nth: &Nth{2, 3}}, Draft{"which?", Reader, "", true})
+	require.NoError(t, err)
+	require.Equal(t, Nth{2, 3}, *f.one(id).Nth)
+	was, err := f.Sent(f.ctx, "a")
+	require.NoError(t, err)
+	require.False(t, was)
+}
+
+func TestNth(t *testing.T) {
+	for n, ok := range map[Nth]bool{{1, 1}: true, {2, 3}: true, {3, 3}: true, {0, 0}: false, {0, 1}: false, {4, 3}: false, {-1, 2}: false, {1, 0}: false} {
+		require.Equal(t, ok, n.Valid(), n)
+	}
+}
+
+// Who waits gets all of them, and not the first ones.
+func TestSaveAll(t *testing.T) {
+	f := open(t, t.TempDir())
+	first := f.ask("why?", "ann", false) // nobody waits for the LLM yet
+	got, other := make(chan []Thread), open(t, f.Folder)
+	go func() { // as Wait, but without a pause between two looks
+		for {
+			if ts, err := other.Waiting(f.ctx); err != nil || len(ts) > 0 {
+				got <- ts
+				return
+			}
+		}
+	}()
+	ws := []Write{
+		{Thread: first, Draft: Draft{"and here?", Reader, "ann", true}},
+		{Thread: first, Message: f.one(first).Messages[0].ID, Draft: Draft{"why not?", Reader, "ann", false}},
+	}
+	for range 40 {
+		ws = append(ws, Write{Kind: Comment, At: Place{Path: "a.py"}, Draft: Draft{"x", Reader, "ann", true}})
+	}
+	ids, err := f.SaveAll(f.ctx, ws)
+	require.NoError(t, err)
+	require.Len(t, <-got, 41)
+	require.Equal(t, first, ids[0])
+	require.Equal(t, first, ids[1])
+	require.Equal(t, "why not?", f.one(first).Messages[0].Text)
+	require.Equal(t, "and here?", f.one(first).Messages[1].Text)
+	require.Equal(t, "a.py", *f.one(ids[41]).Path)
+}
+
+func TestSaveAllOrNothing(t *testing.T) {
+	f := open(t, t.TempDir())
+	hers, his := f.ask("hers", "ann", true), f.ask("his", "bob", true)
+	f.say(his, "because", LLM, "", true)
+	require.NoError(t, f.Resolve(f.ctx, his, true))
+	ws := []Write{
+		{Kind: Comment, Draft: Draft{"new", Reader, "ann", true}},
+		{Thread: his, Message: f.one(his).Messages[0].ID, Draft: Draft{"not yours", Reader, "ann", true}},
+		{Thread: his, Draft: Draft{"and now?", Reader, "ann", true}},
+		{Thread: hers, Message: f.one(hers).Messages[0].ID, Draft: Draft{"changed", Reader, "ann", true}},
+		{Thread: his, Message: f.one(his).Messages[0].ID, Draft: Draft{"answered", Reader, "bob", true}},
+	}
+	_, err := f.SaveAll(f.ctx, ws)
+	require.Equal(t, Refused{[]int{1, 4}}, err, "all that are wrong, and not only the first")
+	all, err := f.Threads(f.ctx, "")
+	require.NoError(t, err)
+	require.Len(t, all, 2)
+	require.Equal(t, "hers", f.one(hers).Messages[0].Text)
+	require.Len(t, f.one(his).Messages, 2)
+	require.True(t, f.one(his).Resolved)
+
+	ids, err := f.SaveAll(f.ctx, []Write{ws[0], ws[2], ws[3]})
+	require.NoError(t, err)
+	require.Len(t, ids, 3)
+	require.Equal(t, "changed", f.one(hers).Messages[0].Text)
+	require.False(t, f.one(his).Resolved, "a message of a person opens it again")
+}
+
+// Two windows send the same, or one sends it again because it has not heard of the first time.
+func TestOnce(t *testing.T) {
+	f := open(t, t.TempDir())
+	his := f.ask("his", "bob", true)
+	named := func(once, text string) Write {
+		return Write{Once: once, Kind: Comment, Draft: Draft{text, Reader, "ann", true}}
+	}
+	ws := []Write{named("a", "first"), {Once: "b", Thread: his, Draft: Draft{"and here?", Reader, "ann", true}}}
+	type result struct {
+		ids []string
+		err error
+	}
+	got := make(chan result)
+	for range 2 {
+		other := open(t, f.Folder)
+		go func() {
+			ids, err := other.SaveAll(f.ctx, ws)
+			got <- result{ids, err}
+		}()
+	}
+	one, two := <-got, <-got
+	require.NoError(t, one.err)
+	require.NoError(t, two.err)
+	require.Equal(t, one.ids, two.ids)
+	count := func() int {
+		all, err := f.Threads(f.ctx, "")
+		require.NoError(t, err)
+		n := 0
+		for _, th := range all {
+			n += len(th.Messages)
+		}
+		return n
+	}
+	require.Equal(t, 3, count())
+	// one more in the same request is saved
+	ids, err := f.SaveAll(f.ctx, append(ws, named("c", "second"), named("", "no name"), named("", "no name")))
+	require.NoError(t, err)
+	require.Equal(t, one.ids, ids[:2])
+	require.Equal(t, 6, count())
+
+	// what was refused has not been sent
+	hers := Write{Once: "d", Thread: his, Message: f.one(his).Messages[0].ID, Draft: Draft{"x", Reader, "ann", true}}
+	_, err = f.SaveAll(f.ctx, []Write{named("e", "third"), hers})
+	require.Equal(t, Refused{[]int{1}}, err)
+	for once, want := range map[string]bool{"a": true, "b": true, "c": true, "d": false, "e": false, "": false} {
+		was, err := f.Sent(f.ctx, once)
+		require.NoError(t, err)
+		require.Equal(t, want, was, once)
+	}
+}
+
+func TestNearest(t *testing.T) {
+	lines := strings.Split("a\n}\nb\n}\nc\n}", "\n")
+	for _, c := range []struct {
+		quote string
+		line  int
+		want  int
+	}{
+		{"b", 3, 3}, {"b", 1, 3}, {"b", 99, 3}, {"b\n}", 6, 3}, {"}", 6, 6}, {"}", 5, 4}, {"}", 1, 2},
+		{"d", 1, 0}, {"c\n}\n", 5, 0}, {"}\na", 1, 0},
+	} {
+		require.Equal(t, c.want, Nearest(lines, strings.Split(c.quote, "\n"), c.line), c)
+	}
+	require.Zero(t, Nearest(lines, nil, 1))
+	require.Zero(t, Nearest(nil, []string{"a"}, 1))
 }
 
 func TestCutout(t *testing.T) {

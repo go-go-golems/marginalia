@@ -1,5 +1,7 @@
 // What can be said about a thread without drawing it.
 import type { Message, Thread } from '../api/types.ts';
+import { lastPart } from '../navigation/address.ts';
+import { type Draft, homeOf, linesOf } from '../state/drafts.ts';
 import { srcURL, type World } from '../text/world.ts';
 
 export const isLLM = (m: Message) => m.author === 'claude';
@@ -18,6 +20,36 @@ export const threadURL = (
   (t.path ? srcURL(w, t.path) : t.kind === 'note' ? '/notes' : '/comments') +
     '#t-' +
     t.id;
+
+// Where a draft is about, for a list of them. Nothing: it is a general question.
+export function draftPlace(
+  w: World,
+  d: Draft,
+  all: Thread[],
+): { name: string; url?: string } | null {
+  if (!('on' in d)) {
+    const t = all.find(t => t.id === d.thread);
+    return t
+      ? {
+          name: `${d.kind === 'edit' ? 'Changes' : 'Answers'} “${t.messages[0]!.text.slice(0, 80)}”`,
+          url: threadURL(w, t),
+        }
+      : { name: 'The comment that it is about is gone' };
+  }
+  const { on } = d,
+    lines = linesOf(d),
+    at = lines ? ':' + lines.line : '';
+  if (!on) return null;
+  if (!on.path) return on.url ? { name: on.url, url: on.url } : null;
+  // of one text, somebody can have read the source
+  const home = homeOf(d);
+  return {
+    name: lastPart(on.path) + at,
+    url: home.startsWith('line:')
+      ? `${home.slice(5)}#L${lines?.line ?? 1}`
+      : srcURL(w, on.path, lines?.line, 0, on.at),
+  };
+}
 
 const lastAnswer = (t: Thread) => t.messages.findLastIndex(isLLM);
 // people have written since the LLM's last answer, and it is not asked

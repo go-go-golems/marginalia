@@ -148,6 +148,55 @@ async function ofOurs() {
   await ann.waitForTimeout(900);
   await save(ann, 'search');
 
+  // two comments that are finished and not sent
+  const eve = await person(1100, 760);
+  await eve.goto(at + '/doc/README.md#privacy-and-the-network');
+  const later = async (block, words, text) => {
+    const b = eve.locator('.blk.p', { hasText: block }).first();
+    await b.evaluate((e, words) => {
+      const t = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+      while (t.nextNode()) {
+        const i = t.currentNode.data.indexOf(words);
+        if (i < 0) continue;
+        getSelection().setBaseAndExtent(
+          t.currentNode,
+          i,
+          t.currentNode,
+          i + words.length,
+        );
+        const r = getSelection().getRangeAt(0).getBoundingClientRect(),
+          at = { clientX: r.x + 5, clientY: r.y + 5, bubbles: true };
+        t.currentNode.parentElement.dispatchEvent(
+          new MouseEvent('contextmenu', { ...at, cancelable: true }),
+        );
+        return;
+      }
+      throw new Error('not in the text: ' + words);
+    }, words);
+    await eve
+      .locator('.menu button', { hasText: 'Comment on' })
+      .first()
+      .click();
+    await eve.keyboard.type(text);
+    await eve.keyboard.press('Control+Shift+Enter');
+    await eve.locator('.thread.later', { hasText: text }).waitFor();
+  };
+  await later(
+    'There is no password',
+    'other computers',
+    'Does this include telephones?',
+  );
+  await later(
+    'Comments and notes are in',
+    'the only copy',
+    'Then the program should make a backup by itself.',
+  );
+  await eve
+    .locator('.prose h2', { hasText: 'Privacy and the network' })
+    .evaluate(e => e.scrollIntoView({ block: 'start' }));
+  await eve.locator('.thread.later').first().hover();
+  await save(eve, 'later');
+
   // the work, in the dark
   const dark = await person(1100, 620, { colorScheme: 'dark' });
   await dark.goto(at + '/tickets');

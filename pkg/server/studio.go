@@ -164,7 +164,7 @@ func (s *Server) getStudio(r *http.Request, who asker) (any, error) {
 // some: an empty list and not null
 func some[T any](list []T) []T { return append([]T{}, list...) }
 
-var noWork = Wrong{http.StatusNotFound, "There is no such work in the studio."}
+var noWork = wrong(http.StatusNotFound, "There is no such work in the studio.")
 
 func (s *Server) getStudioWork(r *http.Request, who asker) (any, error) {
 	a, err := s.now(r.Context())
@@ -217,7 +217,7 @@ func (s *Server) getStudioPaper(r *http.Request, who asker) (any, error) {
 	}
 	p := w.Paper(q.Get("paper"))
 	if p == nil {
-		return nil, Wrong{http.StatusNotFound, "There is no such paper in the studio."}
+		return nil, wrong(http.StatusNotFound, "There is no such paper in the studio.")
 	}
 	ts, err := s.visible(ctx, who)
 	if err != nil {

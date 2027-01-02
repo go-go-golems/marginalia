@@ -14,6 +14,7 @@ import { plural, Why } from '../pages/parts.tsx';
 import { Go, Html } from '../shell/Html.tsx';
 import {
   type Draft,
+  homeOf,
   linesOf,
   locate,
   type On,
@@ -192,7 +193,7 @@ export function Text({
     ),
     final = partAt(parts, Infinity),
     onOf = useCallback(
-      (a: Part, last = a, sel?: string): On => {
+      (a: Part, last = a): On => {
         // in a view, what stands below can come first in the file
         const b = last.block.a < a.block.a ? a : last;
         return {
@@ -201,7 +202,6 @@ export function Text({
           line: a.block.a,
           end: b.block.b,
           quote: lines.slice(a.block.a - 1, b.block.b),
-          sel,
         };
       },
       [what, lines],
@@ -214,13 +214,12 @@ export function Text({
       },
       [id, onOf, send],
     ),
-    onLines = (line: number, end: number, sel?: string): On => ({
+    onLines = (line: number, end: number): On => ({
       ...what,
       at: '',
       line,
       end,
       quote: lines.slice(line - 1, end),
-      sel,
     }),
     // in HTML, a listing can begin in the first line of its block
     draftOfLines = (on: On) => `doc:${id}:code ${on.line}`,
@@ -280,10 +279,10 @@ export function Text({
                   : first === last
                     ? 'this line'
                     : 'these lines',
-              on: (first, last, sel) =>
+              on: (first, last) =>
                 code(first)
-                  ? onLines(+first.dataset.n!, +last.dataset.n!, sel)
-                  : onOf(part(first), part(last), sel),
+                  ? onLines(+first.dataset.n!, +last.dataset.n!)
+                  : onOf(part(first), part(last)),
               draft: (on, first) =>
                 code(first) ? draftOfLines(on) : draft(on),
             }),
@@ -528,7 +527,10 @@ function Heading({ p, html, shut }: { p: Part; html: string; shut: boolean }) {
 
 const onDoc = (d: Draft, of: Thing) => {
   const on = linesOf(d);
-  return on && on.path === of.path && on.url === of.url && /^doc:/.test(d.key)
+  return on &&
+    on.path === of.path &&
+    on.url === of.url &&
+    homeOf(d).startsWith('doc:')
     ? on
     : null;
 };

@@ -7,6 +7,7 @@ import type { Thunk } from '../state/store.ts';
 import { realTarget } from '../shell/inside.ts';
 import { linkItems } from '../shell/linkItems.ts';
 import { beginOn, bookmark } from './actions.ts';
+import { wordsIn } from './words.ts';
 
 export interface TextPlace {
   url: string; // of the text, without a line
@@ -16,7 +17,7 @@ export interface TextPlace {
   spots: string | ((place: Element, words: boolean) => string);
   words?: string; // CSS: the text in such a spot, without its number
   name: (first: HTMLElement, last: HTMLElement) => string; // "line 3"
-  on: (first: HTMLElement, last: HTMLElement, sel?: string) => On;
+  on: (first: HTMLElement, last: HTMLElement) => On;
   draft: (on: On, first: HTMLElement) => string; // the key of a draft there
 }
 
@@ -37,18 +38,7 @@ function spotsIn(all: HTMLElement[], range: Range, words?: string) {
         r.compareBoundaryPoints(Range.START_TO_END, range) > 0
       );
     });
-  // the selected text, without the numbers of the lines
-  const text = some
-    .map(inner)
-    .map(e => {
-      const r = range.cloneRange();
-      if (!e.contains(range.startContainer)) r.setStart(e, 0);
-      if (!e.contains(range.endContainer)) r.setEnd(e, e.childNodes.length);
-      return r.toString().replace(/\n$/, '');
-    })
-    .join('\n')
-    .trim();
-  return some.length ? { first: some[0]!, last: some.at(-1)!, text } : null;
+  return some.length ? { first: some[0]!, last: some.at(-1)! } : null;
 }
 
 export const textMenu =
@@ -78,8 +68,10 @@ export const textMenu =
       first = chosen?.first ?? under,
       last = chosen?.last ?? under;
     if (!first || !last) return;
-    const sel = chosen?.text,
-      on = p.on(first, last, sel),
+    const spot = p.on(first, last),
+      words = chosen && range && wordsIn(p.root, spot, range),
+      on = { ...spot, ...words?.saved },
+      sel = words?.all,
       name = p.name(first, last),
       // a document has one address for each paragraph, a file for some lines
       lines = first.dataset.n && on.end > on.line ? '-' + on.end : '',

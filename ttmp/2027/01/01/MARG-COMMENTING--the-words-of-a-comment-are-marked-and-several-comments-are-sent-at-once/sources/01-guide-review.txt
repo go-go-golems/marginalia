@@ -1,0 +1,166 @@
+## What the guide is solving
+
+The guide proposes two changes to Marginalia. The first is **anchoring**: a comment currently stores only the visible words it quotes (`sel`), so a reader cannot see which of several identical occurrences they refer to. The proposal stores `nth = [k, n]`, meaning “the k-th of n occurrences,” and uses the CSS Custom Highlight API to paint that occurrence without changing the rendered DOM.
+
+The second is **delivery semantics**: comments are currently sent to the LLM as soon as each is written, so a reader who writes several related comments is interrupted mid-thought. The proposal adds a local “Later” state and one transactional `POST /api/send`, so several comments become visible to `comments wait` at once, or not at all.
+
+## A normal use
+
+Take line 3 of `docs/a.md`:
+
+```text
+First the reader asks. Then the reader waits for `start()`, and the reader goes on.
+```
+
+The reader selects the second “the reader” and opens the comment box. `textMenu` identifies the block, collects the raw file lines as `quote`, collects the rendered visible text as `sel`, and counts occurrences in that rendered text. This gives `nth = [2, 3]`.
+
+A draft is stored under a block key and also persisted in browser storage. The reader types “Which reader?” and presses **Later**. The draft becomes `later: true`, gets a new key, and remembers its original location in `home`. The composer collapses to a small “Not yet sent” box.
+
+The reader writes a second comment and also presses Later. The top bar now shows two unsent comments. Pressing **Send all** sends one `POST /api/send` containing both items. The server checks permissions, lines, and thread existence for every item, constructs `comments.Write` values, and calls `SaveAll` in one SQLite transaction. Because `comments wait` reads with one `SELECT`, it sees both new threads together.
+
+After the save, the page clears the drafts. Open pages are told the file changed and reload their threads with current `at`/`to` positions. `ThreadView` calls `useWords`, which finds the text around the comment, computes the occurrence positions again, chooses the second of three, and adds the range to the `said` highlight. When the pointer is over the thread, it adds the stronger `near` highlight.
+
+## A failure
+
+Suppose the reader has two drafts put aside and somebody edits line 3 before **Send all**. The server checks both items. One quote no longer fits and `Nearest` cannot find the same lines, so the server returns `409` with a `failed` item and saves nothing. The page reopens the failed draft with `later: false` and shows the reason below its text.
+
+A second race is possible after checking: the LLM may answer a message between the check and the save, invalidating an `edit`. The guide says the condition is part of the SQL statement, so `SaveAll` rolls everything back and the batch fails rather than partially saving.
+
+The guide also acknowledges a remaining failure: if the connection drops after the transaction commits but before the page receives the response, the drafts remain and a retry would save duplicates.
+
+## What I would build first
+
+I would build the smallest useful anchoring slice before the batching UI:
+
+1. the pure `places`/`choose` logic with tests;
+2. the format-5 `nth` column and migration;
+3. one rendered thread whose selected words are highlighted after reload.
+
+That tests the riskiest assumption in the guide: that an occurrence number computed in one rendering remains meaningful later. `SaveAll` and “Later” are valuable but mostly independent. I would build the full transactional send only after the anchor contract is stable.
+
+## Where I first had to guess or jump ahead
+
+### The target and draft shapes are used before they are defined
+
+The guide first shows:
+
+> `{ path: 'docs/a.md', at: '', line: 3, end: 3, quote: ['First the reader asks. Then …'], sel: 'the reader' }`
+
+I had to infer that `line` and `end` are inclusive file-line numbers, `end` was simply omitted from the earlier prose, and `at` distinguishes a historical revision from the present file. A field table was needed before this example, including which fields are required and which view produced `sel`.
+
+### Draft keys are confusing
+
+> “Drafts are in the Redux store of the page, each under a key: `doc:docs/a.md:3` is the one on the block at line 3.”
+
+Later:
+
+> “A source file has only one draft, with the key `line:` and the address of the file: who presses another number moves the open draft there. A paragraph has one, too.”
+
+I inferred that `doc:<path>:<line>` identifies a paragraph or block, while `line:<path>` is a single open source-file draft that can move between lines when the user presses another `+`. That is a surprising asymmetry. The guide needs an explicit key grammar and a statement of what “moves” means: does the anchor change while the typed text survives, and why is that safe for a source comment?
+
+### `places` returns a `number[]` with no stated unit
+
+> `export function places(text: string, words: string): number[]`
+
+I assumed these are character offsets into the string, usable for constructing a `Range`. The guide should say whether offsets are JavaScript UTF-16 code units, whether matches may overlap, and what happens for an empty `words` string. This matters immediately when turning a selected occurrence into a DOM range.
+
+### Exclusions from `textOf` need a marker contract
+
+> “What the page itself has put into the text is not part of it: the number of a line, the button `+` beside a paragraph, a comment that stands in a listing, and a drawing.”
+
+I understand the intent, but a developer cannot implement this without knowing how those injected elements are identified. Are they classes, data attributes, or excluded subtrees? That contract was needed earlier, where `textOf` was specified.
+
+### The `POST /api/send` item schema is incomplete
+
+> “An item is exactly what the page sends for a single comment or answer.”
+
+But the example only shows a text comment, a thread message, and an edit. Elsewhere the guide says the Comments page also contains “a general question, which is about no text,” and new threads can be `Comment` or `Note`. The item example has no `kind`, no `at`, and no no-text form. I had to guess that the omitted fields use the existing single-request formats. A complete union of item shapes was needed at the endpoint definition.
+
+### `Nearest` does not describe the whole span
+
+> `func Nearest(lines, quote []string, line int) int`
+
+I inferred that the returned integer is the new first line and that `end` becomes `line + len(quote) - 1`. The guide should say this explicitly, and also say what happens when the same quoted lines appear more than once at equal distance from the old location.
+
+## Contradictions and rules that do not yet fit together
+
+### 1. The unique-occurrence fallback conflicts with the “wrong mark is worse” rule
+
+The stated rule is:
+
+> “if `nth` is `[k, n]` and there are `n` places → the k-th  
+> if there is exactly one place → this one  
+> otherwise → none”
+
+The prose also says:
+
+> “If there are two or four now, the text is no longer the one that the person has seen, and `nth` says nothing.”
+
+The first rule does not distinguish “no `nth`” from “`nth` exists but the count changed.” If a comment originally had two occurrences and one was deleted, the rule now sees exactly one place and marks it, even though it may be the other occurrence. That contradicts “A wrong mark is worse than no mark.” I would change the rule so the unique fallback applies only when `nth` is absent; when `nth` is present but the count differs, choose none.
+
+### 2. `nth` is computed against one rendering but reused against another
+
+The guide says:
+
+> “Selecting and finding have to count in the same text, or the numbers mean nothing.”
+
+But `textOf` explicitly changes depending on what is shown: source lines, a listing, a paragraph, or a studio round. The thread does not appear to store which rendering produced `nth`. The source-versus-text example works only because the counts differ. If the counts happen to remain equal while the visible text mapping differs, the k-th occurrence in one view can be a different occurrence in the other. Either `nth` must be defined over a canonical stored text, or the thread must record enough view context to reinterpret it.
+
+### 3. The server both rejects changed lines and relocates them
+
+Earlier:
+
+> “The server compares `quote` with these lines in the file. If they differ, the file was changed while the person was writing, and the answer is an error.”
+
+Later, for batch sending:
+
+> “So the server looks as well: `Nearest` says where these lines are now.”
+
+The request item has no flag saying whether it was sent immediately or came from “Send all.” It is therefore unclear whether the server first rejects a quote mismatch and only relocates batch items, or always relocates. If it always relocates, the earlier single-comment guarantee is weakened. If it relocates only for “Later,” that state must be part of the request contract.
+
+### 4. “Send all” does not say which drafts it includes, especially after a 409
+
+The draft state table says:
+
+> `true` — “it is finished and put aside”  
+> `false` — “it was put aside, and is being written again”
+
+The bar says it shows “3 not sent.” If that includes `later: false` drafts that are still being edited, **Send all** may send unfinished text. If it counts only `later: true`, the label is misleading.
+
+The failure section makes this worse:
+
+> “The page gives each of these drafts its reason, and sets `later` to `false`. They are open again, with the reason below the text. So the person sees what has to be done. And if they press ‘Send all’ again, the others are sent.”
+
+That sounds like a retry can send the other drafts without the failed one, which conflicts with the earlier decision:
+
+> “**None** was chosen. The person wanted to say these things together.”
+
+The guide needs an explicit state machine for `later`, a definition of what **Send all** selects, and an explanation of what remains put aside after a `409`.
+
+### 5. The failed-item index is ambiguous
+
+The request example has three items at array positions 0, 1, and 2. The response example says:
+
+> `failed: [ { "item": 1, "why": "There is no such comment." } ]`
+
+Is `item` zero-based, making it the second item, or one-based, making it the first item? “There is no such comment” could plausibly refer to either a new comment’s referenced thread or an existing-thread item. The client must map each failure to a draft, so the indexing rule needs to be stated explicitly.
+
+### 6. Highlight layers and “resolved” are underspecified
+
+The table says:
+
+> `said` — “open comments, and those that are not sent yet”  
+> `near` — “the comment under the pointer, and the one that is being written”
+
+A draft being written appears to satisfy both “not sent yet” and “being written.” Is it placed in both highlights, with `near` painting over `said`, or only in `near`? The guide also says:
+
+> “A resolved comment is marked only while the pointer is on it.”
+
+“Resolved” is not defined here, and it is unclear whether it is a thread field, a UI state, or simply a comment that has received an answer. The layer precedence and the definition of the resolved state were needed where the three highlight names were introduced.
+
+### 7. The 2000-letter truncation interacts with `nth`
+
+> “The server keeps at most 2000 letters of the words. If somebody has selected more, the page marks from their beginning to the end of their last line.”
+
+If the stored `sel` is truncated, the number of occurrences of the truncated string may differ from the number in the full selection. That changes what `nth` means. The truncation rule appears only at the end, but it affects the basic anchor definition and should be specified earlier.
+

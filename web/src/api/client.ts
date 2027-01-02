@@ -1,6 +1,7 @@
 // The server's answers, in RTK Query's cache. live/live.ts says when they are out
 // of date.
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
+import type { Nth } from '../text/places.ts';
 import type {
   Area,
   Brief,
@@ -34,6 +35,7 @@ export interface NewThread {
   end?: number;
   quote?: string[];
   sel?: string;
+  nth?: Nth;
   area?: Area;
   url?: string; // a page that is not a file
   title?: string;
@@ -128,6 +130,14 @@ export const api = createApi({
       }),
       invalidatesTags: ['State', 'Talk'],
     }),
+    // all of them, or none
+    sendAll: b.mutation<
+      { ids: string[] },
+      ((NewThread | OnThread) & { once?: string })[]
+    >({
+      query: items => ({ url: 'send', method: 'POST', body: { items } }),
+      invalidatesTags: ['State', 'Talk'],
+    }),
     me: b.mutation<unknown, { name: string; colour?: number }>({
       query: body => ({ url: 'me', method: 'POST', body }),
       invalidatesTags: ['State', 'Talk'],
@@ -135,6 +145,10 @@ export const api = createApi({
   }),
 });
 
+// of several things in one request, those that cannot be saved
+export const failedOf = (error: unknown) =>
+  (error as { data?: { failed?: { item: number; why: string }[] } }).data
+    ?.failed ?? [];
 // what went wrong, in a sentence for the reader
 export function why(error: unknown): string {
   const e = error as {

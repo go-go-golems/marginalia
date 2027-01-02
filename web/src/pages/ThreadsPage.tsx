@@ -1,9 +1,13 @@
 // All comments, or all notes to oneself, in groups.
+import { shallowEqual } from 'react-redux';
 import type { Thread } from '../api/types.ts';
 import { begin } from '../comments/actions.ts';
 import { NewThread } from '../comments/Composer.tsx';
-import { COMMENTS, isNote, NOTES } from '../comments/thread.ts';
+import { COMMENTS, draftPlace, isNote, NOTES } from '../comments/thread.ts';
 import { ThreadView } from '../comments/ThreadView.tsx';
+import { Go } from '../shell/Html.tsx';
+import { aside } from '../state/drafts.ts';
+import { useWorld } from '../state/selectors.ts';
 import { useApp, useSend } from '../state/store.ts';
 import { Page } from './parts.tsx';
 
@@ -29,6 +33,39 @@ const KINDS = {
       'stay on this computer, and the LLM is not shown them.',
   },
 };
+// What was put aside. Each one is also in its text, but that may be closed
+function NotSent({ all }: { all: Thread[] }) {
+  const world = useWorld(),
+    some = useApp(s => aside(s.drafts), shallowEqual);
+  if (!some.length) return null;
+  return (
+    <>
+      <h2>Not sent yet</h2>
+      {some.map(d => {
+        const at = draftPlace(world, d, all);
+        return (
+          <NewThread
+            key={d.key}
+            draftKey={d.key}
+            name={d.kind === 'edit' ? 'Save' : 'Send'}
+            on={'on' in d ? d.on : undefined}
+            where={
+              at &&
+              (at.url ? (
+                <Go to={at.url} className="where">
+                  {at.name}
+                </Go>
+              ) : (
+                <span className="where">{at.name}</span>
+              ))
+            }
+          />
+        );
+      })}
+    </>
+  );
+}
+
 export function ThreadsPage({
   all,
   kind,
@@ -60,6 +97,7 @@ export function ThreadsPage({
       </button>
       <div className="list">
         {writing && <NewThread draftKey={kind} name={k.save} />}
+        {kind === 'comments' && <NotSent all={some} />}
         {k.groups.flatMap(g => {
           const these = some.filter(g.has);
           return these.length

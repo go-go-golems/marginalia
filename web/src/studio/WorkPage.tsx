@@ -3,7 +3,8 @@
 import { type MouseEvent, type ReactNode, useEffect, useState } from 'react';
 import type { Picture, Round, StudioWork, Thread } from '../api/types.ts';
 import { beginOn, bookmark } from '../comments/actions.ts';
-import { NewThread } from '../comments/Composer.tsx';
+import { wordsIn } from '../comments/words.ts';
+import { NewThread, useAside } from '../comments/Composer.tsx';
 import { threadURL } from '../comments/thread.ts';
 import { ThreadView } from '../comments/ThreadView.tsx';
 import { open } from '../navigation/open.ts';
@@ -317,7 +318,8 @@ const Say = ({ by, text }: { by: string; text: string }) =>
 // what is written on something without lines, and what is being written
 function On({ on, threads }: { on: Thing; threads: Thread[] }) {
   const key = 'about:' + on.url,
-    draft = useApp(s => s.drafts[key]);
+    draft = useApp(s => s.drafts[key]),
+    later = useAside(key);
   return (
     <div className="list">
       {draft && (
@@ -327,6 +329,14 @@ function On({ on, threads }: { on: Thing; threads: Thread[] }) {
           name={draft.kind === 'note' ? 'Save note' : 'Comment'}
         />
       )}
+      {later.map(d => (
+        <NewThread
+          key={d.key}
+          draftKey={d.key}
+          on={'on' in d ? d.on : on}
+          name="Comment"
+        />
+      ))}
       {threads.map(t => (
         <ThreadView key={t.id} t={t} />
       ))}
@@ -343,15 +353,15 @@ function TheRound({ w, round: r, picture }: { w: StudioWork } & Shown) {
     artist = w.state === 'director' ? 'The art director' : 'The artist';
   const menu = (e: MouseEvent<HTMLElement>) => {
     const s = getSelection(),
-      sel = s?.toString().trim();
-    if (
-      e.shiftKey ||
-      !sel ||
-      !e.currentTarget.contains(s!.getRangeAt(0).commonAncestorContainer)
-    )
-      return; // the browser's own
+      range = s?.rangeCount && !s.isCollapsed ? s.getRangeAt(0) : null,
+      words =
+        range && e.currentTarget.contains(range.commonAncestorContainer)
+          ? wordsIn(e.currentTarget.closest('.round')!, {}, range)
+          : null;
+    if (e.shiftKey || !words) return; // the browser's own
     e.preventDefault();
-    const on = { url, sel };
+    const on = { url, ...words.saved },
+      sel = words.all;
     showMenu({
       by: { x: e.clientX, y: e.clientY },
       items: [
