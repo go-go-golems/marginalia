@@ -243,6 +243,7 @@ Two things were found by looking and not by a test: two frames on a picture did 
 ### What didn't work
 
 - `web/e2e/later.test.ts`, "what one writes while the others are being sent is kept", failed before the repair: `TimeoutError: locator.inputValue: Timeout 8000ms exceeded`. The draft had been removed together with the new words.
+- On a screen of 390 pixels, "1 not sent" and "Send" took the whole place of the pages in the bar, and pushed the people over the edge (they began at pixel 420). A picture showed it, and no test. There they stand in the lower left corner now.
 - One test of the studio, "the page follows the artist, but not away from what one writes", failed once when everything ran at the same time. It passed 11 times after that, 8 of them in parallel. With the program of `main`, another test of the same file failed in 2 of
   8 parallel runs. So the tests of the studio depend on how busy the computer is, and did so before.
 

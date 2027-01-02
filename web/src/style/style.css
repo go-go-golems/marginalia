@@ -2065,6 +2065,21 @@ label.ask {
   #layouts {
     display: none;
   }
+  .unsent {
+    /* the bar has no room for it */
+    position: fixed;
+    z-index: 30; /* above the list of files */
+    left: 12px;
+    bottom: 12px;
+    margin: 0;
+    padding: 6px 6px 6px 12px;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    background: var(--panel);
+  }
+  :root:has(.unsent) #corner {
+    bottom: 64px;
+  }
   .head {
     flex-wrap: wrap;
   }

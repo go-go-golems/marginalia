@@ -234,3 +234,33 @@ test('what one writes while the others are being sent is kept', async () => {
   );
   await aside(p, 'First').waitFor({ state: 'detached' });
 });
+
+test('on a narrow screen, the bar keeps its place for the pages', async () => {
+  const p = await w.open('/src/boot/list.txt');
+  await p.setViewportSize({ width: 390, height: 700 });
+  await p.locator('#people').waitFor();
+  const places = () =>
+    p.evaluate(() =>
+      ['.bar nav', '#people'].map(s => {
+        const { left, right } = document
+          .querySelector(s)!
+          .getBoundingClientRect();
+        return [left, right].map(Math.round);
+      }),
+    );
+  const before = await places();
+  await number(p, 2);
+  await p.keyboard.type('From a phone');
+  await p.keyboard.press(LATER);
+  await bar(p).waitFor();
+  expect(await places()).toEqual(before);
+  await w.picture(p, 'later-narrow');
+  // what the LLM works on is above it, and not on it
+  const [corner, unsent] = await Promise.all([
+    p.locator('#corner').boundingBox(),
+    bar(p).boundingBox(),
+  ]);
+  expect(corner!.y + corner!.height).toBeLessThan(unsent!.y);
+  await bar(p).locator('button').click();
+  await bar(p).waitFor({ state: 'detached' });
+});

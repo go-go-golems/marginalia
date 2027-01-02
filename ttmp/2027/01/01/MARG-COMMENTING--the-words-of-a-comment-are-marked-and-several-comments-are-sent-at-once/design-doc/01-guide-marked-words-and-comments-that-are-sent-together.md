@@ -283,7 +283,7 @@ Answers, and changes to one's own comment, can be put aside as well. They keep t
 
 They stand in their text, and their words are marked there. On a picture, they have a frame, and its number goes on after those of the comments that were sent. But the text may be closed. So there are two more places.
 
-- **The bar** at the top of the page shows "3 not sent", and beside it the button **Send all**. It counts and sends the drafts with `later: true`, and no others: a text that is being written is not finished. With none, it shows nothing.
+- **The bar** at the top of the page shows "3 not sent", and beside it the button **Send all**. It counts and sends the drafts with `later: true`, and no others: a text that is being written is not finished. With none, it shows nothing. On a narrow screen the bar has no room for it, so it stands in the lower left corner.
 - "3 not sent" leads to the page **Comments**. It begins with the group "Not sent yet": each one with its place as a link, and with Edit and Discard. This is also where a general question is, which is about no text, and an answer to a comment that is gone by now.
 
 Two windows of one browser share the storage, but each has its own store. If the first one sends all, the second one still shows "3 not sent", and would send them once more. So each window listens to the event `storage`, with which the browser
