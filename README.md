@@ -144,6 +144,14 @@ END
 
 The answer appears in the browser at once.
 
+If you select some words first, with the right mouse button on them, the comment is about these words. They stay marked in the text, more strongly
+while the pointer is on the comment.
+
+If you have more than one thing to say, press "Later" instead of "Comment", or Ctrl+Shift+Enter. The comment is finished then, and stays in your browser.
+The bar at the top counts them, and "Send all" sends them together. So an agent that waits gets all of them at once, and does not answer the first while you still write the last.
+
+![Two finished comments in a text, and "Send all" in the bar at the top](docs/images/later.png)
+
 `marginalia names allow --yes` lets clang, the `go` command or what the settings name run in this repository. Without `--yes` it only shows
 them. Before that, Marginalia starts no program of a repository except git. `marginalia names check` shows what they find.
 

@@ -33,11 +33,11 @@ The wishes about cards and kinds of documents that need a script are in the tick
 | Nr. | Idea | Size | State |
 |---|---|---|---|
 | 1 | Show a file in the file manager | small | |
-| 2 | Write several comments, send them at once | medium | |
+| 2 | Write several comments, send them at once | medium | done, 1 January 2027, in MARG-COMMENTING |
 | 3 | Wait for one folder only, with a lock | large | |
 | 4 | A card for every link | medium | done, 31 December 2026, in MARG-JS |
 | 5 | What "Explained in" refers to | medium | |
-| 6 | See which words a comment is about | small to medium | |
+| 6 | See which words a comment is about | small to medium | done, 1 January 2027, in MARG-COMMENTING |
 | 7 | Mistake: a regular expression with a backquote breaks the colours | small | done, 31 December 2026 |
 | 8 | Mistake: `.cc` files are no links | small | done, 31 December 2026 |
 | 9 | Change the width of the two side columns | small to medium | done, 31 December 2026 |
@@ -69,6 +69,8 @@ writes the second one, which may change the meaning of the first.
 "3 comments not sent", with "Send all". The server gets all in one request and writes them in one transaction, so that `wait` sees either none or all of them. It already prints all that wait.
 
 **Open:** Should it be a setting, so that "Later" is what Enter does?
+
+**Built** in MARG-COMMENTING, without a setting: Ctrl+Enter always sends, and Ctrl+Shift+Enter always means "Later".
 
 ## 3. Wait for one folder only, with a lock
 
@@ -124,6 +126,8 @@ naming the file is not in the list. It is only on the page of the symbol. If a t
 
 Two cases need care. A comment knows its lines and the words, but not at which place in the line they stand. If they occur twice in a paragraph, the first place would be marked, perhaps wrongly. New comments could save
 the place as well. And if the words are no longer in the text, nothing is marked, and the quotation remains.
+
+**Built** in MARG-COMMENTING. A new comment saves "the 2nd of 3 such places". If the number of places is another one now, nothing is marked.
 
 ## 7. Mistake: a regular expression with a backquote breaks the colours
 

@@ -156,6 +156,9 @@ comments", so people know that somebody will answer. Start it as a background ta
 `pending` again and again instead: that costs you a turn each time, and the page does not show that you are there. If you have no background
 tasks, call it in the foreground with a limit, `timeout 600 marginalia comments wait`, and again when the time is over.
 
+A reader can finish several comments first and then send them together. You get them in one piece, never only some of them. So read
+all that it has printed before you answer the first one: the last may say what the first one meant.
+
 If a program can find the answers, or you want to go through all comments of a folder, a script saves you many calls: `marginalia help
 live`.
 
@@ -178,7 +181,8 @@ What does `map()` do if a part of the file is empty? It gets 0 bytes then.
 - `>` marks the lines that the comment is on. The numbers are those of the file **as it is now**, also if it has changed.
 - `(changed since; it was 91-91)` means that the text of these lines is no longer the same. The old lines follow with `was |`. Read
   them: the question is about those.
-- `--- on the words: …` has the words that were selected in the paragraph.
+- `--- on the words: …` has the words that were selected in the paragraph. `(the 2nd of 3 such places)` behind them means that the
+  paragraph has these words three times, and that the reader means the second one. The reader sees them marked in the text.
 - A comment on one line of a listing in a text has the number and the text of this line, also if the text is HTML.
 - `to the other people and not to you` is behind a message for which the reader took away the tick "Ask LLM". It is there so that you
   understand the rest. Do not answer it.
@@ -416,6 +420,8 @@ inside of texts, and the source at tags. It can be deleted at any time; the next
 | Names are found "by searching the text" | No permission, or a source has failed | `marginalia names check`, then `marginalia help name-sources` |
 | Links change shortly after the start | The sources have finished | Nothing |
 | The page "Studio" is empty | The folder has no `studio.db` yet, or the setting names another one | `marginalia config` |
+| `has the format 5, and this program knows only 4` | A newer Marginalia has opened this `comments.db` | Replace the older program, too |
+| A reader says that they have commented, and nothing arrives | It is finished but not sent: the bar at the top says "1 not sent" | They press "Send" there |
 | The page looks old after a new build | The server still runs the old program | Start the server again |
 
 ## See Also

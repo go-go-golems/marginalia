@@ -8,7 +8,19 @@ Topics:
 DocType: design-doc
 Intent: long-term
 Owners: []
-RelatedFiles: []
+RelatedFiles:
+    - Path: repo://pkg/comments/store.go
+      Note: SaveAll and format 5
+    - Path: repo://pkg/server/write.go
+      Note: POST /api/send and the checks that all requests share
+    - Path: repo://web/src/comments/actions.ts
+      Note: Later, Edit, Discard and Send all
+    - Path: repo://web/src/comments/words.ts
+      Note: The text of some lines, and the marks
+    - Path: repo://web/src/state/drafts.ts
+      Note: What Later does, and what windows take over
+    - Path: repo://web/src/text/places.ts
+      Note: Which of several places is meant
 ExternalSources: []
 Summary: How the page finds and marks the words that a comment is about, and how several comments are kept and then sent in one piece
 LastUpdated: 2027-01-01T20:21:33.041212685-05:00
@@ -118,10 +130,11 @@ Selecting and finding have to count in the same text, or the numbers mean nothin
 
 ```ts
 // the text that one sees of some lines, and where each letter of it stands
-function textOf(root: Element, line: number, end: number): Seen | null
+function textsOf(root: Element, line: number, end: number): Seen[]
 ```
 
-It takes the elements of these lines, and from them all text nodes, in the order of the page. Which elements these are depends on what is shown:
+It takes the elements of these lines, and from them all text nodes, in the order of the page. Mostly this is one text. There are two if a figure in HTML has a listing and its caption in one line of the file, and then the
+words are searched in the first, and after that in the second. Which elements are taken depends on what is shown:
 
 | Shown is | Elements |
 |---|---|
@@ -130,11 +143,11 @@ It takes the elements of these lines, and from them all text nodes, in the order
 | any other text | each `.blk` with its first line from `line` to `end`, and the one that `line` is in |
 | a round of the studio, which has no lines | the element with the words of the round |
 
-Two things are left out. What the page itself has put into the text is not part of it: the button `+` beside a paragraph (`.add`) or a line (`.on`), the arrow that folds a section (`.fold`), a comment that stands in a listing (`.incode`, `.thread`), and a drawing
+Two things are left out. What the page itself has put into the text is not part of it: the button `+` beside a paragraph (`.add`), the arrow that folds a section (`.fold`), a comment that stands in a listing (`.incode`, `.thread`), and a drawing
 (`svg`). `web/src/people/spots.ts`, which finds the places of other people's selections, skips the same ones, so the list is there. And all white space between two words counts as one space. A paragraph can have a line break where the author pressed Enter, and when they break the lines anew, the words are the same.
 
 Before, the text of a selection was taken with `range.toString()`. An attempt (`scripts/01-ranges-in-the-page.mjs`) showed what that gives for a selection over two paragraphs: `… goes on.` and then
-`+A second paragraph`. The `+` is the button. It stood in the quotation, and the LLM read it. With `textOf` it is gone, because `sel` is now taken from the same text.
+`+A second paragraph`. The `+` is the button. It stood in the quotation, and the LLM read it. With `textsOf` it is gone, because `sel` is now taken from the same text.
 
 The part that searches knows no elements. It works on strings, so it can be tested without a browser. It is in `web/src/text/places.ts`:
 
@@ -268,7 +281,7 @@ Answers, and changes to one's own comment, can be put aside as well. They keep t
 
 ## Where one finds them again
 
-They stand in their text, but the text may be closed. So there are two more places.
+They stand in their text, and their words are marked there. On a picture, they have a frame, and its number goes on after those of the comments that were sent. But the text may be closed. So there are two more places.
 
 - **The bar** at the top of the page shows "3 not sent", and beside it the button **Send all**. It counts and sends the drafts with `later: true`, and no others: a text that is being written is not finished. With none, it shows nothing.
 - "3 not sent" leads to the page **Comments**. It begins with the group "Not sent yet": each one with its place as a link, and with Edit and Discard. This is also where a general question is, which is about no text, and an answer to a comment that is gone by now.
@@ -318,12 +331,15 @@ If a file was changed in the meantime, a comment on it may no longer fit. There 
 The server checks all items, also after the first mistake, and answers with all that are wrong. `item` is the place in the list, from 0:
 
 ```
-409  { "error": "Nothing was sent. One of them does not fit any more.",
+409  { "error": "Nothing was sent, because one of them cannot be saved.",
        "failed": [ { "item": 1, "why": "There is no such comment." } ] }
 ```
 
 The page gives each of these drafts its reason, and sets `later` to `false`. They are open again, with the reason below the text. The others stay put aside. So the person sees what has to be done, and has the choice: repair the one and send all, or press "Send all" now, which
 sends the others. The page never does the second by itself.
+
+There is also the opposite case: the request goes well, but the person has pressed Edit on one of them while it was on its way, and has typed something. The page then removes only the drafts that are still as they were sent. The one
+with more words stays, so nothing that was typed is lost. It was sent once already, and the person sees that in the text.
 
 ## Lines that have moved
 
@@ -344,6 +360,8 @@ This holds for a single comment, too. Before, the server refused it if the lines
 
 # The work
 
+All of it is built, in this order. The diary, `reference/01-diary.md`, says what went wrong.
+
 ## Files
 
 | File | What changes |
@@ -353,8 +371,8 @@ This holds for a single comment, too. Before, the server refused it if the lines
 | `web/src/comments/textMenu.ts`, `web/src/studio/WorkPage.tsx` | `sel` and `nth` from there |
 | `web/src/comments/ThreadView.tsx`, `Composer.tsx` | call the hook; "Later"; the box of a draft that is put aside |
 | `web/src/state/drafts.ts`, `store.ts` | `later`, `home`, `when`, `problem`; the event `storage` |
-| `web/src/comments/actions.ts` | `later`, `discard`, `sendAll` |
-| `web/src/views/FileView.tsx`, `DocumentView.tsx`, `web/src/picture/Stage.tsx`, `web/src/pages/ThreadsPage.tsx` | show what belongs to them |
+| `web/src/comments/actions.ts` | `putAside`, `writeAgain`, `giveUp`, `sendAside` |
+| `web/src/views/FileView.tsx`, `DocumentView.tsx`, `web/src/picture/Stage.tsx`, `web/src/studio/WorkPage.tsx`, `web/src/pages/ThreadsPage.tsx` | show what belongs to them |
 | `web/src/shell/Bar.tsx` | "3 not sent" and "Send all" |
 | `pkg/comments/store.go`, `locate.go` | format 5, `SaveAll`, `Nearest` |
 | `pkg/server/write.go`, `server.go` | `POST /api/send`; an error that names several items |
@@ -378,7 +396,9 @@ This holds for a single comment, too. Before, the server refused it if the lines
 | files with format 3 and 4 get format 5 and keep what is in them | `pkg/comments/store_test.go` |
 | a `Wait` that runs while three comments are saved gets three; if one is refused, there are none | the same |
 | the server saves all or none, and names each item that is wrong; nobody gets around a rule of the single requests | `pkg/server/server_test.go` |
-| "Later" in a text and in source, an answer, "Send all", what `comments wait` prints then; a file that was changed; two windows | `web/e2e/later.test.ts` |
+| what "Later" does to the keys; what one window takes over from another | `web/src/state/drafts.test.ts`, without a browser |
+| "Later" in a text and in source, an answer, "Send all", what `comments wait` prints then; a file that was changed; two windows; typing while it is sent | `web/e2e/later.test.ts` |
+| two frames on a picture and a comment on the whole work, sent together | `web/e2e/studio.test.ts` |
 
 ## What stays open
 

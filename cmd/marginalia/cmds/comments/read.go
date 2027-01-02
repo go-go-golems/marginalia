@@ -306,7 +306,8 @@ func newWait() *pending {
 		cmds.WithShort("Wait until a comment needs an answer, then print all that do"),
 		cmds.WithLong(`If comments wait already, it prints all of them and ends at once, the oldest first.
 Otherwise it looks once a second, and the page shows that somebody does, until one asks the LLM.
-Comments among people do not end it.
+Comments among people do not end it. Comments that a reader sends together arrive together, so
+read all of them before you answer the first.
 
 Reading marks nothing: a comment waits until it has an answer or is resolved. So answer all that
 it prints before you call it again.
