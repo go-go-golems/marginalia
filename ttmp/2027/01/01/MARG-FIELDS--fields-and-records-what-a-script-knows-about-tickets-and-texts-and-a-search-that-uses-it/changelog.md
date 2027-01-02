@@ -11,3 +11,7 @@ Index of the texts (7d94f4e), fields, records and conditions (c5d171e); guide re
 ### Related Files
 
 - pkg/script/fields.go — Questions to the script about fields and records
+
+## 2027-01-01
+
+Merged with pull request #14; ticket closed

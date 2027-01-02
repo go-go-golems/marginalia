@@ -1,7 +1,7 @@
 ---
 Title: 'Fields and records: what a script knows about tickets and texts, and a search that uses it'
 Ticket: MARG-FIELDS
-Status: active
+Status: complete
 Topics:
     - marginalia
     - javascript
@@ -11,8 +11,8 @@ Intent: long-term
 Owners: []
 RelatedFiles: []
 ExternalSources: []
-Summary: 'Conditions in Ctrl-K, fields and records in scripts, and an index for words inside of texts'
-LastUpdated: 2027-01-01T16:39:54.526657004-05:00
+Summary: Conditions in Ctrl-K, fields and records in scripts, and an index for words inside of texts
+LastUpdated: 2027-01-01T19:07:49.428963705-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
@@ -22,7 +22,7 @@ WhenToUse: ""
 ## Overview
 
 Ctrl-K takes conditions such as `status:active subject:power`. A script adds **fields** to tickets and texts, and makes **records** out of parts of texts, such as the steps
-of a diary. Words inside of texts are found with an index of Bleve, also with another ending. It is built and tested.
+of a diary. Words inside of texts are found with an index of Bleve, also with another ending. It is merged.
 
 - `design-doc/`: the guide to design and implementation
 - `reference/01-diary.md`: what was done, and what went wrong
@@ -35,7 +35,7 @@ of a diary. Words inside of texts are found with an index of Bleve, also with an
 
 ## Status
 
-Current status: **active**
+Current status: **complete**
 
 ## Topics
 

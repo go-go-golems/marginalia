@@ -42,6 +42,7 @@ The wishes about cards and kinds of documents that need a script are in the tick
 | 8 | Mistake: `.cc` files are no links | small | done, 31 December 2026 |
 | 9 | Change the width of the two side columns | small to medium | done, 31 December 2026 |
 | 10 | Copy a Markdown file, or its path | small | done, 31 December 2026 |
+| 11 | Links in an SVG file that a text shows | small to medium | |
 
 ## 1. Show a file in the file manager
 
@@ -224,3 +225,12 @@ Names in the list that are shorter or say more, such as titles, are part of the 
 - **The absolute path is only for this computer.** The answer of `/api/file` has it in the field `full` if the question comes from `127.0.0.1`. Somebody else in the network could not use it, and it contains the name of the user's folder. So the menu has two lines there.
 - **A page without TLS has no clipboard.** `navigator.clipboard` exists only for `https` and for this computer, so at `http://f.local:8767` every "Copy" of the page has failed until now with "The browser did not allow copying." `copy` in `overlay.ts` now puts the text into a field, selects it and calls `document.execCommand('copy')`. That call is marked as outdated, but without TLS there is no other. Tested in Chromium with `navigator.clipboard` taken away; other browsers were not tried.
 - The text comes without the line break at the end of its last line.
+
+## 11. Links in an SVG file that a text shows
+
+> in svg diagrams, can we also add links and have them behave according to our tooltip behaviour?
+
+**Today:** Names, files and links in Mermaid, in ```` ```svg ```` blocks and in `<svg>` of an HTML text have cards (MARG-DRAWINGS). An SVG *file* in the repository that a text shows as a picture, `![words](address)`, has none.
+
+**First thought:** The page gets the source of the file from the server, and gives it to `<svg-picture>` (`web/src/text/svg.ts`), which does the rest. Two things are to be decided: a relative address in the drawing begins at the file of the drawing and
+not at the text, and one can comment on a spot in such a picture today, which has to go on working.

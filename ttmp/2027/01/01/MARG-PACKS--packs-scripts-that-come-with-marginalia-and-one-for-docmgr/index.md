@@ -1,7 +1,7 @@
 ---
 Title: 'Packs: scripts that come with Marginalia, and one for docmgr'
 Ticket: MARG-PACKS
-Status: active
+Status: complete
 Topics:
     - marginalia
     - javascript
@@ -11,8 +11,8 @@ Intent: long-term
 Owners: []
 RelatedFiles: []
 ExternalSources: []
-Summary: 'Sets of rules that come with Marginalia; the first makes the tickets of docmgr pleasant to read, also in a repository without settings'
-LastUpdated: 2027-01-01T16:18:40.046345027-05:00
+Summary: Sets of rules that come with Marginalia; the first makes the tickets of docmgr pleasant to read, also in a repository without settings
+LastUpdated: 2027-01-01T19:07:49.168931617-05:00
 WhatFor: ""
 WhenToUse: ""
 ---
@@ -32,7 +32,7 @@ is for docmgr: folders by day, cards, diaries with the newest step first, and a 
 
 ## Status
 
-Current status: **active**
+Current status: **complete**
 
 ## Topics
 
