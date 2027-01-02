@@ -10,7 +10,7 @@ import { api } from '../api/client.ts';
 import { dockReducer, restored, saved } from '../dock/slice.ts';
 import { cardReducer } from './card.ts';
 import { looksReducer } from './looks.ts';
-import { type Draft, draftsReducer } from './drafts.ts';
+import { type Draft, drafts, draftsReducer, follows } from './drafts.ts';
 import { paramsReducer } from './params.ts';
 import { peopleReducer } from './people.ts';
 import { prefsReducer, usual } from './prefs.ts';
@@ -31,15 +31,19 @@ const reducer = combineReducers({
 export type RootState = ReturnType<typeof reducer>;
 
 const DRAFT = 'draft:'; // each one has its own place, since windows share the storage
+const draftFrom = (x: unknown) => {
+  const d = x as Draft | null;
+  return typeof d?.key === 'string' && typeof d.text === 'string' ? d : null;
+};
 function remembered(): Partial<RootState> {
   const some = storage
     .keys(DRAFT)
-    .map(k => storage.get(k) as Draft | null)
-    .filter(d => typeof d?.key === 'string' && typeof d.text === 'string');
+    .map(k => draftFrom(storage.get(k)))
+    .filter(d => d !== null);
   return {
     dock: restored(storage.get('dock')),
     prefs: { ...usual, ...(storage.get('prefs') as object | null), folded: {} },
-    drafts: Object.fromEntries(some.map(d => [d!.key, d!])),
+    drafts: Object.fromEntries(some.map(d => [d.key, d])),
     seen: seenFrom(storage.get('seen')),
   };
 }
@@ -60,6 +64,18 @@ function remember(now: RootState, was: RootState) {
     }
 }
 
+// the browser tells a window what another one has written into the storage
+function keepDrafts(store: Store) {
+  addEventListener('storage', e => {
+    if (!e.key?.startsWith(DRAFT)) return;
+    const key = e.key.slice(DRAFT.length),
+      theirs = draftFrom(storage.get(e.key)),
+      mine = store.getState().drafts[key];
+    if (follows(key, mine, e.oldValue, theirs))
+      store.dispatch(theirs ? drafts.put(theirs) : drafts.ended(key));
+  });
+}
+
 export function makeStore() {
   const store = configureStore({
     reducer,
@@ -72,6 +88,7 @@ export function makeStore() {
     remember(now, was);
     was = now;
   });
+  keepDrafts(store);
   return store;
 }
 export type Store = ReturnType<typeof makeStore>;

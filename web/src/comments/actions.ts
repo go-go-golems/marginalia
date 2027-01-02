@@ -1,21 +1,30 @@
 // Everything that a person can do with comments and notes.
 import { flushSync } from 'react-dom';
-import { api, type NewThread, why } from '../api/client.ts';
+import { nanoid } from '@reduxjs/toolkit';
+import {
+  api,
+  failedOf,
+  type NewThread,
+  type OnThread,
+  why,
+} from '../api/client.ts';
 import type { Message, Thread } from '../api/types.ts';
+import { viewAround } from '../navigation/arrive.ts';
 import { open } from '../navigation/open.ts';
 import { toast } from '../shell/overlay.ts';
 import {
   type Beginning,
   type Draft,
   drafts,
+  LATER,
   type Thing,
 } from '../state/drafts.ts';
 import { prefs } from '../state/prefs.ts';
 import type { Thunk } from '../state/store.ts';
 import { asksNext, isNote } from './thread.ts';
 
-const field = (key: string) =>
-  document.querySelector<HTMLElement>(`[data-draft="${CSS.escape(key)}"]`);
+const field = (key: string, within: ParentNode = document) =>
+  within.querySelector<HTMLElement>(`[data-draft="${CSS.escape(key)}"]`);
 // begin to write, or go on: the field is there and has the keyboard
 export const begin =
   (d: Beginning): Thunk =>
@@ -40,44 +49,75 @@ export const edit = (t: Thread, m: Message) =>
     ask: m.ask,
   });
 
-const { start, act, me } = api.endpoints;
-// Save a draft. on: what it is about, with its lines as they are now. It throws if that fails, and the
-// draft stays.
+const { start, act, me, sendAll: all } = api.endpoints;
+// A draft as the server gets it. on: what it is about, with its lines as they are now
+function itemOf(d: Draft, on: Thing | null): NewThread | OnThread {
+  const text = d.text.trim(),
+    { ask } = d;
+  switch (d.kind) {
+    case 'comment':
+      return { ...on, text, ask };
+    case 'note':
+      return { ...on, text, ask, kind: 'note' };
+    case 'reply':
+      return { thread: d.thread, act: 'message', text, ask };
+    case 'edit':
+      return { thread: d.thread, act: 'edit', id: d.message, text, ask };
+  }
+}
+// Save a draft. It throws if that fails, and the draft stays.
 export const save =
   (d: Draft, on: Thing | null, name = ''): Thunk<Promise<void>> =>
   async send => {
-    const text = d.text.trim(),
-      { ask } = d;
     if (name) await send(me.initiate({ name })).unwrap();
-    switch (d.kind) {
-      case 'comment':
-      case 'note':
-        await send(
-          start.initiate({
-            ...on,
-            text,
-            ask,
-            ...(d.kind === 'note' && { kind: 'note' }),
-          }),
-        ).unwrap();
-        break;
-      case 'reply':
-        await send(
-          act.initiate({ thread: d.thread, act: 'message', text, ask }),
-        ).unwrap();
-        break;
-      case 'edit':
-        await send(
-          act.initiate({
-            thread: d.thread,
-            act: 'edit',
-            id: d.message,
-            text,
-            ask,
-          }),
-        ).unwrap();
-    }
+    const x = itemOf(d, on);
+    if ('thread' in x) await send(act.initiate(x)).unwrap();
+    else await send(start.initiate(x)).unwrap();
     send(drafts.ended(d.key));
+  };
+// Put it aside: it is finished, and is sent together with others
+export const putAside =
+  (d: Draft, on: Thing | null, name = ''): Thunk<Promise<void>> =>
+  async send => {
+    if (name) await send(me.initiate({ name })).unwrap();
+    send(
+      drafts.later({ key: d.key, as: LATER + nanoid(8), on, when: Date.now() }),
+    );
+  };
+// and write it again. near: what was pressed. The same draft can be in two views
+export const writeAgain =
+  (d: Draft, near: Element): Thunk =>
+  send => {
+    const view = viewAround(near) ?? document;
+    flushSync(() => send(drafts.again(d.key)));
+    field(d.key, view)?.focus({ preventScroll: true });
+  };
+export const giveUp =
+  (d: Draft): Thunk =>
+  send => {
+    send(drafts.ended(d.key));
+    if (d.text.trim())
+      toast('Discarded.', { name: 'Undo', run: () => send(drafts.put(d)) });
+  };
+// Everything that was put aside, in one request: whoever waits for comments gets all of
+// them at once. If one cannot be saved, none is, and that one is open again.
+export const sendAside =
+  (some: Draft[]): Thunk<Promise<void>> =>
+  async (send, state) => {
+    const items = some.map(d => itemOf(d, 'on' in d ? d.on : null));
+    try {
+      await send(all.initiate(items)).unwrap();
+      // one that was changed meanwhile has words that are not sent
+      for (const d of some)
+        if (state().drafts[d.key] === d) send(drafts.ended(d.key));
+      toast(some.length === 1 ? 'Sent.' : `${some.length} comments are sent.`);
+    } catch (x) {
+      for (const { item, why } of failedOf(x)) {
+        const d = some[item];
+        if (d) send(drafts.refused({ key: d.key, why }));
+      }
+      toast(why(x), { name: 'Show', run: () => send(open('/comments')) });
+    }
   };
 
 const orSay = (p: Promise<unknown>, then?: () => void) =>

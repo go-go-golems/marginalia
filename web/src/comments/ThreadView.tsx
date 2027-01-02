@@ -18,7 +18,7 @@ import {
   resolve,
   takeBack,
 } from './actions.ts';
-import { Composer, OnWords } from './Composer.tsx';
+import { OnWords, Written } from './Composer.tsx';
 import {
   answerId,
   authorOf,
@@ -68,9 +68,9 @@ export function ThreadView({ t, where }: { t: Thread; where?: boolean }) {
         ))}
         {isNote(t) ? <NoteActions t={t} /> : <Actions t={t} />}
       </div>
-      {draft === 'reply' && <Composer draftKey={replyKey(t)} name="Reply" />}
+      {draft === 'reply' && <Written draftKey={replyKey(t)} name="Reply" />}
       {edited && (
-        <Composer
+        <Written
           draftKey={editKey(t, edited)}
           name={isNote(t) ? 'Save note' : 'Save'}
         />

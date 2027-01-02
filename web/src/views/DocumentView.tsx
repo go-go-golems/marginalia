@@ -14,6 +14,7 @@ import { plural, Why } from '../pages/parts.tsx';
 import { Go, Html } from '../shell/Html.tsx';
 import {
   type Draft,
+  homeOf,
   linesOf,
   locate,
   type On,
@@ -526,7 +527,10 @@ function Heading({ p, html, shut }: { p: Part; html: string; shut: boolean }) {
 
 const onDoc = (d: Draft, of: Thing) => {
   const on = linesOf(d);
-  return on && on.path === of.path && on.url === of.url && /^doc:/.test(d.key)
+  return on &&
+    on.path === of.path &&
+    on.url === of.url &&
+    homeOf(d).startsWith('doc:')
     ? on
     : null;
 };

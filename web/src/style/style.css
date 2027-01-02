@@ -157,6 +157,17 @@ select.btn {
   background: var(--gone);
   color: var(--paper);
 }
+.unsent {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 8px;
+  white-space: nowrap;
+}
+.unsent a {
+  color: var(--gone);
+}
 .stat.on::before {
   content: '';
   display: inline-block;
@@ -1647,6 +1658,17 @@ label.ask {
   padding: 8px 14px 0;
   font: 400 12px var(--code);
   font-variant-ligatures: none;
+}
+/* finished, and not sent yet */
+.thread.later {
+  border-style: dashed;
+  border-left-style: solid;
+}
+.aside {
+  border-top: 1px dashed var(--line);
+}
+.fresh > .aside {
+  border-top: 0;
 }
 .list {
   margin-top: 18px;

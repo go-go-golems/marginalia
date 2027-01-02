@@ -130,6 +130,11 @@ export const api = createApi({
       }),
       invalidatesTags: ['State', 'Talk'],
     }),
+    // all of them, or none
+    sendAll: b.mutation<{ ids: string[] }, (NewThread | OnThread)[]>({
+      query: items => ({ url: 'send', method: 'POST', body: { items } }),
+      invalidatesTags: ['State', 'Talk'],
+    }),
     me: b.mutation<unknown, { name: string; colour?: number }>({
       query: body => ({ url: 'me', method: 'POST', body }),
       invalidatesTags: ['State', 'Talk'],
@@ -137,6 +142,10 @@ export const api = createApi({
   }),
 });
 
+// of several things in one request, those that cannot be saved
+export const failedOf = (error: unknown) =>
+  (error as { data?: { failed?: { item: number; why: string }[] } }).data
+    ?.failed ?? [];
 // what went wrong, in a sentence for the reader
 export function why(error: unknown): string {
   const e = error as {

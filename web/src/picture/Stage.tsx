@@ -3,7 +3,7 @@
 import { type CSSProperties, type ReactNode, useState } from 'react';
 import type { Area, Thread } from '../api/types.ts';
 import { beginOn, bookmark } from '../comments/actions.ts';
-import { NewThread } from '../comments/Composer.tsx';
+import { NewThread, useAside } from '../comments/Composer.tsx';
 import { ThreadView } from '../comments/ThreadView.tsx';
 import { reach, viewAround } from '../navigation/arrive.ts';
 import { copy, showMenu } from '../shell/overlay.ts';
@@ -38,11 +38,16 @@ export function Stage({
     key = 'picture:' + (on.url ?? `${on.path}@${on.at ?? ''}`),
     draft = useApp(s => s.drafts[key]),
     begun = draft && 'on' in draft ? draft.on : null,
+    later = useAside(key).flatMap(d => ('on' in d ? [{ d, on: d.on }] : [])),
     [loaded, setLoaded] = useState<{ src: string; w: number; h: number }>(),
     [large, setLarge] = useState(false),
     [share, setShare] = useState(50),
     size = loaded?.src === shot.src ? loaded : shot,
     framed = threads.filter(t => t.area && !t.resolved),
+    // those that are not sent yet go on with the numbers
+    spots = later.filter(x => x.on?.area),
+    numberOf = (x: (typeof later)[number]) =>
+      framed.length + spots.indexOf(x) + 1,
     write = (area?: Area, note = false) =>
       send(beginOn(key, { ...on, area }, note)),
     draw = useDrawing(area => write(area, draft?.kind === 'note'));
@@ -136,6 +141,18 @@ export function Stage({
               <b>{i + 1}</b>
             </button>
           ))}
+          {later.map(
+            x =>
+              x.on?.area && (
+                <i
+                  key={x.d.key}
+                  className={'mark fresh' + (x.on.area[1] < 0.05 ? ' top' : '')}
+                  style={placeOf(x.on.area)}
+                >
+                  <b>{numberOf(x)}</b>
+                </i>
+              ),
+          )}
           {(draw.area ?? begun?.area) && (
             <i
               className="mark fresh"
@@ -186,6 +203,16 @@ export function Stage({
             }
           />
         )}
+        {later.map(x => (
+          <div key={x.d.key} className="numbered">
+            {x.on?.area && <b>{numberOf(x)}</b>}
+            <NewThread
+              draftKey={x.d.key}
+              on={x.on}
+              name={x.on?.area ? 'Comment on this spot' : 'Comment'}
+            />
+          </div>
+        ))}
         {threads.map(t => (
           <div key={t.id} className="numbered">
             {framed.includes(t) && <b>{framed.indexOf(t) + 1}</b>}

@@ -1,6 +1,6 @@
 // A server with a repository and an empty database of its own, and a browser
 // without a window. Whatever the page complains about makes the test fail.
-import { execFileSync, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
@@ -109,6 +109,13 @@ export function useWindow(with_: { studio?: boolean } & Own = {}) {
     watch,
     get: async (u: string) => (await fetch(at + u)).json(),
     cli: text,
+    // a command that goes on for a while, and what it prints in the end
+    start: (words: string[]) =>
+      new Promise<string>((done, fail) =>
+        execFile(BIN, words, { cwd: repo, env, timeout: 30_000 }, (e, out) =>
+          e ? fail(e) : done(out),
+        ),
+      ),
     // a picture of a page, if PICTURES names a folder
     async picture(p: Page, name: string) {
       if (process.env.PICTURES)

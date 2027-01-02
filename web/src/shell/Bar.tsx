@@ -1,8 +1,12 @@
 // The bar at the top: the pages, who is here, and how things look.
+import { useState } from 'react';
+import { shallowEqual } from 'react-redux';
 import { People } from '../people/People.tsx';
 import { api } from '../api/client.ts';
+import { sendAside } from '../comments/actions.ts';
 import { parse } from '../navigation/address.ts';
 import { dock, type Arrangement } from '../dock/slice.ts';
+import { aside } from '../state/drafts.ts';
 import { prefs } from '../state/prefs.ts';
 import {
   selectNews,
@@ -44,6 +48,7 @@ export function Bar() {
         {world.config.title}
       </Go>
       <Pages />
+      <NotSent />
       <Watch />
       <Facets />
       <People />
@@ -119,6 +124,31 @@ function Count() {
       title={news ? 'new answers' : 'waiting for an answer'}
     >
       {news || waiting}
+    </span>
+  );
+}
+
+// Finished comments that wait to be sent together. One that is being written again is
+// not finished
+function NotSent() {
+  const send = useSend(),
+    some = useApp(s => aside(s.drafts).filter(d => d.later), shallowEqual),
+    [busy, setBusy] = useState(false);
+  if (!some.length) return null;
+  return (
+    <span className="unsent">
+      <Go to="/comments">{some.length} not sent</Go>
+      <button
+        type="button"
+        className="btn primary"
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          void send(sendAside(some)).finally(() => setBusy(false));
+        }}
+      >
+        {some.length > 1 ? 'Send all' : 'Send'}
+      </button>
     </span>
   );
 }

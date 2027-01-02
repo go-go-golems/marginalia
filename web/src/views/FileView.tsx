@@ -1,9 +1,9 @@
 // A source file, line by line: its names, what changed in it, and its comments.
-import { Fragment, memo, useMemo, useState } from 'react';
+import { Fragment, memo, useCallback, useMemo, useState } from 'react';
 import { api } from '../api/client.ts';
 import type { FileAnswer, Hunk, Thread } from '../api/types.ts';
 import { beginOn } from '../comments/actions.ts';
-import { NewThread } from '../comments/Composer.tsx';
+import { NewThread, useAside } from '../comments/Composer.tsx';
 import { textMenu } from '../comments/textMenu.ts';
 import { ThreadView } from '../comments/ThreadView.tsx';
 import { type Address, lastPart } from '../navigation/address.ts';
@@ -93,11 +93,20 @@ function Source({
     key = `line:${view}`,
     draft = useApp(s => s.drafts[key]),
     begun = linesOf(draft),
-    on = useMemo(() => {
-      if (!begun) return null;
-      const [line, end] = locate(lines, begun);
-      return { ...begun, line, end, quote: lines.slice(line - 1, end) };
-    }, [begun, lines]),
+    now = useCallback(
+      (was: On | null): On | null => {
+        if (!was) return null;
+        const [line, end] = locate(lines, was);
+        return { ...was, line, end, quote: lines.slice(line - 1, end) };
+      },
+      [lines],
+    ),
+    on = useMemo(() => now(begun), [now, begun]),
+    aside = useAside(key),
+    later = useMemo(
+      () => aside.map(d => ({ d, on: now(linesOf(d)) })),
+      [aside, now],
+    ),
     onLines = ([line, end]: Range): On => ({
       path: f.path,
       at: f.at,
@@ -148,15 +157,28 @@ function Source({
         }
       >
         <Lines html={html} f={f} picked={pick.range} removed={removed}>
-          {n =>
-            on?.end === n && (
-              <NewThread
-                draftKey={key}
-                on={on}
-                name={nameOf(on, draft!.kind)}
-              />
-            )
-          }
+          {n => (
+            <>
+              {on?.end === n && (
+                <NewThread
+                  draftKey={key}
+                  on={on}
+                  name={nameOf(on, draft!.kind)}
+                />
+              )}
+              {later.map(
+                x =>
+                  x.on?.end === n && (
+                    <NewThread
+                      key={x.d.key}
+                      draftKey={x.d.key}
+                      on={x.on}
+                      name={nameOf(x.on, x.d.kind)}
+                    />
+                  ),
+              )}
+            </>
+          )}
         </Lines>
       </div>
     </Frame>
