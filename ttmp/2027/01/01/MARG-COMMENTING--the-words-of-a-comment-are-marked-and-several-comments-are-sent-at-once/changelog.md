@@ -9,3 +9,5 @@
 - The words of a comment are marked in the text (0441636)
 - "Later" and "Send all" (c792a6c)
 - Guidebook, README and command help
+- What is sent twice is saved once, and marks follow every change of the text (c5e5281)
+- A new round of the studio is no longer missed, and a window does not write back what it has heard

@@ -289,7 +289,7 @@ They stand in their text, and their words are marked there. On a picture, they h
 - "3 not sent" leads to the page **Comments**. It begins with the group "Not sent yet": each one with its place as a link, and with Edit and Discard. This is also where a general question is, which is about no text, and an answer to a comment that is gone by now.
 
 Two windows of one browser share the storage, but each has its own store. If the first one sends all, the second one still shows "3 not sent", and would send them once more. So each window listens to the event `storage`, with which the browser
-says that another window has changed something there. For drafts that are put aside, it takes over what the other one did. For those that are being written it does not: two windows could write on the same paragraph, and one would overwrite the other.
+says that another window has changed something there. For drafts that are put aside, it takes over what the other one did. For those that are being written it does not: two windows could write on the same paragraph, and one would overwrite the other. And a window never saves what it has taken over, because the other one may have written more by then.
 
 ## One request
 

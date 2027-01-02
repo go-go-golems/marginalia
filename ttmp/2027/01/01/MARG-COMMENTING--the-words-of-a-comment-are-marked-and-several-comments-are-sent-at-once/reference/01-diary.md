@@ -245,7 +245,7 @@ Two things were found by looking and not by a test: two frames on a picture did 
 - `web/e2e/later.test.ts`, "what one writes while the others are being sent is kept", failed before the repair: `TimeoutError: locator.inputValue: Timeout 8000ms exceeded`. The draft had been removed together with the new words.
 - On a screen of 390 pixels, "1 not sent" and "Send" took the whole place of the pages in the bar, and pushed the people over the edge (they began at pixel 420). A picture showed it, and no test. There they stand in the lower left corner now.
 - One test of the studio, "the page follows the artist, but not away from what one writes", failed once when everything ran at the same time. It passed 11 times after that, 8 of them in parallel. With the program of `main`, another test of the same file failed in 2 of
-  8 parallel runs. So the tests of the studio depend on how busy the computer is, and did so before.
+  8 parallel runs. So the tests of the studio depend on how busy the computer is, and did so before. (That was only half of the truth: step 7.)
 
 ### What I learned
 
@@ -262,7 +262,7 @@ Two things were found by looking and not by a test: two frames on a picture did 
 
 ### What should be done in the future
 
-- Find out what in the tests of the studio depends on time.
+- Find out what in the tests of the studio depends on time. (Done in step 7.)
 
 ### Code review instructions
 
@@ -350,3 +350,62 @@ Codex named three mistakes, and all three were real. Each has a test now that fa
 ### Technical details
 
 - No file with format 5 was in use yet, so the table came into the same step from 4 to 5.
+
+## Step 7: Two tests that failed only when the computer was busy
+
+Tests of the studio had failed now and then, also with the program of `main`, and then on GitHub, too. I had called that "depends on how busy the computer is". The cause is a mistake in the program: a page could miss a new round of an artist, until the next change.
+
+The same load then showed a second mistake, which was new in this branch. A window wrote back what it had heard from another one, and could so undo what was typed there.
+
+### Prompt Context
+
+**User prompt (verbatim):** (see Step 1)
+
+**Assistant interpretation:** A test that fails sometimes has a reason, and the pull request is not ready before it is known.
+
+**Inferred user intent:** (see Step 1)
+
+### What I did
+
+- `pkg/studio/studio.go`: the stamp of the studio also has the first 48 bytes of `studio.db-shm`.
+- `web/src/state/store.ts`: what comes from the storage is not saved into it again.
+- `web/vitest.e2e.config.ts`: `expect.poll` waits up to 8 seconds, as the other waits do. Before, it was the usual one second.
+
+### Why
+
+- SQLite writes a change into `studio.db-wal`, waits for the disk, and only then lets others see it. The stamp was the size and the time of the file. Who asked in between got the old state, and the server kept it under the new stamp. Nothing changed after that, so nobody asked again.
+
+### What worked
+
+- `TestWhatTheDeskHasSavedIsSeen`: one writes, three read without a pause. It failed 5 times out of 5 before the repair, each time within 60 changes, and passes now.
+- `web/src/state/store.test.ts` counts what is written into the storage. Without the repair it is 3 entries too many.
+- The tests for words and "Later", ten times at once: 5 of 10 runs failed before, and none of 10 after.
+
+### What didn't work
+
+- My first idea was a race between the page and the stream of news. 72 attempts in 8 copies at once lost nothing. Ten copies of the real tests with a record of all messages lost nothing either. Only the processor was busy then, and not the disk, and the disk is what matters here.
+
+### What I learned
+
+- "It only fails under load" describes when something fails, and not why.
+
+### What was tricky to build
+
+- To find a sign for "others can see it now". The counter `PRAGMA data_version` would need a connection that stays open, and then SQLite does not clean up the WAL when the desk ends. The head of the `-shm` file is documented, only a writer changes it, and one can read it without SQLite.
+
+### What warrants a second pair of eyes
+
+- `visible` in `pkg/studio/studio.go`: whether reading can ever change these 48 bytes, since then the pages would ask without end. `TestReadingLeavesNoTrace` checks the usual cases.
+
+### What should be done in the future
+
+- N/A
+
+### Code review instructions
+
+- `go test -race -run TestWhatTheDesk ./pkg/studio`
+
+### Technical details
+
+- https://sqlite.org/walformat.html, section 2.1: bytes 0 to 47 are the information about the WAL, 48 to 95 a second copy, and from 96 on there are checkpoints and locks, which readers also write.
+- `comments.db` has no WAL. There the file changes while it is locked, so nobody can read the old state at that moment.
