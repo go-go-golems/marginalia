@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"time"
 
@@ -58,6 +59,22 @@ func place(e *common.Env, t *comments.Thread, on *studio.Thing) ([]string, int, 
 	return lines, a, b, exact
 }
 
+// ordinal is 1st, 2nd, 3rd, 4th, 11th, 21st.
+func ordinal(n int) string {
+	end := "th"
+	if n/10%10 != 1 {
+		switch n % 10 {
+		case 1:
+			end = "st"
+		case 2:
+			end = "nd"
+		case 3:
+			end = "rd"
+		}
+	}
+	return strconv.Itoa(n) + end
+}
+
 type sayer func(format string, args ...any)
 
 // write a thread with what it is on, for somebody who has only this text
@@ -80,7 +97,11 @@ func write(ctx context.Context, w io.Writer, e *common.Env, t *comments.Thread) 
 		say("=== %s  (a general question)", t.ID)
 	}
 	if t.Sel != nil {
-		say("--- on the words: %s", *t.Sel)
+		which := ""
+		if t.Nth != nil && t.Nth[1] > 1 {
+			which = fmt.Sprintf("  (the %s of %d such places)", ordinal(t.Nth[0]), t.Nth[1])
+		}
+		say("--- on the words: %s%s", *t.Sel, which)
 	}
 	for _, m := range t.Messages {
 		who := "READER"

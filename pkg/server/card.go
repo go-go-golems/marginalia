@@ -43,7 +43,7 @@ func (s *Server) getCard(r *http.Request, _ asker) (any, error) {
 	if q.Get("kind") == "doc" {
 		b := s.explained(r.Context(), q.Get("id"))
 		if len(b) == 0 {
-			return nil, Wrong{http.StatusNotFound, "There is no explanation."}
+			return nil, wrong(http.StatusNotFound, "There is no explanation.")
 		}
 		return s.withMeaning(r.Context(), "", b), nil
 	}
@@ -95,7 +95,7 @@ func (s *Server) explained(ctx context.Context, of string) []script.Block {
 
 // ownCard says what Marginalia itself shows, and completes l for the script.
 func (s *Server) ownCard(l *script.Rest, id, place, at, facet string) ([]script.Block, string, error) {
-	none := Wrong{http.StatusNotFound, "There is no such thing."}
+	none := wrong(http.StatusNotFound, "There is no such thing.")
 	switch l.Kind {
 	case "":
 		return []script.Block{}, "", nil
@@ -161,7 +161,7 @@ func (s *Server) ownCard(l *script.Rest, id, place, at, facet string) ([]script.
 		l.Kind = "file"
 		return s.fileCard(id, at, place), id, nil
 	}
-	return nil, "", Wrong{http.StatusBadRequest, "There is no such kind of card."}
+	return nil, "", wrong(http.StatusBadRequest, "There is no such kind of card.")
 }
 
 func title(s string) script.Block { return script.Block{Kind: "text", Text: "**" + plain(s) + "**"} }

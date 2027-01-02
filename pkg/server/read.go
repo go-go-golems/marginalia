@@ -227,7 +227,7 @@ func (s *Server) getFile(r *http.Request, who asker) (any, error) {
 	ctx, q := r.Context(), r.URL.Query()
 	p, at, base := q.Get("path"), q.Get("at"), s.repo.CommitOK(q.Get("base"))
 	if !s.repo.Known(p, at) {
-		return nil, Wrong{http.StatusNotFound, "There is no such file."}
+		return nil, wrong(http.StatusNotFound, "There is no such file.")
 	}
 	if at != "" {
 		base = s.repo.Before(at)
@@ -311,7 +311,7 @@ func (s *Server) getName(r *http.Request, _ asker) (any, error) {
 	id, at := r.URL.Query().Get("id"), r.URL.Query().Get("at")
 	d := s.detail(id, at)
 	if d == nil {
-		return nil, Wrong{http.StatusNotFound, "There is no such name."}
+		return nil, wrong(http.StatusNotFound, "There is no such name.")
 	}
 	d.At, d.Mentions = at, []project.Mention{}
 	if names.Global(d.Kind) && !s.old(id) {
@@ -349,7 +349,7 @@ func (s *Server) getCommit(r *http.Request, _ asker) (any, error) {
 	if c := s.repo.Commit(r.URL.Query().Get("id")); c != nil {
 		return c, nil
 	}
-	return nil, Wrong{http.StatusNotFound, "There is no such commit."}
+	return nil, wrong(http.StatusNotFound, "There is no such commit.")
 }
 
 func (s *Server) getWork(r *http.Request, _ asker) (any, error) {
@@ -376,16 +376,16 @@ func (s *Server) getPage(r *http.Request, _ asker) (any, error) {
 	q := r.URL.Query()
 	set, err := url.ParseQuery(q.Get("set"))
 	if err != nil {
-		return nil, Wrong{http.StatusBadRequest, "This is no address."}
+		return nil, wrong(http.StatusBadRequest, "This is no address.")
 	}
 	var p *script.Page
 	if s.script != nil {
 		if p, err = s.script.Page(r.Context(), q.Get("address"), set); err != nil {
-			return nil, Wrong{http.StatusInternalServerError, "There is a mistake in the script.\n" + err.Error()}
+			return nil, wrong(http.StatusInternalServerError, "There is a mistake in the script.\n"+err.Error())
 		}
 	}
 	if p == nil {
-		return nil, Wrong{http.StatusNotFound, "There is no such page."}
+		return nil, wrong(http.StatusNotFound, "There is no such page.")
 	}
 	words := p.Words()
 	meaning, _ := s.meaning(r.Context(), s.names.Of(""), words)

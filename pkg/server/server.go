@@ -130,9 +130,17 @@ func (s *Server) Names() *names.Names { return s.names }
 
 // Wrong is a request that cannot be answered: its code and why.
 type Wrong struct {
-	Code int
-	Why  string
+	Code   int
+	Why    string
+	Failed []failed // of several things in one request, those that are wrong
 }
+
+type failed struct {
+	Item int    `json:"item"` // its place in the request, from 0
+	Why  string `json:"why"`
+}
+
+func wrong(code int, why string) Wrong { return Wrong{Code: code, Why: why} }
 
 func (w Wrong) Error() string { return w.Why }
 
@@ -165,6 +173,7 @@ func (s *Server) Handler() http.Handler {
 		"GET /api/studio/paper":        s.getStudioPaper,
 		"POST /api/threads":            s.postThread,
 		"POST /api/threads/{id}/{act}": s.postOnThread,
+		"POST /api/send":               s.postAll,
 		"POST /api/here":               s.postHere,
 		"POST /api/me":                 s.postMe,
 	} {
@@ -264,16 +273,19 @@ func (s *Server) json(f answer) http.HandlerFunc {
 		who := s.who(r)
 		body, err := any(nil), error(nil)
 		if at := r.URL.Query().Get("at"); at != "" && !s.repo.IsTag(at) {
-			err = Wrong{http.StatusNotFound, "There is no such milestone."}
+			err = wrong(http.StatusNotFound, "There is no such milestone.")
 		} else if !who.local && s.asksOld(r) {
-			err = Wrong{http.StatusForbidden, "This is only shown on the computer itself."}
+			err = wrong(http.StatusForbidden, "This is only shown on the computer itself.")
 		} else {
 			body, err = f(r, who)
 		}
 		var x Wrong
 		switch {
 		case errors.As(err, &x):
-			send(w, x.Code, map[string]string{"error": x.Why})
+			send(w, x.Code, struct {
+				Error  string   `json:"error"`
+				Failed []failed `json:"failed,omitempty"`
+			}{x.Why, x.Failed})
 		case err != nil && r.Context().Err() == nil:
 			log.Error().Err(err).Str("path", r.URL.Path).Msg("no answer")
 			send(w, http.StatusInternalServerError, map[string]string{"error": "Something went wrong here. See the server's log."})
